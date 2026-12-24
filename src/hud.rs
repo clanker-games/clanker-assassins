@@ -619,7 +619,8 @@ fn asked(world: &World, player: &Player, d: &mut DrawList) {
         let known = world.marks_left().find(|(k, person)| !person.sleeps() && !person.hidden && text.contains(world.mark_name(*k)));
         if let Some((_, person)) = known.filter(|_| !done) {
             let look = person.known_by();
-            let place = if person.marked > 0 { String::new() } else { format!(", in {}?", world.ground().room(person.last).name()) };
+            let room = world.ground().room(person.last);
+            let place = if person.marked > 0 { String::new() } else { format!(", {} {}?", room.lies(), room.name()) };
             say(d, vec2(20.0, y), &format!("{} {}{place}", look.paint.name(), look.outfit.name()), look.paint.color());
             y += 12.0;
         }

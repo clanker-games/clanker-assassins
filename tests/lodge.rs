@@ -370,7 +370,7 @@ fn one_is_told_what_the_name_wears_and_where_they_were_last() {
     assert!(texts(&world).contains("lilac coat") && !texts(&world).contains("lilac coat, in"));
     run(&mut world, Input::NONE, 5);
     world.people[0].pos = vec2(28.0, 28.0);
-    assert!(texts(&world).contains("lilac coat, in the lookout?"));
+    assert!(texts(&world).contains("lilac coat, at the lookout?"));
     world.people[0].put_down(true, LEDGE);
     world.tally.mark = true;
     assert!(!texts(&world).contains("lilac coat"));

@@ -177,6 +177,15 @@ impl Room {
             | Room::Pad | Room::LiftYard | Room::Drop)
     }
 
+    /// Whether one is in it, on it or at it.
+    pub fn lies(self) -> &'static str {
+        match self {
+            Room::Quay | Room::Terrace | Room::Drive | Room::Pad | Room::Road | Room::Street => "on",
+            Room::Harbormaster | Room::Berth | Room::Lookout | Room::Reception | Room::Point => "at",
+            _ => "in",
+        }
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Room::Street => "Quay Street",
