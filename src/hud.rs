@@ -4,12 +4,12 @@
 use engine::prelude::*;
 
 use crate::minds::{GOES, TURNS};
-use crate::pages::{DRILL, PAGES, Way, pay_on, total};
+use crate::pages::{DRILL, Odds, PAGES, Way, pay_on, total};
 use crate::people::{Kind, Mind, steps};
 use crate::place::Ground;
 use crate::player::{Felt, Player, Task};
 use crate::view::{bearing, camera, on_canvas, trespasses};
-use crate::gear::Row;
+use crate::gear::{Armor, Gear, Row};
 use crate::look::Outfit;
 use crate::{Case, NAMES, Phase, World};
 
@@ -202,6 +202,50 @@ pub fn wrap(text: &str, wide: usize) -> Vec<String> {
     lines
 }
 
+/// What would have helped, for a page that came to nothing: what fits most, and at most
+/// two of them.
+pub fn next_time(world: &World, why: &str) -> Vec<&'static str> {
+    let page = world.page();
+    let kits: Vec<_> = (0..2).filter(|&seat| world.player(seat).is_some()).map(|seat| world.kit(seat)).collect();
+    let mut told = Vec::new();
+    match (why, page.way) {
+        ("LET GO", _) => return told,
+        ("THREE DEAD WHO WERE NOT ON THE PAGE", _) => {
+            told.push("Put guards to sleep: a hand from behind, or a dart. Only a death counts.");
+        }
+        ("TWO OF THE STAFF ARE DEAD", _) => {
+            told.push("The staff stand with their hands up. Look who is behind a gunman before you fire.");
+        }
+        ("DEAD, AND WORTH NOTHING", _) => {
+            told.push("A dart or a hand from behind puts her to sleep. Leave every other gun put away.");
+        }
+        ("THE NAME ON THE PAGE GOT AWAY", _) => {
+            told.push("A name runs once the bell rings. Have one of you by the way out before the other strikes.");
+        }
+        (_, Way::Quiet) => {
+            told.push("You are not here to fight. When someone grows sure of you, get out of their sight.");
+            told.push("A rock or a phone makes a guard walk away from where you want to be.");
+        }
+        (_, Way::Loud) => {
+            if !kits.iter().any(|kit| kit.gear.contains(&Gear::Medkit)) {
+                told.push("Let one of you bring a medkit: it mends, and brings a friend back quickly.");
+            }
+            if kits.iter().any(|kit| kit.armor == Armor::None) {
+                told.push("Wear plates on a loud page. Nobody minds how you look.");
+            }
+            told.push("Keep a wall between you and most of them, and stay near enough to bring each other back.");
+        }
+    }
+    let fell = matches!(why, "BOTH ARE DOWN" | "YOU BLED OUT");
+    if world.odds == Odds::Easy || !fell {
+        told.truncate(2);
+    } else {
+        told.truncate(1);
+        told.push("Or turn the odds to EASY in the book: they are slower and hit softer, for less pay.");
+    }
+    told
+}
+
 fn over(world: &World, why: Option<&str>, paid: i32, d: &mut DrawList) {
     let page = world.page();
     sheet(d, 226.0);
@@ -214,13 +258,24 @@ fn over(world: &World, why: Option<&str>, paid: i32, d: &mut DrawList) {
             d.text(vec2(28.0, y), text, PRINT).tag("hud", 0);
             y += 10.0;
         }
-        y += 6.0;
-    }
-    for (what, much) in pay_on(page, &world.tally, world.odds) {
-        d.text(vec2(28.0, y), what, if much == 0 { FADED } else { PRINT }).tag("hud", 0);
-        let much = dollars(much);
-        d.text(vec2(28.0, y + 10.0), much, if why.is_some() { FADED } else { STAMP }).tag("hud", 0);
-        y += 22.0;
+        y += 8.0;
+        let told = next_time(world, why);
+        if !told.is_empty() {
+            d.text(vec2(28.0, y), "NEXT TIME", FADED).tag("hud", 0);
+        }
+        for told in told {
+            for text in wrap(told, 27) {
+                y += 11.0;
+                d.text(vec2(28.0, y), text, PRINT).tag("hud", 0);
+            }
+            y += 5.0;
+        }
+    } else {
+        for (what, much) in pay_on(page, &world.tally, world.odds) {
+            d.text(vec2(28.0, y), what, if much == 0 { FADED } else { PRINT }).tag("hud", 0);
+            d.text(vec2(28.0, y + 10.0), dollars(much), STAMP).tag("hud", 0);
+            y += 22.0;
+        }
     }
     let seconds = world.tally.steps / 60;
     d.text(vec2(28.0, 214.0), format!("In {}:{:02}", seconds / 60, seconds % 60), FADED).tag("hud", 0);

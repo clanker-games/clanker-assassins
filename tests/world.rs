@@ -165,3 +165,23 @@ fn a_player_sets_how_fast_their_view_turns() {
     assert_eq!(world.turns[0].speed, 1);
     assert!(turned(&mut world).0 > 0.0);
 }
+
+/// A page that came to nothing says what would have helped, and never runs off its sheet.
+#[test]
+fn a_void_page_says_what_would_have_helped() {
+    use assassins::hud::{next_time, wrap};
+    let whys = ["BOTH ARE DOWN", "YOU BLED OUT", "THE NAME ON THE PAGE GOT AWAY", "DEAD, AND WORTH NOTHING", "THREE DEAD WHO WERE NOT ON THE PAGE", "TWO OF THE STAFF ARE DEAD"];
+    for page in 0..PAGES.len() as u8 {
+        for odds in 0..3 {
+            let world = World::new(3, Tuning { page, odds, begin: true, ..Tuning::default() });
+            for (k, why) in whys.into_iter().enumerate() {
+                let told = next_time(&world, why);
+                assert!((1..=2).contains(&told.len()), "page {page}: {told:?}");
+                let tall: usize = told.iter().map(|told| wrap(told, 27).len() * 11 + 5).sum();
+                assert!(80 + wrap(why, 27).len() * 10 + 8 + tall <= 206, "page {page} {why}: {tall} tall");
+                assert_eq!(told.iter().any(|told| told.contains("EASY")), odds != 0 && k < 2);
+            }
+            assert!(next_time(&world, "LET GO").is_empty());
+        }
+    }
+}
