@@ -255,3 +255,17 @@ fn a_friend_who_takes_over_is_not_ready_for_them() {
     world.step_players(&[Input::NONE, Input { down: true, ..Input::NONE }], &mut Vec::new());
     assert!(matches!(world.phase, Phase::Book { ready: [false, false] }), "{:?}", world.phase);
 }
+
+/// On their knees they shoot no one a player would not have them shoot.
+#[test]
+fn one_who_is_down_leaves_the_name_wanted_alive_alone() {
+    let mut world = begin(7, vec2(8.0, 30.6), 0.0, &[]);
+    world.people[0].pos = vec2(28.0, 34.4);
+    world.people[0].mind = Mind::Answer { left: 100_000 };
+    let mate = world.players[1].as_mut().expect("they are there");
+    mate.arms = vec![assassins::gear::Arm::new(assassins::gear::PISTOL)];
+    (mate.pos, mate.heading, mate.arm, mate.health, mate.down, mate.hurt) = (vec2(20.0, 34.4), 0.0, 0, 0.0, Some(steps(38.0)), 0);
+    step(&mut world, Input::NONE, 60 * 12);
+    assert!(world.player(1).is_some_and(|mate| mate.fights_on()) || world.player(1).is_some_and(|mate| mate.is_up()));
+    assert!(world.people[0].is_up() && world.tally.shots == 0, "{:?}", world.tally);
+}

@@ -644,7 +644,7 @@ fn asked(world: &World, player: &Player, d: &mut DrawList) {
     }
     if world.leaving > 0 {
         say_mid(d, 320.0, 60.0, "GOING", GREEN);
-    } else if world.done() && crate::within(page.exit, player.pos) {
+    } else if world.done() && player.is_up() && crate::within(page.exit, player.pos) {
         let what = if world.rides_in().is_some_and(|left| left > 0) { "Hold here until it is down" } else { "Waiting for the other" };
         say_mid(d, 320.0, 60.0, what, INK);
     }

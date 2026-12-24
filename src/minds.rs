@@ -300,7 +300,8 @@ fn look_round(id: usize, person: &mut Person, around: &Around, bodies: &[(usize,
                 if !fights {
                     came.alerted.push(id);
                 }
-                if seen > 0.0 {
+                // One who is down is no reason to stand still once they have been seen.
+                if seen > 0.0 && (player.is_up() || !fights) {
                     person.mind = Mind::Fight { seen: at, ago: 0 };
                 }
             } else if person.is_unaware() {

@@ -51,6 +51,14 @@ impl World {
             at = person.pos.at_height(1.2);
             person.marked = person.marked.max(STAYS * 2);
         }
+        // A box of papers, which no line of sight is stopped by.
+        let lies = self.papers().filter(|(_, _, fire)| !fire.is_ash()).map(|(_, papers, _)| papers.at + vec3(0.0, 0.0, 0.2)).find(|&middle| {
+            let along = (middle - eye).dot(looks);
+            along > 0.3 && along < FAR && (eye + looks * along - middle).length() < 0.35 + along * 0.01 && ground.sees(eye, middle, &self.leaves)
+        });
+        if let Some(lies) = lies.filter(|_| person.is_none()) {
+            at = lies;
+        }
         let friend = person.is_none() && self.player(1 - seat).is_some_and(|other| {
             let middle = other.pos.at_height(other.tall() * 0.6);
             let along = (middle - eye).dot(looks);

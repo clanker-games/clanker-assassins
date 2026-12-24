@@ -69,7 +69,9 @@ impl World {
     pub(crate) fn blow_papers(&mut self, here: Vec2, noises: &mut Vec<Noise>, events: &mut Vec<Event>) {
         for k in 0..self.fires.len() {
             let at = self.page().papers[k].at.ground();
-            if at.distance(here) < 2.2 && !self.fires[k].is_ash() {
+            // Not through a wall.
+            let from = here + (at - here).normalized() * 0.3;
+            if at.distance(here) < 2.2 && !self.fires[k].is_ash() && self.ground().reaches(from, at, &self.leaves) {
                 if !self.fires[k].lit {
                     self.light(k, noises, events);
                 }

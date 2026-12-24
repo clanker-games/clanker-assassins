@@ -204,7 +204,7 @@ impl Bot {
             let Some(player) = world.player(self.seat).filter(|player| player.fights_on()) else {
                 return Input::NONE;
             };
-            let foe = self.foe(world, player);
+            let foe = self.foe(world, player).filter(|&k| self.style != Style::Along || Self::is_fair(world, k));
             self.seen = if foe.is_some() && foe == self.target { self.seen + 1 } else { 0 };
             self.target = foe;
             let input = foe.map_or(Input::NONE, |foe| self.shoot(world, player, foe));

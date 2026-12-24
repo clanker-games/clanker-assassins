@@ -230,12 +230,8 @@ impl Bot {
         let foe = if hot {
             let aimed = ordered.filter(|&k| sees(k));
             aimed.or_else(|| self.foe(world, player)).filter(|&k| {
-                let person = &world.people[k];
-                if page.alive && person.kind == Kind::Mark {
-                    return false;
-                }
                 // The name of a quiet page is the player's, unless they say so.
-                Some(k) == ordered || page.way == Way::Loud || person.kind.is_armed() && (fights(&person.mind) || person.calling.is_some())
+                Some(k) == ordered || Self::is_fair(world, k)
             })
         } else {
             None
@@ -383,6 +379,13 @@ impl Bot {
         }
     }
 
+    /// Whether one who comes along shoots at someone unasked: at whoever there is on a
+    /// loud page, and on a quiet one at who is armed and at them already.
+    pub(crate) fn is_fair(world: &World, k: usize) -> bool {
+        let (page, person) = (world.page(), &world.people[k]);
+        page.way == Way::Loud || person.kind.is_armed() && (matches!(person.mind, Mind::Fight { .. }) || person.calling.is_some())
+    }
+
     /// Someone who stands and knows nothing, from behind, while no one looks.
     fn take(&mut self, world: &World, player: &Player, k: usize) -> Input {
         let ground = world.ground();
@@ -467,8 +470,10 @@ impl Bot {
             !fire.lit && !fire.is_ash() && theirs != Some(Task::Light { fire: *k as u8 }) && papers.by.distance(player.pos) < 11.0
                 && lead.is_none_or(|lead| lead.pos.distance(papers.by) < 14.0)
         });
+        // Nor the first of them while no one knows: its smoke would tell them.
+        let known = world.alarm.is_some() || world.fires.iter().any(|fire| fire.lit || fire.burnt > 0);
         let near_box = unlit.min_by(|a, b| a.1.by.distance(player.pos).total_cmp(&b.1.by.distance(player.pos)));
-        if let Some((k, papers, _)) = near_box.filter(|_| !world.done()) {
+        if let Some((k, papers, _)) = near_box.filter(|_| known && !world.done()) {
             return Some(self.work(world, player, papers.by, papers.at.ground(), |task| task == Task::Light { fire: k as u8 }));
         }
         if world.done() && lead.is_none_or(|lead| within(page.exit, lead.pos)) {

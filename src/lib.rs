@@ -1553,8 +1553,11 @@ impl World {
             let at = ways[k % 2].1;
             // Side by side, and not over the fence.
             let by = at + vec2(0.0, k as f32 * 0.8 - 1.0);
-            let by = vec2(by.x.clamp(0.8, place.spots.wide - 0.8), by.y.clamp(0.8, place.spots.deep - 0.8));
-            heavy.pos = self.ground().pushed(by, 0.3, &self.leaves, false);
+            let within = |by: Vec2| vec2(by.x.clamp(0.8, place.spots.wide - 0.8), by.y.clamp(0.8, place.spots.deep - 0.8));
+            // Nor in what stands there: round and round from it until there is room.
+            let round = (0..40).map(|j| within(by + Vec2::from_angle(j as f32 * 2.4) * (0.15 * j as f32)));
+            let by = round.into_iter().find(|&by| place.fits(by, 0.3) && place.walks(at, by)).unwrap_or(at);
+            heavy.pos = place.pushed(by, 0.3, &self.leaves, false);
             let seen = self.left().next().map_or(place.spots.safe, |(_, player)| player.pos);
             heavy.mind = Mind::Fight { seen, ago: 400 };
             heavy.heading = (seen - at).angle();

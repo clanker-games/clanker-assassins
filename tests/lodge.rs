@@ -4,11 +4,11 @@
 use assassins::fires::BURNS;
 use assassins::gear::{Arm, PISTOL, RIFLE};
 use assassins::lodge::{CAR, LEDGE, PAD, PAPERS};
-use assassins::pages::{PAGES, ROLLS};
+use assassins::pages::{Odds, PAGES, ROLLS, Way};
 use assassins::people::{Kind, Mind, Person, Role, steps};
 use assassins::pings::{Ping, STAYS};
 use assassins::player::{BLEED, Task};
-use assassins::{AIM, Case, DRAW, Event, FIRE, Phase, SWAP, Tuning, USE, World};
+use assassins::{AIM, Case, DRAW, Event, FIRE, POINT, Phase, SWAP, Tuning, USE, World};
 use engine::prelude::*;
 
 const PARTY: u8 = 5;
@@ -240,4 +240,112 @@ fn who_is_down_still_crawls_and_shoots() {
     step(&mut world, Input::NONE, 150);
     assert_eq!(shots(&step(&mut world, Input::NONE.holding(FIRE), 10)), 0);
     assert_eq!(world.player(0).map(|player| player.fall), Some(1.0));
+}
+
+/// Someone down near a fire is no reason to leave it alone.
+#[test]
+fn who_comes_is_not_held_up_by_one_who_is_down() {
+    let mut world = by_box(0);
+    (world.fires[0].lit, world.fires[0].burnt, world.jam, world.alarm) = (true, 1, u32::MAX, Some(0));
+    let player = world.players[0].as_mut().expect("one plays");
+    player.arms = vec![Arm::new(RIFLE)];
+    (player.pos, player.down, player.health, player.hurt) = (vec2(17.4, 28.4), Some(BLEED), 0.0, 0);
+    for (x, y) in [(26.0, 28.0), (25.0, 27.0)] {
+        let mut heavy = heavy(vec2(x, y));
+        heavy.mind = Mind::Fight { seen: vec2(17.4, 28.4), ago: 400 };
+        world.people.push(heavy);
+    }
+    world.step_players(&[Input::NONE, Input { look: (1, 0), ..Input::NONE }], &mut Vec::new());
+    world.players[1].as_mut().expect("two play").pos = vec2(5.0, 6.0);
+    let mut events = Vec::new();
+    for _ in 0..steps(15.0) {
+        world.step_players(&[Input::NONE; 2], &mut events);
+    }
+    assert!(events.iter().any(|event| matches!(event, Event::FireOut { .. })), "{:?}", world.fires);
+}
+
+/// Wherever a charge is set at a box, no one of the house is near enough to be hurt.
+#[test]
+fn a_charge_at_a_box_harms_no_one_who_works_there() {
+    let page = &PAGES[FIRE_PAGE as usize];
+    for clerk in page.roles.iter().filter(|role| role.kind == Kind::Clerk) {
+        for papers in &PAPERS {
+            let far = clerk.round[0].at.distance(papers.at.ground());
+            assert!(far > 7.0, "{} is {far} from one", papers.name);
+        }
+    }
+    // And one that goes off outside the house burns nothing inside.
+    let mut world = by_box(3);
+    world.blast(vec3(40.9, 32.3, 0.6), 0, &mut Vec::new(), &mut Vec::new());
+    assert!(!world.fires[3].lit);
+}
+
+/// Sable lights no box while the house is calm, and the one that is pointed at from
+/// across the room.
+#[test]
+fn a_box_is_pointed_at_from_afar_and_not_lit_unasked() {
+    let mut world = World::new(3, Tuning { page: FIRE_PAGE, begin: true, ..Tuning::default() });
+    world.step_players(&[Input::NONE; 2], &mut Vec::new());
+    world.people.truncate(1);
+    world.people[0].mind = Mind::Down { dead: true };
+    world.tally.mark = true;
+    let from = vec2(20.6, 28.4);
+    for player in world.players.iter_mut().flatten() {
+        player.pos = from;
+    }
+    for _ in 0..steps(12.0) {
+        world.step_players(&[Input::NONE; 2], &mut Vec::new());
+    }
+    assert!(world.fires.iter().all(|fire| !fire.lit && fire.burnt == 0));
+    // From behind the shoulder, the middle of the view on the box: by trying ways to look.
+    let at = PAPERS[0].at;
+    let player = world.players[0].as_mut().expect("one plays");
+    player.pos = from;
+    let (ground, leaves) = (assassins::place::place(assassins::place::Ground::Lodge), world.leaves.clone());
+    let off = |player: &assassins::player::Player| {
+        let (eye, looks) = player.camera(ground, &leaves);
+        let along = (at - eye).dot(looks);
+        (eye + looks * along - at).length()
+    };
+    let best = (0..6000).map(|k| (std::f32::consts::PI - 0.6 + 0.012 * (k % 100) as f32, -0.5 + 0.012 * (k / 100) as f32));
+    let best = best.min_by(|a, b| {
+        let mut far = |way: &(f32, f32)| {
+            (player.heading, player.tilt) = *way;
+            off(player)
+        };
+        far(a).total_cmp(&far(b))
+    });
+    (player.heading, player.tilt) = best.expect("there is one");
+    world.step_players(&[Input::NONE.holding(POINT), Input::NONE], &mut Vec::new());
+    assert!(world.pings[0].is_some_and(|ping| ping.at.ground().distance(at.ground()) < 0.1), "{:?}", world.pings[0]);
+    for _ in 0..steps(10.0) {
+        world.step_players(&[Input::NONE; 2], &mut Vec::new());
+    }
+    assert!(world.fires[0].lit || world.fires[0].burnt > 0);
+}
+
+/// Those who come have room where they arrive, however many there are.
+#[test]
+fn a_wave_stands_clear_of_what_is_there() {
+    for page in (0..PAGES.len() as u8).filter(|&page| PAGES[page as usize].way == Way::Loud) {
+        for number in 0..6 {
+            for seat in [vec2(0.0, 0.0), vec2(1.0, 0.0), vec2(0.0, 1.0), vec2(1.0, 1.0)] {
+                let mut world = begin(page, PAGES[page as usize].starts[0].0, 0.0);
+                world.odds = Odds::Hard;
+                let spots = &world.ground().spots;
+                // Each corner in turn is the farthest from them.
+                let from = vec2(2.0, 5.0) + vec2(seat.x * (spots.wide - 4.0), seat.y * (spots.deep - 8.0));
+                world.players[0].as_mut().expect("one plays").pos = world.ground().pushed(from, 0.4, &world.leaves, true);
+                (world.alarm, world.waves) = (Some(assassins::pages::WAVE_EVERY / 2 - 2), number);
+                let before = world.people.len();
+                world.step_players(&[Input::NONE, Input::AWAY], &mut Vec::new());
+                world.step_players(&[Input::NONE, Input::AWAY], &mut Vec::new());
+                world.step_players(&[Input::NONE, Input::AWAY], &mut Vec::new());
+                assert!(world.people.len() > before, "page {page}");
+                for person in &world.people[before..] {
+                    assert!(world.ground().fits(person.pos, 0.28), "page {page}, wave {number}: {:?}", person.pos);
+                }
+            }
+        }
+    }
 }

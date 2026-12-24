@@ -318,8 +318,8 @@ const PAPER: &[Role] = &[
     role(Kind::Guard, 1, &[stop(17.0, 16.2, EAST, 12.0), stop(12.0, 18.4, EAST, 12.0)], 0),
     role(Kind::Guard, 0, &[stop(40.0, 12.0, SOUTH, 12.0), stop(43.8, 19.4, WEST, 12.0)], 0),
     role(Kind::Guard, 2, &[stop(27.8, 20.8, SOUTH, 14.0), stop(35.6, 18.8, WEST, 12.0)], 0),
-    role(Kind::Clerk, 0, &[stop(12.2, 24.0, EAST, ALWAYS)], 0),
-    role(Kind::Clerk, 1, &[stop(44.8, 11.2, SOUTH, ALWAYS)], 0),
+    role(Kind::Clerk, 0, &[stop(11.6, 11.2, EAST, ALWAYS)], 0),
+    role(Kind::Clerk, 1, &[stop(44.8, 24.4, WEST, ALWAYS)], 0),
 ];
 
 const STROUD: &[Stop] = &[stop(55.6, 19.6, NORTH, 20.0), stop(57.2, 14.6, NORTH, 16.0), stop(52.6, 17.0, EAST, 10.0)];
