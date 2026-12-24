@@ -305,6 +305,8 @@ pub struct World {
     pub pings: [Option<Ping>; SEATS],
     /// Steps each has held the button of the plan: it is up from `plan::HELD` on.
     pub plans: [u8; SEATS],
+    /// Steps for which all who play have held `start`, to let a page go.
+    pub quits: u8,
     /// One with a long rifle over a loud page, and steps until the next.
     pub marksman: Option<Marksman>,
     pub nest_due: u32,
@@ -328,6 +330,9 @@ pub struct Shot {
     pub damage: f32,
     pub gun: u8,
 }
+
+/// For how long `start` is held to let a page go.
+pub const QUITS: u8 = 75;
 
 /// Whether a circle of `wide` about `at` reaches into `rect`.
 pub fn within(rect: Rect, at: Vec2) -> bool {
@@ -441,6 +446,7 @@ impl World {
         self.traces.clear();
         self.jam = 0;
         self.leaving = 0;
+        self.quits = 0;
         self.hears = None;
         for seat in 0..SEATS {
             if self.players[seat].is_some() {
@@ -1759,6 +1765,7 @@ impl Game for World {
             nest_due: 0,
             called: 0,
             plans: [0; SEATS],
+            quits: 0,
             dark: 0,
             lessons: Default::default(),
             leaving: 0,
@@ -1792,14 +1799,28 @@ impl Game for World {
         }
         match &mut self.phase {
             Phase::Book { .. } => self.step_book(&pressed, events),
-            Phase::On => self.step_on(&inputs, &pressed, events),
+            Phase::On => {
+                self.step_on(&inputs, &pressed, events);
+                // All who play hold it, not one for the other.
+                let made = self.mate.is_some();
+                let held = (0..SEATS).filter(|&seat| self.players[seat].is_some() && !(made && seat == 1)).all(|seat| inputs[seat].start);
+                self.quits = if held { self.quits.saturating_add(1) } else { 0 };
+                if self.quits >= QUITS && self.phase == Phase::On {
+                    self.end(Some("LET GO"), events);
+                }
+            }
             Phase::Over { since, new, .. } => {
                 *since += 1;
                 if (0..new.count_ones()).any(|k| *since == kept::lands(k)) {
                     events.push(Event::Stamped);
                 }
-                if *since > steps(1.5) && pressed.iter().any(|pressed| pressed.a || pressed.start) {
+                let may = *since > steps(1.5);
+                if may && pressed.iter().any(|pressed| pressed.a || pressed.start) {
                     self.phase = Phase::Book { ready: [false; SEATS] };
+                } else if may && pressed.iter().any(|pressed| pressed.held(RELOAD)) {
+                    // The same again, without the book.
+                    self.open_page();
+                    events.push(Event::Opened { page: self.page });
                 }
             }
         }

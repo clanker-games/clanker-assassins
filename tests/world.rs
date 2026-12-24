@@ -112,3 +112,27 @@ fn a_first_player_is_told_what_matters_when_it_does() {
     assert!(lines.len() >= 7, "{lines:?}");
     println!("{lines:#?}");
 }
+
+/// A page that has gone wrong is let go of by holding `start`, and begun again from its
+/// end without the book.
+#[test]
+fn a_page_can_be_let_go_and_begun_again() {
+    let mut world = World::new(1, Tuning { begin: true, page: 2, ..Tuning::default() });
+    let step = |world: &mut World, input: Input, count: u32| {
+        for _ in 0..count {
+            world.step_players(&[input, Input::NONE], &mut Vec::new());
+            world.check_invariants().expect("all is as it may be");
+        }
+    };
+    let start = Input { start: true, ..Input::NONE };
+    step(&mut world, start, 40);
+    step(&mut world, Input::NONE, 2);
+    step(&mut world, start, 60);
+    assert_eq!(world.phase, Phase::On, "not by a short press or two");
+    step(&mut world, start, 20);
+    assert!(matches!(world.phase, Phase::Over { why: Some(_), pay: 0, .. }));
+    step(&mut world, Input::NONE, 120);
+    step(&mut world, Input::NONE.holding(assassins::RELOAD), 1);
+    assert_eq!((&world.phase, world.page), (&Phase::On, 2));
+    assert!(world.tally.steps < 3 && world.mate.is_some());
+}

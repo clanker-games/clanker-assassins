@@ -223,7 +223,7 @@ fn over(world: &World, why: Option<&str>, paid: i32, d: &mut DrawList) {
     let seconds = world.tally.steps / 60;
     d.text(vec2(28.0, 214.0), format!("In {}:{:02}", seconds / 60, seconds % 60), FADED).tag("hud", 0);
     d.text_scaled(vec2(28.0, 226.0), dollars(paid), 2, PRINT).tag("hud", 0);
-    BAR.draw(&BAR.fit(vec![Hint::key(buttons::A, "back to the book")]), d);
+    BAR.draw(&BAR.fit(vec![Hint::key(buttons::A, "back to the book"), Hint::key("{reload}", "the same page again")]), d);
 }
 
 fn on(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
@@ -264,6 +264,10 @@ fn on(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
         say(d, vec2((320.0 - wide / 2.0).round(), 266.0), &line, GREEN);
     }
     blinded(player, d);
+    if world.quits > 8 {
+        say_mid(d, 320.0, 150.0, "Letting it go", INK);
+        bar(d, Rect::new(280.0, 162.0, 80.0, 3.0), f32::from(world.quits) / f32::from(crate::QUITS), RED);
+    }
     let mut hints = Vec::new();
     if player.dragging.is_some() {
         hints.push(Hint::key("{use}", "let go"));
@@ -566,6 +570,10 @@ fn asked(world: &World, player: &Player, d: &mut DrawList) {
                 lines.push((format!("Get to {}", page.exit_name), false));
             }
         }
+    }
+    // Once a quiet page has gone wrong, how to have done with it.
+    if page.way == Way::Quiet && world.alarm.is_some() && !world.tally.mark {
+        lines.push((format!("hold {} to let it go", buttons::START), false));
     }
     let mut y = 10.0;
     for (text, done) in lines {

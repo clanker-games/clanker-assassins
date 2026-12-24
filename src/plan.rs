@@ -187,6 +187,6 @@ pub fn draw(world: &World, seat: usize, d: &mut DrawList) {
         });
     }
     if world.phase == Phase::On {
-        say(d, vec2(all.x + 10.0, all.bottom() + 4.0), "No one stops while you read.", Color::hex(0xd8_d2_c4));
+        say(d, vec2(all.x + 10.0, all.bottom() + 4.0), &format!("No one stops while you read. Hold {} to let the page go.", engine::buttons::START), Color::hex(0xd8_d2_c4));
     }
 }
