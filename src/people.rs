@@ -174,6 +174,8 @@ pub struct Person {
     /// What they say just now, and what sort of mind they were of the step before.
     pub says: Option<Said>,
     pub sort: u8,
+    /// Which foot is down.
+    pub foot: bool,
     /// Steps they stand yet, who drank what they should not.
     pub sick: Option<u32>,
     /// How often a small noise has sent them to look, and a rock has met them.
@@ -236,6 +238,7 @@ impl Person {
             jolt: 0,
             says: None,
             sort: 0,
+            foot: false,
             sick: None,
             lured: 0,
             stoned: 0,

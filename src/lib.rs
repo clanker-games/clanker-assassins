@@ -17,7 +17,7 @@ use look::{Look, PLAYERS};
 use minds::{Around, BEHIND, Noise};
 use pages::{DRILL, HASTE, JAMS, MOST_HEAVIES, Odds, PAGES, Page, Tally, STOPS, WAVE_EVERY, WAVES, Way, void};
 use people::{Kind, Mind, Person, Role, STEP, steps, stop, struck, wrapped};
-use place::{BODY, Leaf, Place, place};
+use place::{BODY, Ground, Leaf, Place, place};
 use player::{ALONE, BLEED, Doing, Felt, Player, Task};
 use cameras::Lens;
 use nests::Marksman;
@@ -196,6 +196,10 @@ pub enum Event {
     Pointed { by: u8, x: f32, y: f32 },
     Wave { number: u8 },
     Filled { pay: i32 },
+    /// A guard's foot comes down near one of the two.
+    Tread { x: f32, y: f32 },
+    /// A guard has begun to wonder about something.
+    Wondered { x: f32, y: f32 },
     /// A new stamp comes down on the page.
     Stamped,
     Void,
@@ -1681,7 +1685,7 @@ impl World {
             // What breaks now is heard at the next step's end by no one: they fight.
             self.shoot(None, shot, &mut Vec::new(), events);
         }
-        self.step_words();
+        self.step_words(events);
         self.judge(came.escaped, events);
     }
 }
@@ -1954,6 +1958,8 @@ impl Game for World {
             Event::Plated => "plated",
             Event::Filled { .. } => "filled",
             Event::Stamped => "stamp",
+            Event::Wondered { .. } => "wonders",
+            Event::Tread { .. } => "tread",
             Event::Void => "void",
             _ => return None,
         })
@@ -1966,6 +1972,8 @@ impl Game for World {
             | Event::Struck { x, y }
             | Event::Subdued { x, y, .. }
             | Event::Alerted { x, y, .. }
+            | Event::Wondered { x, y }
+            | Event::Tread { x, y }
             | Event::Picked { x, y, .. }
             | Event::DoorOpened { x, y }
             | Event::Step { x, y }
@@ -2014,6 +2022,22 @@ impl Game for World {
         }
         if self.alarm.is_some_and(|since| since < steps(12.0)) {
             voices.play("bell").level(0.5);
+        }
+        // What is outside: over the water's edge or in the wind, and little of it indoors.
+        if let Some(player) = self.player(seat as usize) {
+            let place = self.ground();
+            let inside = if place.room(player.pos).is_inside() { 0.22 } else { 1.0 };
+            match self.page().ground {
+                Ground::Halden => {}
+                Ground::Pier => {
+                    let far = (36.0 - player.pos.y).max(0.0);
+                    voices.play("sea").level(0.75 * inside * (1.0 - far / 46.0).max(0.25)).since(self.tally.steps.into());
+                }
+                Ground::Lodge => {
+                    let blows = if self.page().ride.is_some() { 1.0 } else { 0.5 };
+                    voices.play("wind").level(blows * inside).since(self.tally.steps.into());
+                }
+            }
         }
         // The music: the evening's own until something goes wrong, or a slow heart where
         // the house is shut, and drums once it is up. It sinks while one is down.

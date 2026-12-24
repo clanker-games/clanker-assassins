@@ -5,7 +5,7 @@
 use engine::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use crate::World;
+use crate::{Event, World};
 use crate::hud::{AMBER, INK, RED};
 use crate::people::{Kind, Mind, Person, steps};
 
@@ -115,7 +115,7 @@ fn turned(was: u8, now: u8) -> Option<Line> {
 }
 
 impl World {
-    pub(crate) fn step_words(&mut self) {
+    pub(crate) fn step_words(&mut self, events: &mut Vec<Event>) {
         let near: Vec<Vec2> = self.left().map(|(_, player)| player.pos).collect();
         let (tick, loud) = (self.tally.steps, self.alarm.is_some());
         for k in 0..self.people.len() {
@@ -138,7 +138,17 @@ impl World {
                         other.pos.distance(at) < 12.0 && other.says.is_some_and(|said| said.line == *line && said.left > STANDS / 2)
                     })
             });
+            // What a player must not miss is heard as well as read.
+            if line == Some(Line::Wonders) && kind.is_armed() || line == Some(Line::Goes) && kind.is_armed() {
+                events.push(Event::Wondered { x: at.x, y: at.y });
+            }
+            // One hears a guard come before one sees him.
+            let foot = self.people[k].stride >= 0.5;
+            if foot != self.people[k].foot && kind.is_armed() && !loud && self.people[k].speed > 0.5 && near.iter().any(|player| player.distance(at) < 12.0) {
+                events.push(Event::Tread { x: at.x, y: at.y });
+            }
             let person = &mut self.people[k];
+            person.foot = foot;
             person.sort = now;
             person.says = match line {
                 Some(line) => {
