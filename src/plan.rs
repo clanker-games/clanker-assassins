@@ -123,10 +123,17 @@ pub fn draw(world: &World, seat: usize, d: &mut DrawList) {
             arrow(d, on(mount.at.ground()), mount.facing, 3.0, BLUE);
         }
     }
-    if !quiet && world.cases.contains(&Case::InSafe) {
+    // In the book everything is still where it was.
+    let book = matches!(world.phase, Phase::Book { .. });
+    if book {
+        for papers in page.papers {
+            spot(d, on(papers.at.ground()), 4.0, GREEN);
+        }
+    }
+    if !quiet && (book && page.papers.is_empty() || world.cases.contains(&Case::InSafe)) {
         spot(d, on(spots.safe), 4.0, GREEN);
     }
-    for (_, papers, fire) in world.papers().filter(|(_, _, fire)| !fire.is_ash()) {
+    for (_, papers, fire) in world.papers().filter(|(_, _, fire)| !book && !fire.is_ash()) {
         spot(d, on(papers.at.ground()), 4.0, if fire.lit { AMBER } else { GREEN });
     }
     for case in &world.cases {

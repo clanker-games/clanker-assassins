@@ -109,6 +109,7 @@ fn heavy(at: Vec2) -> Person {
     let role = Role { kind: Kind::Heavy, look: 0, round: PAGES[FIRE_PAGE as usize].roles[0].round, from: 0, minds: None };
     let mut heavy = Person::new(&role, u8::MAX);
     heavy.pos = at;
+    heavy.mind = Mind::Fight { seen: at, ago: 400 };
     heavy
 }
 
@@ -140,7 +141,7 @@ fn a_box_burns_to_ash_and_three_of_the_four_will_do() {
 fn who_comes_stamps_a_fire_out_and_what_has_burnt_stays_burnt() {
     let mut world = by_box(1);
     world.players[0].as_mut().expect("one plays").pos = vec2(5.0, 40.0);
-    (world.fires[1].lit, world.fires[1].burnt, world.jam) = (true, 500, u32::MAX);
+    (world.fires[1].lit, world.fires[1].burnt, world.jam, world.alarm) = (true, 500, u32::MAX, Some(0));
     world.people.push(heavy(PAPERS[1].by));
     let events = run(&mut world, Input::NONE, 120);
     assert!(events.iter().any(|event| matches!(event, Event::FireOut { .. })), "{:?}", world.fires);
@@ -156,6 +157,9 @@ fn a_charge_beside_a_box_lights_it() {
     world.blast(at + vec3(0.8, 0.0, 0.0), 0, &mut noises, &mut events);
     assert!(world.fires[2].lit && world.fires[2].burnt > steps(5.0));
     assert_eq!(world.fires.iter().filter(|fire| fire.lit).count(), 1);
+    // More of it is gone than takes to ring the bell, and it rings all the same.
+    world.jam = u32::MAX;
+    assert!(run(&mut world, Input::NONE, 2).contains(&Event::Alarm));
 }
 
 #[test]
@@ -218,10 +222,15 @@ fn who_is_down_still_crawls_and_shoots() {
     assert!((0.4..0.9).contains(&far), "{far}");
     assert_eq!(shots(&step(&mut world, Input::NONE.holding(FIRE), 2)), 1);
     // Back on their feet, and then out of it for good.
-    let player = world.players[0].as_mut().expect("one plays");
-    (player.down, player.health) = (None, 60.0);
+    let at = world.player(0).expect("one plays").pos;
+    let friend = world.players[1].as_mut().expect("two play");
+    (friend.pos, friend.heading) = (at - vec2(1.0, 0.0), 0.0);
+    for _ in 0..(Task::Revive { seat: 0 }).takes() + 40 {
+        // Seen to, one keeps still.
+        world.step_players(&[Input { up: true, ..Input::NONE }, Input::NONE.holding(USE)], &mut Vec::new());
+    }
     step(&mut world, Input::NONE, 30);
-    assert!(world.player(0).is_some_and(|player| player.is_up() && player.fall == 0.0));
+    assert!(world.player(0).is_some_and(|player| player.is_up() && player.fall == 0.0 && !player.crouched));
     world.players[0].as_mut().expect("one plays").down = Some(1);
     step(&mut world, Input::NONE, 4);
     assert!(world.player(0).is_some_and(|player| player.lost && player.fall == 1.0 && !player.fights_on()));

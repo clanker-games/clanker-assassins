@@ -874,6 +874,7 @@ impl World {
                 }
                 if let Some(them) = self.players[other as usize].as_mut() {
                     them.down = None;
+                    them.crouched = false;
                     them.health = 60.0;
                     them.hurt = 0;
                     events.push(Event::Revived { seat: other });
@@ -1370,12 +1371,15 @@ impl World {
         let climbs = player.step_climb();
         if let Some(left) = player.down {
             player.step_down(input, turns, tended);
-            player.pos = ground.pushed(player.pos + player.vel * STEP, BODY, &self.leaves, true);
+            if player.climb.is_none() {
+                player.pos = ground.pushed(player.pos + player.vel * STEP, BODY, &self.leaves, true);
+            }
             if left > 0 {
                 player.down = Some(left - 1);
             } else if alone && !player.second {
                 player.second = true;
                 player.down = None;
+                player.crouched = false;
                 player.health = 60.0;
                 player.hurt = 0;
                 events.push(Event::Revived { seat: seat as u8 });

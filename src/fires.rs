@@ -84,7 +84,7 @@ impl World {
     }
 
     pub(crate) fn step_fires(&mut self, events: &mut Vec<Event>) {
-        if self.fires.iter().any(|fire| fire.burnt == SMELT) {
+        if self.fires.iter().any(|fire| fire.lit && fire.burnt >= SMELT) {
             self.raise_alarm(events);
         }
         for k in 0..self.fires.len() {
