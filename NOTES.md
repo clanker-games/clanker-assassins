@@ -55,6 +55,8 @@ v0.3, dated today, and commits nothing. -->
 
 ## Fixes
 
+- Hold Enter to let a page go that has gone wrong, and take the same page again from its end with R.
+- Those who come no longer now and then stand outside the fence.
 - A guard you were choking no longer stays frozen when you are shot down.
 - The two of you no longer stand inside one another.
 - Turning the book to another page no longer leaves the last page's people standing about behind it.

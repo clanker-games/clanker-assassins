@@ -434,7 +434,15 @@ impl World {
         let extra = (self.odds == Odds::Hard).then_some(&page.extra);
         self.people = page.roles.iter().chain(extra).enumerate().map(|(k, role)| Person::new(role, k as u8)).collect();
         // No two evenings run to the same minute.
-        for person in &mut self.people {
+        for (k, person) in self.people.iter_mut().enumerate() {
+            // Nor do the guests and the staff of a quiet one begin where they did the last time.
+            if let Some(role) = page.role(k as u8).filter(|role| role.kind.is_bystander() && role.minds.is_none() && page.way == Way::Quiet) {
+                let stop = self.rng.range_i32(0, role.round.len() as i32) as usize;
+                let at = role.round[stop];
+                if page.starts.iter().all(|(start, _)| start.distance(at.at) > 13.0) {
+                    (person.pos, person.heading, person.stop, person.wait) = (at.at, at.facing, stop as u16, steps(at.seconds));
+                }
+            }
             person.wait = (person.wait as f32 * self.rng.range_f32(0.3, 1.0)) as u32;
         }
         self.clear_place();
@@ -1398,7 +1406,10 @@ impl World {
             // And one of the others has flashes to throw.
             heavy.flashes = if k == shields && self.waves > 2 { 2 } else { 0 };
             let at = ways[k % 2].1;
-            heavy.pos = self.ground().pushed(at + vec2(0.0, k as f32 * 0.8 - 1.0), 0.3, &self.leaves, false);
+            // Side by side, and not over the fence.
+            let by = at + vec2(0.0, k as f32 * 0.8 - 1.0);
+            let by = vec2(by.x.clamp(0.8, place.spots.wide - 0.8), by.y.clamp(0.8, place.spots.deep - 0.8));
+            heavy.pos = self.ground().pushed(by, 0.3, &self.leaves, false);
             let seen = self.left().next().map_or(place.spots.safe, |(_, player)| player.pos);
             heavy.mind = Mind::Fight { seen, ago: 400 };
             heavy.heading = (seen - at).angle();
