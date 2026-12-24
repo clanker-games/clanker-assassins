@@ -1,18 +1,17 @@
-//! The people: their skins are on the bones that `figure` poses, and every pose is
-//! one a body can take.
+//! The people: every look has its solids, each kind is known by what it wears, and
+//! every pose is one a body can take.
 
 use assassins::World;
 use assassins::figure::{ARMS, BONES, CM, Hold, LEGS, REST, Stance, pose, stride_length};
-use assassins::look::{Detail, GUARDS, HEAVIES, Look, MARKS, PEOPLE, PLAYERS, TALL, held};
+use assassins::look::{Body, GUESTS, Look, MARKS, Outfit, PLAYERS, Paint, held, parts};
 use engine::assets::Assets;
 
 fn assets() -> &'static Assets {
     Assets::of::<World>().expect("the assets load")
 }
 
-fn looks() -> Vec<&'static Look> {
-    PLAYERS.iter().chain(&GUARDS).chain(&HEAVIES).chain(&MARKS).chain(&PEOPLE).collect()
-}
+/// How tall a person is, in the scene's units.
+const TALL: f32 = 14.4;
 
 /// Stances of every kind, and those between them.
 fn stances() -> Vec<Stance> {
@@ -38,35 +37,71 @@ fn stances() -> Vec<Stance> {
 }
 
 #[test]
-fn every_skin_has_the_bones_the_figure_poses() {
+fn every_look_has_its_solids_and_is_as_tall_as_a_person() {
+    let mut most = 0;
     for look in looks() {
-        for (at, name) in look.skins.iter().enumerate() {
-            let puppet = assets().puppet(name).unwrap_or_else(|| panic!("no skin `{name}`"));
-            assert_eq!(puppet.bones().len(), BONES, "{name}");
-            for (bone, rest) in puppet.bones().iter().zip(REST) {
-                assert_eq!(bone.name, rest.name, "{name}");
-                assert!((bone.at - rest.at * CM).length() < 0.01, "{name}: {}", bone.name);
+        let (mut low, mut high, mut faces) = (9.0f32, 0.0f32, 0);
+        for (bone, part) in parts(&look) {
+            let solid = assets().mesh(part).unwrap_or_else(|| panic!("no solid `{part}` for {look:?}"));
+            let at = REST[*bone].at.z * CM;
+            for corner in solid.corners() {
+                (low, high) = (low.min(at + corner.height), high.max(at + corner.height));
             }
-            let most = [24_000, 11_000, 4_500][at];
-            assert!(puppet.faces().len() < most, "{name} has {} faces", puppet.faces().len());
-            // As tall as a person, their feet on the floor.
-            let heights = puppet.corners().iter().map(|corner| corner.at.z);
-            let (low, high) = heights.fold((9.0f32, 0.0f32), |(low, high), z| (low.min(z), high.max(z)));
-            assert!(low.abs() < 0.12 && (high - TALL).abs() < 0.6, "{name}: {low} to {high}");
+            faces += solid.triangles().len();
         }
-        // A dye is of a color the skin has.
-        for (from, _) in look.dyes {
-            let puppet = assets().puppet(look.skins[0]).expect("it is there");
-            assert!(puppet.faces().iter().any(|face| face.color == *from), "{}: no {from:?}", look.skins[0]);
-        }
+        assert!(low.abs() < 0.15 && (high - TALL).abs() < 1.1, "{look:?}: {low} to {high}");
+        most = most.max(faces);
     }
+    // Low poly, and few enough for a house full of them.
+    assert!(most < 1_350, "{most} triangles");
     for hold in [Hold::Pistol, Hold::Rifle] {
         for quiet in [false, true] {
-            for detail in [Detail::Near, Detail::Middling, Detail::Far] {
-                let name = held(hold, quiet, detail).expect("a gun");
-                assert_eq!(assets().puppet(name).map(|gun| gun.bones().len()), Some(1), "{name}");
-            }
+            assert!(assets().mesh(held(hold, quiet).expect("a gun")).is_some());
         }
+    }
+}
+
+/// Every body in every outfit in every paint.
+fn looks() -> Vec<Look> {
+    let mut all = Vec::new();
+    for (body, _) in Body::ALL {
+        for (outfit, _) in Outfit::ALL {
+            all.extend(Paint::ALL.iter().map(|(paint, ..)| Look::new(body, outfit, *paint)));
+        }
+    }
+    all
+}
+
+#[test]
+fn what_each_kind_wears_is_worn_by_no_other() {
+    // A guard, a heavy and the staff are known by an outfit no one else may wear,
+    // and the names on the pages by one that no guest has.
+    for guest in GUESTS.iter().chain(&PLAYERS).chain(&MARKS) {
+        assert!((guest.outfit as usize) < Outfit::PAINTED, "{guest:?}");
+    }
+    for mark in MARKS {
+        assert!(GUESTS.iter().all(|guest| (guest.outfit, guest.paint) != (mark.outfit, mark.paint)), "{mark:?}");
+    }
+    let all: Vec<Look> = GUESTS.to_vec();
+    for (k, one) in all.iter().enumerate() {
+        assert!(all[..k].iter().all(|other| (other.outfit, other.paint) != (one.outfit, one.paint)), "{one:?}");
+    }
+}
+
+#[test]
+fn a_player_comes_round_to_every_outfit_and_color() {
+    let mut look = PLAYERS[0];
+    let mut seen = Vec::new();
+    for _ in 0..Outfit::PAINTED {
+        for _ in 0..Paint::ALL.len() {
+            seen.push((look.outfit, look.paint));
+            look = look.next_paint(1);
+        }
+        look = look.next_outfit();
+    }
+    assert_eq!(look, PLAYERS[0]);
+    for (k, one) in seen.iter().enumerate() {
+        assert!(!seen[..k].contains(one), "{one:?} twice");
     }
 }
 

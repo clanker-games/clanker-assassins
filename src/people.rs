@@ -1,0 +1,317 @@
+//! Everyone in the place but the two who play: what each does when all is calm,
+//! what they see and hear, and what they do of it. `minds` has the thinking.
+
+use engine::prelude::*;
+use serde::{Deserialize, Serialize};
+
+use crate::figure::{Hold, Stance, stride_length};
+use crate::look::{GUARDS, GUESTS, HEAVIES, Look, MARKS, STAFF};
+use crate::place::{Leaf, Place, enter};
+
+/// Seconds a step.
+pub const STEP: f32 = 1.0 / 60.0;
+
+/// `seconds` in steps.
+pub const fn steps(seconds: f32) -> u32 {
+    (seconds * 60.0) as u32
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Kind {
+    Guard,
+    /// One who comes when it is loud, in armor, with a rifle.
+    Heavy,
+    /// The name on the page.
+    Mark,
+    Guest,
+    Clerk,
+}
+
+impl Kind {
+    pub fn is_armed(self) -> bool {
+        matches!(self, Kind::Guard | Kind::Heavy)
+    }
+
+    /// Someone whose death no page asks for.
+    pub fn is_bystander(self) -> bool {
+        matches!(self, Kind::Guest | Kind::Clerk)
+    }
+
+    pub fn health(self) -> f32 {
+        match self {
+            Kind::Guard => 100.0,
+            Kind::Heavy => 170.0,
+            Kind::Mark => 80.0,
+            Kind::Guest | Kind::Clerk => 50.0,
+        }
+    }
+
+    pub fn hold(self) -> Hold {
+        match self {
+            Kind::Guard => Hold::Pistol,
+            Kind::Heavy => Hold::Rifle,
+            _ => Hold::Nothing,
+        }
+    }
+}
+
+/// What a person is about.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "is", rename_all = "snake_case")]
+pub enum Mind {
+    /// On their round.
+    Calm,
+    /// Something caught their eye or ear: they turn to it, for `left` steps.
+    Look { at: Vec2, left: u32 },
+    /// They go to see, and look round there for `left` steps.
+    Check { at: Vec2, left: u32 },
+    /// They fight, and know one of the two was at `seen`, `ago` steps ago.
+    Fight { seen: Vec2, ago: u32 },
+    /// They run for a way out, `to`.
+    Flee { to: Vec2 },
+    /// They cower where they are.
+    Cower,
+    /// Held from behind by the player `by`.
+    Held { by: u8 },
+    /// On the ground: `dead`, or only out.
+    Down { dead: bool },
+    /// Out of the place, or never to be seen again.
+    Gone,
+}
+
+/// A place on a round: where, the way they face there, and for how many seconds.
+#[derive(Clone, Copy, Debug)]
+pub struct Stop {
+    pub at: Vec2,
+    pub facing: f32,
+    pub seconds: f32,
+}
+
+pub const fn stop(x: f32, y: f32, facing: f32, seconds: f32) -> Stop {
+    Stop { at: vec2(x, y), facing, seconds }
+}
+
+/// One of the people as a page sets them out.
+#[derive(Clone, Copy, Debug)]
+pub struct Role {
+    pub kind: Kind,
+    pub look: u8,
+    pub round: &'static [Stop],
+    /// Where on the round they begin.
+    pub from: usize,
+    /// The number of the one they keep near, while that one is where they may be.
+    pub minds: Option<u8>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Person {
+    pub kind: Kind,
+    pub look: u8,
+    /// Which of the page's roles they are.
+    pub role: u8,
+    pub pos: Vec2,
+    pub heading: f32,
+    /// How far through a stride, and how fast they go, in meters a second.
+    pub stride: f32,
+    pub speed: f32,
+    pub health: f32,
+    pub mind: Mind,
+    /// How sure they are of each player, 0 to 1.
+    pub notice: [f32; 2],
+    /// The way they still have to go.
+    pub way: Vec<Vec2>,
+    /// The stop of their round they are at or go to, and how long they stay.
+    pub stop: u16,
+    pub wait: u32,
+    pub minds: Option<u8>,
+    /// How far their gun is raised, and the way up it points.
+    pub aim: f32,
+    pub pitch: f32,
+    /// Steps to the next shot, and shots left of a burst.
+    pub until: u32,
+    pub burst: u8,
+    /// Steps until they have called for help, while they do.
+    pub calling: Option<u32>,
+    /// How far they have fallen and which way, and how far their hands are up.
+    pub fall: f32,
+    pub onto: f32,
+    pub hands: f32,
+    /// A body: whether someone found it, whether it is hidden, who drags it.
+    pub found: bool,
+    pub hidden: bool,
+    pub dragged: Option<u8>,
+    /// Steps for which both players know where they are.
+    pub marked: u32,
+}
+
+impl Person {
+    pub fn new(role: &Role, number: u8) -> Person {
+        let at = &role.round[role.from % role.round.len()];
+        Person {
+            kind: role.kind,
+            look: role.look,
+            role: number,
+            pos: at.at,
+            heading: at.facing,
+            stride: 0.0,
+            speed: 0.0,
+            health: role.kind.health(),
+            mind: Mind::Calm,
+            notice: [0.0; 2],
+            way: Vec::new(),
+            stop: (role.from % role.round.len()) as u16,
+            wait: steps(at.seconds),
+            minds: role.minds,
+            aim: 0.0,
+            pitch: 0.0,
+            until: 0,
+            burst: 0,
+            calling: None,
+            fall: 0.0,
+            onto: 1.0,
+            hands: 0.0,
+            found: false,
+            hidden: false,
+            dragged: None,
+            marked: 0,
+        }
+    }
+
+    pub fn is_up(&self) -> bool {
+        !matches!(self.mind, Mind::Down { .. } | Mind::Gone)
+    }
+
+    pub fn is_down(&self) -> bool {
+        matches!(self.mind, Mind::Down { .. })
+    }
+
+    pub fn is_dead(&self) -> bool {
+        matches!(self.mind, Mind::Down { dead: true })
+    }
+
+    /// Whether they know nothing yet of what is going on.
+    pub fn is_unaware(&self) -> bool {
+        matches!(self.mind, Mind::Calm | Mind::Look { .. } | Mind::Check { .. })
+    }
+
+    /// A body someone may still find.
+    pub fn is_body(&self) -> bool {
+        self.is_down() && !self.hidden
+    }
+
+    pub fn eye(&self) -> Vec3 {
+        self.pos.at_height(1.66)
+    }
+
+    pub fn chest(&self) -> Vec3 {
+        self.pos.at_height(1.25)
+    }
+
+    pub fn dressed(&self) -> Look {
+        let of = |looks: &[Look]| looks[self.look as usize % looks.len()];
+        match self.kind {
+            Kind::Guard => of(&GUARDS),
+            Kind::Heavy => of(&HEAVIES),
+            Kind::Mark => of(&MARKS),
+            Kind::Guest => of(&GUESTS),
+            Kind::Clerk => of(&STAFF),
+        }
+    }
+
+    pub fn stance(&self, clock: f32) -> Stance {
+        let drawn = self.kind == Kind::Heavy || self.aim > 0.02 || matches!(self.mind, Mind::Fight { .. });
+        Stance {
+            heading: self.heading,
+            stride: self.stride,
+            speed: self.speed,
+            crouch: if self.mind == Mind::Cower { 1.0 } else { 0.0 },
+            aim: self.aim,
+            pitch: self.pitch,
+            hold: if drawn && self.fall == 0.0 { self.kind.hold() } else { Hold::Nothing },
+            fall: self.fall,
+            onto: self.onto,
+            hands_up: self.hands,
+            clock,
+            ..Stance::STILL
+        }
+    }
+
+    /// Walks along their way at `pace`; true once there is none left.
+    pub fn go(&mut self, pace: f32) -> bool {
+        while let Some(&next) = self.way.first()
+            && self.pos.distance(next) < 0.22
+        {
+            self.way.remove(0);
+        }
+        let Some(&next) = self.way.first() else {
+            self.speed = (self.speed - 0.12).max(0.0);
+            return true;
+        };
+        let way = next - self.pos;
+        self.speed += (pace - self.speed).clamp(-0.12, 0.09);
+        self.turn_to(way.angle(), 0.13);
+        // Slower while they turn round.
+        let turned = wrapped(way.angle() - self.heading).abs();
+        let pace = self.speed * (1.0 - (turned / 2.2).min(0.9));
+        self.pos += way.normalized() * (pace * STEP).min(way.length());
+        self.stride += pace * STEP / stride_length(self.speed);
+        if self.stride > 1.0 {
+            self.stride -= 1.0;
+        }
+        false
+    }
+
+    pub fn turn_to(&mut self, angle: f32, most: f32) {
+        self.heading = wrapped(self.heading + wrapped(angle - self.heading).clamp(-most, most));
+    }
+
+    /// Puts them on the ground, `from` the way they were struck.
+    pub fn put_down(&mut self, dead: bool, from: Vec2) {
+        self.mind = Mind::Down { dead };
+        self.way.clear();
+        self.calling = None;
+        self.aim = 0.0;
+        self.speed = 0.0;
+        self.fall = self.fall.max(0.01);
+        // Struck from ahead they go over on their back.
+        self.onto = if Vec2::from_angle(self.heading).dot(self.pos - from) < 0.0 { -1.0 } else { 1.0 };
+    }
+}
+
+/// An angle kept from -π to π.
+pub fn wrapped(mut angle: f32) -> f32 {
+    use std::f32::consts::{PI, TAU};
+    while angle > PI {
+        angle -= TAU;
+    }
+    while angle < -PI {
+        angle += TAU;
+    }
+    angle
+}
+
+/// Where a shot along a line strikes one who stands at `pos`, `tall` to the top of
+/// their head: how far along, 0 to 1, and whether it is the head.
+pub fn struck(a: Vec3, b: Vec3, pos: Vec2, tall: f32) -> Option<(f32, bool)> {
+    let way = b - a;
+    let head = pos.at_height(tall - 0.13);
+    let ball = |c: Vec3, r: f32| {
+        let from = a - c;
+        let (aa, bb, cc) = (way.dot(way), from.dot(way), from.dot(from) - r * r);
+        let inside = bb * bb - aa * cc;
+        (inside >= 0.0 && aa > 1e-9).then(|| (-bb - inside.sqrt()) / aa).filter(|t| (0.0..=1.0).contains(t))
+    };
+    let body = enter(a, way, vec3(pos.x - 0.24, pos.y - 0.24, 0.1), vec3(pos.x + 0.24, pos.y + 0.24, tall - 0.3));
+    match (ball(head, 0.15), body.map(|met| met.share)) {
+        (Some(h), Some(b)) if b < h => Some((b, false)),
+        (Some(h), _) => Some((h, true)),
+        (None, Some(b)) => Some((b, false)),
+        _ => None,
+    }
+}
+
+/// Whether an eye at `eye` sees any part of one who stands at `pos`.
+pub fn shows(place: &Place, leaves: &[Leaf], eye: Vec3, pos: Vec2, tall: f32) -> bool {
+    [tall - 0.12, tall * 0.62].into_iter().any(|z| place.sees(eye, pos.at_height(z), leaves))
+}

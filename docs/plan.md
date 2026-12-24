@@ -12,6 +12,15 @@ Work comes from **the Ledger**, a broker who has never been seen. It keeps a boo
 
 A place is used by more than one page, at other hours, with other people in it. So a place the two have learned quietly is one they know when it is loud.
 
+## The look
+
+Low poly, simple shapes and flat colors, the people and the place alike, in the owner's words "stick with that". People are told apart by what they wear, not by their faces:
+
+- Guards, those in armor and the staff each have an outfit that no one else wears, always in the same color.
+- The name on a page has a suit or a coat in a color that no guest wears.
+- Guests each have their own outfit and color.
+- The two who play choose one of five outfits (suit, knit, coat, hood, dress) in one of eight colors while the book is open, and a player's name shows in their color. What they wear changes nothing else.
+
 ## A page
 
 | | A quiet page | A loud page |

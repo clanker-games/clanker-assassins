@@ -1,30 +1,32 @@
-# The colors a skin is written in: KEY NAME #rrggbb. A person's own are dyes over
-# these (src/look.rs), so one skin serves many.
-a skin_0 #3d1d17
-b skin_1 #7d4433
-c skin   #c08262
-d skin_3 #dfa883
-e skin_4 #f3cdae
-f deep_0 #1d0e0b
-g deep_1 #41231a
-h deep   #74442f
-i deep_3 #9b6547
-j deep_4 #c08c69
-k lip    #a8644f
-l hair   #2c211b
-m white  #b9b1a8
-n iris   #3d5560
-o ink    #0e0f12
-p suit   #23272f
-q shirt  #c9cbce
-r tie    #5a1620
-s leather #1a1817
-t trousers #20242b
-u vest   #2b2f2c
-v metal  #a9a79c
-w sole   #121110
-x cap    #262a30
-y lapel  #1c2027
-z steel  #3a3d42
-ramp skin a b c d e
-ramp deep f g h i j
+# The colors of the people and of what they carry: KEY NAME #rrggbb. The place's own
+# are in src/view.rs. `examples/people.rs` writes the people in these keys.
+a skin    #c98f68
+b tan     #a8693f
+c deep    #6b4028
+d hair    #33241a
+e black   #17161a
+f gray    #8d8a86
+g fair    #b98a4a
+h white   #d8d6d0
+i suit    #2b303a
+j lapel   #20242c
+k tie     #a02428
+l knit    #22242a
+m strap   #8a6a3a
+n khaki   #4a4c46
+o shirt   #6d8fb4
+p navy    #1d2c48
+q vest    #26364e
+r armor   #3a4238
+s plate   #262c28
+t visor   #d08a28
+u wine    #7a2234
+v cream   #c0ac84
+w teal    #1f7a78
+x orange  #c0622c
+y lilac   #8a6aa8
+z steel   #4a4e54
+0 shoe    #1c1a1a
+1 scarf   #c8a034
+2 brown   #5a4030
+3 olive   #6a7044

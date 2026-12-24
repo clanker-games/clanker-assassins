@@ -1,0 +1,121 @@
+# The game's sounds: each an event's, heard once, or a voice's, which has `loop`
+# and goes round while the state says so. They are the engine's presets named for a
+# thing where there is one, and layers of what happens where there is none. No one
+# has heard them yet.
+
+shot_pistol = { preset = "gunshot", pitch = 1.1, energy = -22, vary = 1.0 }           # a pistol, sharp
+shot_rifle = { preset = "gunshot", pitch = 0.75, stretch = 1.2, energy = -21, vary = 1.0 } # a rifle, lower
+dry = { preset = "knock", pitch = 2.2, energy = -34 }                                  # an empty gun's click
+draw = { preset = "drag", pitch = 1.7, stretch = 0.5, energy = -36, vary = 0.6 }       # a gun out of its holster
+struck = { preset = "crack", pitch = 1.4, energy = -32, vary = 1.0 }                   # a shot meets a wall
+hit = { preset = "body_hit", pitch = 1.1, energy = -27, vary = 1.0 }                   # one's own shot met someone
+killed = { preset = "thud", pitch = 0.9, energy = -27, vary = 0.6 }                    # they go down
+subdued = { preset = "body_hit", pitch = 0.7, energy = -31, vary = 0.6 }               # let down softly
+hurt = { preset = "body_hit", pitch = 0.8, energy = -25.5, vary = 1.0 }                  # one is hit oneself
+downed = { preset = "thud", pitch = 0.6, energy = -24 }                                # one of the two goes down
+revived = { preset = "pluck", pitch = 1.0, energy = -27 }                              # and is up again
+alerted = { preset = "pluck", pitch = 1.7, stretch = 0.6, energy = -25 }               # someone has made sure of them
+found = { preset = "thunder_far", pitch = 1.3, stretch = 0.5, energy = -25 }           # a body is found
+picked = { preset = "knock", pitch = 1.8, energy = -31 }                               # a lock gives
+door = { preset = "knock", pitch = 0.6, energy = -36, vary = 0.8 }                     # a door swings
+step = { preset = "knock", pitch = 0.9, energy = -41, vary = 1.0 }                     # a shoe on stone
+coin = { preset = "bar", pitch = 2.4, stretch = 0.6, energy = -28 }                    # a coin on the floor
+hid = { preset = "thud", pitch = 0.8, energy = -31 }                                   # a lid shut on someone
+drill_start = { preset = "whoosh", pitch = 1.4, energy = -28 }                         # the drill bites
+drill_jam = { preset = "hull_groan", pitch = 1.8, stretch = 0.5, energy = -25 }        # and sticks
+safe_open = { preset = "bell", pitch = 0.7, energy = -25 }                             # the safe gives
+case = { preset = "chop", pitch = 0.9, energy = -29 }                                  # the case comes off its shelf
+wave = { preset = "thunder_far", pitch = 0.9, energy = -24 }                           # more have come
+filled = { preset = "hand_bell", pitch = 0.8, energy = -25 }                           # a page is filled
+void = { preset = "bell", pitch = 0.45, energy = -23 }                                 # and one that is not
+page = { preset = "whoosh", pitch = 1.8, stretch = 0.6, energy = -31 }                 # a page turns
+
+[shot_quiet]          # a quiet pistol: a cough of gas, and the slide
+energy = -29
+vary = 1.0
+
+[[shot_quiet.layer]]
+kind = "noise"
+filter = "band"
+hz = [900, 420]
+sweep = 0.05
+decay = 0.035
+level = 1.0
+
+[[shot_quiet.layer]]
+kind = "thump"
+hz = [180, 90]
+decay = 0.04
+level = 0.35
+
+[[shot_quiet.layer]]
+kind = "modes"
+hz = 2100
+modes = [[1.0, 0.25, 0.02], [1.7, 0.15, 0.014]]
+level = 0.2
+
+[reload]              # a clip out, a clip in, and the slide
+energy = -31
+vary = 0.5
+
+[[reload.layer]]
+kind = "modes"
+hz = 1500
+modes = [[1.0, 1.0, 0.02], [2.3, 0.6, 0.012], [3.9, 0.3, 0.008]]
+level = 0.7
+
+[[reload.layer]]
+kind = "noise"
+filter = "band"
+hz = 1800
+decay = 0.03
+level = 0.6
+
+[alarm]               # the house's bell is struck once, hard
+energy = -21
+
+[[alarm.layer]]
+kind = "modes"
+hz = 780
+modes = [[1.0, 1.0, 0.5], [2.4, 0.6, 0.3], [3.6, 0.35, 0.2], [5.1, 0.2, 0.12]]
+
+[bell]                # and goes on: a bell struck eight times a second
+loop = 1.0
+energy = -20
+
+[[bell.layer]]
+kind = "modes"
+hz = 780
+modes = [[1.0, 1.0, 0.11], [2.4, 0.6, 0.09], [3.6, 0.35, 0.06]]
+seconds = 0.4
+notes = [[0.0, 780], [0.125, 780], [0.25, 780], [0.375, 780], [0.5, 780], [0.625, 780], [0.75, 780], [0.875, 780]]
+
+[drill]               # the drill in the safe's door: a motor, and steel
+loop = 1.0
+blend = 0.2
+energy = -20
+
+[[drill.layer]]
+kind = "modes"
+hz = 95
+modes = [[1.0, 1.0, 10], [2.0, 0.8, 10], [3.0, 0.6, 10], [7.0, 0.3, 10], [11.0, 0.2, 10]]
+hold = 1.3
+
+[[drill.layer]]
+kind = "noise"
+filter = "band"
+hz = 2600
+decay = 10
+hold = 1.3
+level = 0.35
+
+[evening]             # the showing's own music: slow chords in a minor key
+loop = 9.6
+energy = -24
+
+[[evening.layer]]
+kind = "modes"
+hz = 220
+modes = [[1.0, 1.0, 0.9], [2.0, 0.35, 0.5], [3.0, 0.12, 0.3]]
+seconds = 3.0
+notes = [[0.0, 220.0], [0.0, 261.63], [0.0, 329.63], [2.4, 174.61], [2.4, 220.0], [2.4, 261.63], [4.8, 146.83], [4.8, 220.0], [4.8, 293.66], [7.2, 164.81], [7.2, 207.65], [7.2, 329.63], [1.2, 440.0], [1.8, 392.0], [3.6, 349.23], [6.0, 349.23], [6.6, 329.63], [8.4, 415.3]]

@@ -1,0 +1,311 @@
+//! Hands made of code for either of the two: they read the world and press what a
+//! person would, so a test can fill a page from its first step to its pay. They
+//! turn no faster than a hand does, take a moment to see who is there and do not
+//! aim true, so what they show of the balance holds for people as well.
+
+use engine::prelude::*;
+
+use crate::minds::{HEEDS, unit};
+use crate::pages::Way;
+use crate::people::{Kind, Mind, Person, shows, wrapped};
+use crate::place::{Room, SAFE, place, room};
+use crate::player::{Player, Task};
+use crate::{AIM, COIN, CROUCH, Case, DRAW, FIRE, Phase, RELOAD, RUN, USE, World, within};
+
+/// The most the view turns in a step, in counts of the mouse.
+const TURN: f32 = 30.0;
+/// Steps from someone coming in sight to the first shot at them.
+const REACTS: u32 = 16;
+
+/// The door from the west gallery into the office, and where one stands by it.
+const PRIVATE: Vec2 = vec2(17.2, 16.1);
+/// Where Wren looks at the pictures while Sable works.
+const WATCH: Vec2 = vec2(17.2, 22.6);
+/// In the yard before the dock's door.
+const DOCK: Vec2 = vec2(53.0, 11.9);
+
+/// How a bot goes about a page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Style {
+    /// As the page asks.
+    Asked,
+    /// Shooting whoever there is, whatever the page asks.
+    Wild,
+    /// Not there: the other plays alone.
+    Away,
+}
+
+#[derive(Clone, Debug)]
+pub struct Bot {
+    seat: usize,
+    style: Style,
+    way: Vec<Vec2>,
+    to: Vec2,
+    /// Steps since the way was looked for, and where they stood a moment ago.
+    since: u32,
+    was: Vec2,
+    stuck: u32,
+    /// Who they are shooting at, and for how many steps they have seen them.
+    target: Option<usize>,
+    seen: u32,
+    tossed: u32,
+}
+
+impl Bot {
+    pub fn new(seat: usize, style: Style) -> Bot {
+        Bot {
+            seat,
+            style,
+            way: Vec::new(),
+            to: Vec2::ZERO,
+            since: 0,
+            was: Vec2::ZERO,
+            stuck: 0,
+            target: None,
+            seen: 0,
+            tossed: 0,
+        }
+    }
+
+    /// What they hold in the step after `world`.
+    pub fn input(&mut self, world: &World) -> Input {
+        if self.style == Style::Away {
+            return Input::AWAY;
+        }
+        let press_a = Input { a: !world.prev_inputs[self.seat].a, ..Input::NONE };
+        match world.phase {
+            Phase::Book { ready } => return if ready[self.seat] { Input::NONE } else { press_a },
+            Phase::Over { .. } => return Input::NONE,
+            Phase::On => {}
+        }
+        let Some(player) = world.player(self.seat).filter(|player| player.is_up()) else {
+            return Input::NONE;
+        };
+        self.stuck = if player.pos.distance(self.was) < 0.004 { self.stuck + 1 } else { 0 };
+        self.was = player.pos;
+        self.since += 1;
+        self.tossed += 1;
+        match (self.style, world.page().way) {
+            (Style::Asked, Way::Quiet) => self.quiet(world, player),
+            _ => self.loud(world, player),
+        }
+    }
+
+    /// Presses `act` anew: held one step in two.
+    fn tap(&self, world: &World, input: Input, act: Act) -> Input {
+        if world.prev_inputs[self.seat].held(act) { input } else { input.holding(act) }
+    }
+
+    /// Turns the view to `heading` and `tilt`.
+    fn turn(world: &World, player: &Player, heading: f32, tilt: f32) -> Input {
+        let speed = world.tuning.look_speed * (1.0 - 0.45 * player.aim);
+        let counts = |by: f32| (by / speed).clamp(-TURN, TURN) as i16;
+        let look = (counts(wrapped(heading - player.heading)), counts(player.tilt - tilt));
+        Input { look, ..Input::NONE }
+    }
+
+    /// Walks to `to`, looking where they go.
+    fn walk(&mut self, world: &World, player: &Player, to: Vec2, run: bool) -> Input {
+        if player.pos.distance(to) < 0.35 {
+            return Input::NONE;
+        }
+        if self.way.is_empty() || self.to.distance(to) > 0.8 || self.stuck > 40 || self.since > 240 {
+            self.way = place().way(player.pos, to, Some(&world.leaves));
+            self.to = to;
+            self.since = 0;
+            self.stuck = 0;
+        }
+        while self.way.first().is_some_and(|next| next.distance(player.pos) < 0.3) {
+            self.way.remove(0);
+        }
+        let Some(&next) = self.way.first() else {
+            return Input::NONE;
+        };
+        let heading = (next - player.pos).angle();
+        let input = Self::turn(world, player, heading, -0.05);
+        let off = wrapped(heading - player.heading).abs();
+        let input = Input { up: off < 0.7, ..input };
+        if run && off < 0.4 { input.holding(RUN) } else { input }
+    }
+
+    /// Goes to `at` and holds `use` there for `task`, facing `face`.
+    fn work(&mut self, world: &World, player: &Player, at: Vec2, face: Vec2, wanted: impl Fn(Task) -> bool) -> Input {
+        let ours = player.doing.is_some_and(|doing| wanted(doing.task)) || world.task(self.seat).is_some_and(&wanted);
+        if ours && !player.spent {
+            return Input::NONE.holding(USE);
+        }
+        if player.pos.distance(at) > 0.45 {
+            return self.walk(world, player, at, false);
+        }
+        Self::turn(world, player, (face - player.pos).angle(), -0.05)
+    }
+
+    fn mark(world: &World) -> Option<&Person> {
+        world.people.first().filter(|person| person.is_up())
+    }
+
+    /// In, by one after the other, the name alone in his office, and out again.
+    fn quiet(&mut self, world: &World, player: &Player) -> Input {
+        let ground = place();
+        let Some(vale) = Self::mark(world) else {
+            // Out as they came, at a guest's pace, unless it has gone wrong.
+            return self.walk(world, player, world.page().exit.center(), world.alarm.is_some());
+        };
+        let door = &world.leaves[ground.door("private")];
+        let alone = room(vale.pos) == Room::Office && vale.wait > 0 && vale.way.is_empty();
+        // Whoever could see a hand at the private door.
+        let near = world.player(1).filter(|_| self.seat == 0).map_or(player.pos, |sable| sable.pos);
+        let spot = if near.distance(PRIVATE) < 1.8 { near } else { PRIVATE };
+        let looks = |person: &Person| {
+            person.is_up() && person.kind != Kind::Mark && shows(ground, &world.leaves, person.eye(), spot, 1.7)
+                && person.pos.distance(spot) < if person.kind.is_armed() { 22.0 } else { HEEDS }
+                && wrapped((spot - person.pos).angle() - person.heading).abs() < 1.7
+        };
+        let watched = world.people.iter().any(looks);
+        if self.seat == 0 && world.left().count() == 2 {
+            // Wren looks at the pictures, and draws off a guard who stands about.
+            let guard = world.people.iter().find(|person| person.kind == Kind::Guard && person.mind == Mind::Calm && looks(person));
+            if (alone || door.locked) && player.pos.distance(WATCH) < 0.5 && self.tossed > 600 && player.coins > 0 && guard.is_some() {
+                let heading = 2.2f32;
+                if wrapped(heading - player.heading).abs() < 0.1 {
+                    self.tossed = 0;
+                    return self.tap(world, Input::NONE, COIN);
+                }
+                return Self::turn(world, player, heading, 0.1);
+            }
+            return self.walk(world, player, WATCH, false);
+        }
+        if door.locked {
+            if watched && player.pos.distance(PRIVATE) < 1.8 {
+                return Self::turn(world, player, 1.6, 0.0);
+            }
+            let at = vec2(17.2, 15.0);
+            return self.work(world, player, PRIVATE, at, |task| matches!(task, Task::Pick { .. }));
+        }
+        let inside = room(player.pos) == Room::Office;
+        if inside || alone && !watched {
+            let behind = vale.pos - Vec2::from_angle(vale.heading) * 0.9;
+            return self.work(world, player, behind, vale.pos, |task| matches!(task, Task::Subdue { .. }));
+        }
+        if player.pos.distance(PRIVATE) > 0.5 {
+            return self.walk(world, player, PRIVATE, false);
+        }
+        Self::turn(world, player, 1.6, 0.0)
+    }
+
+    /// Whom they shoot at now: the nearest armed one they can see, or the name.
+    fn foe(&self, world: &World, player: &Player) -> Option<usize> {
+        let ground = place();
+        let eye = player.pos.at_height(player.tall() - 0.15);
+        (world.people.iter().enumerate())
+            .filter(|(_, person)| person.is_up() && (person.kind.is_armed() || person.kind == Kind::Mark || self.style == Style::Wild))
+            .filter(|(_, person)| person.pos.distance(player.pos) < 38.0)
+            .filter(|(_, person)| ground.sees(eye, person.pos.at_height(1.35), &world.leaves))
+            .min_by(|a, b| a.1.pos.distance(player.pos).total_cmp(&b.1.pos.distance(player.pos)))
+            .map(|(k, _)| k)
+    }
+
+    fn shoot(&mut self, world: &World, player: &Player, foe: usize) -> Input {
+        let person = &world.people[foe];
+        let (eye, _) = player.camera(place(), &world.leaves);
+        // A hand wanders about what it aims at.
+        let clock = world.tick as f32 * 0.05 + self.seat as f32 * 2.0;
+        let far = person.pos.distance(player.pos);
+        let wander = 0.10 + 0.012 * far;
+        let aside = Vec2::from_angle(player.heading).perpendicular() * (trig::sin_cos(clock).0 * wander);
+        let tall = if person.mind == Mind::Cower { 0.8 } else { 1.3 };
+        let at = (person.pos + aside).at_height(tall + trig::sin_cos(clock * 1.37).0 * wander);
+        let way = unit(at - eye);
+        let (heading, tilt) = (way.ground().angle(), trig::atan2(way.z, way.ground().length()));
+        let input = Self::turn(world, player, heading, tilt).holding(AIM);
+        let off = wrapped(heading - player.heading).abs() + (tilt - player.tilt).abs();
+        // They step aside while they shoot, and back from one who is close.
+        let side = (world.tick / 50 + self.seat as u32) % 4;
+        let input = Input { left: side == 0, right: side == 2, down: far < 4.0, ..input };
+        if off < 0.05 && self.seen > REACTS && player.aim > 0.8 { input.holding(FIRE) } else { input }
+    }
+
+    /// The name, the safe and the van, through whoever is there.
+    fn loud(&mut self, world: &World, player: &Player) -> Input {
+        let ground = place();
+        let foe = self.foe(world, player);
+        self.seen = if foe.is_some() && foe == self.target { self.seen + 1 } else { 0 };
+        self.target = foe;
+        if player.crouched {
+            return self.tap(world, Input::NONE, CROUCH);
+        }
+        if player.doing.is_none()
+            && let Some(foe) = foe
+        {
+            return self.shoot(world, player, foe);
+        }
+        let arm = player.held();
+        if arm.clip * 2 < arm.gun().clip && arm.spare > 0 && player.reload == 0 {
+            return self.tap(world, Input::NONE, RELOAD);
+        }
+        if let Some((_, them)) = world.left().find(|(other, them)| *other != self.seat && them.down.is_some()) {
+            return self.work(world, player, them.pos, them.pos, |task| matches!(task, Task::Revive { .. }));
+        }
+        // Hurt, they wait where no one is for what comes back.
+        if player.health < 45.0 && player.hurt < 420 {
+            return Self::turn(world, player, player.heading + 0.4, 0.0);
+        }
+        if world.page().way == Way::Quiet {
+            // Wild: from room to room, after anyone.
+            let next = world.people.iter().filter(|person| person.is_up());
+            let next = next.min_by(|a, b| a.pos.distance(player.pos).total_cmp(&b.pos.distance(player.pos)));
+            return next.map_or(Input::NONE, |next| self.walk(world, player, next.pos, true));
+        }
+        if world.leaves[ground.door("dock")].locked {
+            let dock = |task| matches!(task, Task::Pick { .. });
+            if self.seat == 0 || world.left().count() == 1 {
+                return self.work(world, player, DOCK, vec2(52.0, 11.9), dock);
+            }
+            return self.walk(world, player, vec2(54.4, 13.4), true);
+        }
+        if world.done() {
+            if within(world.page().exit, player.pos) && player.pos.distance(vec2(54.0, 23.0)) < 1.5 {
+                return Self::turn(world, player, -1.57, 0.0);
+            }
+            return self.walk(world, player, vec2(54.0, 23.0), true);
+        }
+        if let Some(mark) = Self::mark(world) {
+            return self.walk(world, player, mark.pos, true);
+        }
+        if let Case::Floor { at } = world.case {
+            return self.work(world, player, at, at, |task| task == Task::Lift);
+        }
+        let front = SAFE + vec2(0.0, 0.5);
+        let needs_hand = !world.drill.on || world.drill.jammed || world.drill.open;
+        let keeper = self.seat == 1 || world.left().count() == 1;
+        if needs_hand && keeper {
+            return self.work(world, player, front, SAFE, |task| matches!(task, Task::Drill | Task::Fix | Task::Take));
+        }
+        // They hold the store: one watches its inner door, the other the dock.
+        let (post, watches) = if keeper { (vec2(51.0, 11.2), vec2(53.0, 12.4)) } else { (vec2(48.2, 11.2), vec2(45.5, 13.0)) };
+        if player.pos.distance(post) > 0.5 {
+            return self.walk(world, player, post, true);
+        }
+        let (swing, _) = trig::sin_cos(world.tick as f32 * 0.03);
+        let input = Self::turn(world, player, (watches - player.pos).angle() + swing * 0.35, 0.0);
+        if player.drawn { input } else { self.tap(world, input, DRAW) }
+    }
+}
+
+/// What two bots come to on a page: the world as it ends, or after `most` steps.
+pub fn play_out(page: u8, seed: u64, styles: [Style; 2], most: u32, mut each: impl FnMut(&World, &[crate::Event])) -> World {
+    let tuning = crate::Tuning { page, ..crate::Tuning::default() };
+    let mut world = World::new(seed, tuning);
+    let mut bots = [Bot::new(0, styles[0]), Bot::new(1, styles[1])];
+    let mut events = Vec::new();
+    for _ in 0..most {
+        let inputs = [bots[0].input(&world), bots[1].input(&world)];
+        events.clear();
+        world.step_players(&inputs, &mut events);
+        each(&world, &events);
+        if matches!(world.phase, Phase::Over { .. }) {
+            break;
+        }
+    }
+    world
+}

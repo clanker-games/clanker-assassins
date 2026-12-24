@@ -1,0 +1,118 @@
+//! The two kinds of page held level, by two simulated players who fill both from
+//! the book to the pay (`src/bot.rs`), and by what the pages pay.
+//! `cargo run -q --release --example bots -- PAGE` shows what a run came to.
+
+use assassins::bot::{Style, play_out};
+use assassins::pages::{PAGES, Tally, Way, pay, total, void};
+use assassins::{Event, Phase, World};
+use engine::prelude::*;
+
+const QUIET: u8 = 0;
+const LOUD: u8 = 1;
+const SEEDS: u64 = 6;
+/// Ten minutes, in steps: longer than any page takes.
+const LONG: u32 = 60 * 600;
+
+struct Came {
+    world: World,
+    downs: u32,
+    revived: u32,
+    waves: u32,
+}
+
+fn came(page: u8, seed: u64, styles: [Style; 2]) -> Came {
+    let (mut downs, mut revived, mut waves) = (0, 0, 0);
+    let world = play_out(page, seed, styles, LONG, |world, events| {
+        world.check_invariants().unwrap_or_else(|why| panic!("page {page}, seed {seed}, step {}: {why}", world.tick));
+        for event in events {
+            downs += u32::from(matches!(event, Event::Downed { .. }));
+            revived += u32::from(matches!(event, Event::Revived { .. }));
+            waves += u32::from(matches!(event, Event::Wave { .. }));
+        }
+    });
+    Came { world, downs, revived, waves }
+}
+
+/// What a page paid, or why it is void.
+fn paid(world: &World) -> Result<i32, String> {
+    match &world.phase {
+        Phase::Over { why: None, pay, .. } => Ok(*pay),
+        Phase::Over { why: Some(why), .. } => Err(why.clone()),
+        other => Err(format!("{other:?}")),
+    }
+}
+
+#[test]
+fn two_fill_the_quiet_page_without_a_soul_the_wiser() {
+    for seed in 1..=SEEDS {
+        let came = came(QUIET, seed, [Style::Asked; 2]);
+        assert_eq!(paid(&came.world), Ok(100_000), "seed {seed}");
+        let tally = came.world.tally;
+        assert!(!tally.alarm && tally.guards + tally.bystanders + tally.found == 0, "seed {seed}: {tally:?}");
+    }
+}
+
+#[test]
+fn two_fill_the_loud_page_through_whoever_comes() {
+    let (mut downs, mut revived) = (0, 0);
+    for seed in 1..=SEEDS {
+        let came = came(LOUD, seed, [Style::Asked; 2]);
+        assert!(paid(&came.world).is_ok_and(|pay| pay >= 75_000), "seed {seed}: {:?}", paid(&came.world));
+        // It is a fight: the house is up, and more come more than once.
+        assert!(came.world.tally.alarm && came.waves >= 3, "seed {seed}: {} waves", came.waves);
+        assert!(came.world.tally.guards >= 10, "seed {seed}: {:?}", came.world.tally);
+        (downs, revived) = (downs + came.downs, revived + came.revived);
+    }
+    // Now and then one goes down, and the other brings them back.
+    assert!(downs > 0 && revived > 0, "{downs} down, {revived} brought back");
+}
+
+#[test]
+fn shooting_through_the_quiet_page_does_not_fill_it() {
+    for seed in 1..=SEEDS {
+        let came = came(QUIET, seed, [Style::Wild; 2]);
+        assert!(paid(&came.world).is_err(), "seed {seed} paid {:?}", paid(&came.world));
+    }
+}
+
+#[test]
+fn both_pay_the_same_at_best_and_take_about_as_long() {
+    let best = |way| {
+        let tally = Tally { mark: true, case: way == Way::Loud, ..Tally::default() };
+        total(&pay(way, &tally))
+    };
+    let (quiet, loud) = (best(Way::Quiet), best(Way::Loud));
+    assert!((quiet - loud).abs() * 10 <= quiet, "{quiet} and {loud}");
+    let time = |page| {
+        let steps: u32 = (1..=SEEDS).map(|seed| came(page, seed, [Style::Asked; 2]).world.tally.steps).sum();
+        steps as f32 / SEEDS as f32
+    };
+    let (quiet, loud) = (time(QUIET), time(LOUD));
+    assert!(quiet < loud * 2.0 && loud < quiet * 2.0, "{} s and {} s", quiet / 60.0, loud / 60.0);
+}
+
+#[test]
+fn each_more_who_die_cost_a_quiet_page_dear_and_the_third_voids_it() {
+    let of = |guards, bystanders| Tally { mark: true, alarm: true, guards, bystanders, ..Tally::default() };
+    let much = |tally: &Tally| total(&pay(Way::Quiet, tally));
+    assert!(much(&of(1, 0)) < much(&of(0, 0)) && much(&of(2, 0)) < much(&of(1, 0)));
+    assert!(much(&of(0, 1)) < much(&of(1, 0)), "a bystander costs more than a guard");
+    assert!(void(Way::Quiet, &of(2, 0)).is_none() && void(Way::Quiet, &of(2, 1)).is_some());
+    // A loud page minds no guard, and two of the staff void it.
+    assert_eq!(total(&pay(Way::Loud, &of(0, 0))), total(&pay(Way::Loud, &of(30, 0))));
+    assert!(void(Way::Loud, &of(30, 1)).is_none() && void(Way::Loud, &of(0, 2)).is_some());
+}
+
+#[test]
+fn one_alone_can_fill_a_quiet_page() {
+    let filled = (1..=SEEDS).filter(|&seed| paid(&came(QUIET, seed, [Style::Away, Style::Asked]).world).is_ok()).count();
+    assert!(filled as u64 * 2 >= SEEDS, "{filled} of {SEEDS}");
+}
+
+#[test]
+fn a_run_comes_to_the_same_world_twice() {
+    for page in 0..PAGES.len() as u8 {
+        let twice = [0, 1].map(|_| came(page, 3, [Style::Asked; 2]).world);
+        assert_eq!(twice[0], twice[1]);
+    }
+}

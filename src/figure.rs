@@ -1,5 +1,6 @@
 //! People: the bones of a figure, and how it stands, walks, crouches and aims.
-//! The skins over them are `assets/people/*.puppet`, which `examples/people` sculpts.
+//! Each bone has a stiff part of `assets/people.mesh`, which `examples/people.rs`
+//! writes, so a figure is some sixteen simple shapes that turn at the joints.
 
 use engine::prelude::*;
 
@@ -27,9 +28,24 @@ pub const HEAD: usize = 4;
 /// The left arm's three bones, then the right's, then each leg's three.
 pub const ARMS: [usize; 2] = [5, 8];
 pub const LEGS: [usize; 2] = [11, 14];
-/// The fingers of the left hand and of the right, at the knuckles and past them.
-pub const FINGERS: [usize; 2] = [17, 19];
-pub const BONES: usize = 21;
+pub const BONES: usize = 17;
+
+/// Where a bone is in a pose: its place, and its turn from how it was made.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Joint {
+    pub at: Vec3,
+    pub turn: Turn3,
+}
+
+impl Joint {
+    pub const fn new(at: Vec3, turn: Turn3) -> Joint {
+        Joint { at, turn }
+    }
+
+    pub const fn rest(at: Vec3) -> Joint {
+        Joint { at, turn: Turn3::NONE }
+    }
+}
 
 /// The bones as the skins have them, the arms a little out from the sides.
 pub const REST: [Bone; BONES] = [
@@ -50,10 +66,6 @@ pub const REST: [Bone; BONES] = [
     bone("thigh_r", vec3(0.0, 9.0, 92.0), vec3(1.0, 10.4, 50.0)),
     bone("shin_r", vec3(1.0, 10.4, 50.0), vec3(-1.5, 11.4, 9.0)),
     bone("foot_r", vec3(-1.5, 11.4, 9.0), vec3(12.0, 13.0, 3.0)),
-    bone("fingers_l", vec3(2.7, -49.0, 88.9), vec3(3.1, -49.8, 85.3)),
-    bone("tips_l", vec3(3.1, -49.8, 85.3), vec3(3.7, -49.2, 81.4)),
-    bone("fingers_r", vec3(2.7, 49.0, 88.9), vec3(3.1, 49.8, 85.3)),
-    bone("tips_r", vec3(3.1, 49.8, 85.3), vec3(3.7, 49.2, 81.4)),
 ];
 
 /// Every bone as it was sculpted.
@@ -344,7 +356,6 @@ pub fn pose(s: &Stance) -> Pose {
         let mut hand_way = vec3(0.25 + 0.6 * run, side * -0.08, -1.0 + 0.55 * run);
         let mut thumb = vec3(1.0, side * -0.35, 0.3);
         let holds = s.hold != Hold::Nothing;
-        let mut curl = 0.25 + 0.75 * run;
         // The right hand round the handle from behind, the left under what is ahead
         // of it or round the right.
         let palm = if k == 1 {
@@ -357,14 +368,12 @@ pub fn pose(s: &Stance) -> Pose {
         if s.hold == Hold::Rifle {
             (to, hand_way, thumb) = palm;
             pole = mix(vec3(-0.6, side * 0.8, -0.7), vec3(-0.2, side * 0.6, -1.0), aim);
-            curl = 1.0;
         } else if holds || s.aim > 0.0 {
             let t = if k == 1 { aim } else { ease(aim * 1.6 - 0.6) };
             to = mix(to, palm.0, t);
             pole = mix(pole, vec3(-0.25, side * 0.75, -1.0), aim);
             hand_way = mix(hand_way, palm.1, t);
             thumb = mix(thumb, palm.2, t);
-            curl = if k == 1 && holds { 1.0 } else { curl + (0.95 - curl) * t };
         }
         if s.reach > 0.0 {
             let t = ease(s.reach);
@@ -379,7 +388,6 @@ pub fn pose(s: &Stance) -> Pose {
             pole = mix(pole, vec3(0.1, side, -0.8), t);
             hand_way = mix(hand_way, vec3(0.1, side * 0.05, 1.0), t);
             thumb = mix(thumb, vec3(0.1, -side, 0.0), t);
-            curl *= 1.0 - t;
         }
         let (upper, lower) = ((rest(fore) - rest(arm)).length(), (rest(hand) - rest(fore)).length());
         let (elbow, wrist) = bend(shoulder, to, upper, lower, pole);
@@ -389,14 +397,6 @@ pub fn pose(s: &Stance) -> Pose {
         let held = REST[hand].end - rest(hand);
         let turn = turn_onto((held, vec3(1.0, 0.0, 0.13)), (hand_way, thumb));
         joints[hand] = Joint::new(wrist, turn);
-        // The fingers bend about the way across the palm.
-        let across = vec3(0.99, 0.0, 0.13);
-        let first = FINGERS[k];
-        let knuckles = turn * Turn3::about(across, side * -1.15 * curl);
-        let at = wrist + turn.apply(rest(first) - rest(hand));
-        joints[first] = Joint::new(at, knuckles);
-        let tips = knuckles * Turn3::about(across, side * -1.25 * curl);
-        joints[first + 1] = Joint::new(at + knuckles.apply(rest(first + 1) - rest(first)), tips);
         if k == 1 {
             // It goes where the hand does.
             let from = |v: Vec3| turn_onto((palm.1, palm.2), (hand_way, thumb)).apply(v);
@@ -474,13 +474,6 @@ fn fall(out: &mut Pose, s: &Stance) {
         [down(vec3(-1.0, -0.22, 0.0)) + floor, down(vec3(-1.0, -0.05, 0.0)) + floor], front, AHEAD);
     limb(out, [LEGS[1], LEGS[1] + 1, LEGS[1] + 2],
         [down(vec3(-0.75, 0.62, 0.0)) + floor, down(vec3(-0.95, -0.42, 0.0)) + floor], front, AHEAD);
-    for (k, arm) in ARMS.into_iter().enumerate() {
-        let hand = out.joints[arm + 2];
-        for finger in [FINGERS[k], FINGERS[k] + 1] {
-            let at = hand.at + hand.turn.apply(REST[finger].at - REST[arm + 2].at);
-            out.joints[finger] = Joint::new(at, hand.turn);
-        }
-    }
     let hand = out.joints[ARMS[1] + 2];
     out.grip = Joint::new(hand.at, hand.turn);
 }

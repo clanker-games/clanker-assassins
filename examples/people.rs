@@ -1,0 +1,469 @@
+//! Makes the people and the guns, in simple shapes and flat colors, and writes them
+//! as `assets/people.mesh`: `cargo run -q --release --example people`. A part is a
+//! `solid` that hangs from the bone of its name in `src/figure.rs`: `wren_head` is a
+//! person's own, and `coat_teal_chest` is of an outfit in one of its colors.
+
+use std::fmt::Write as _;
+
+use assassins::figure::{CM, REST};
+use engine::prelude::*;
+
+/// A shape's cut across: how far along it is, from where to where ahead, half its
+/// width, and how much its corners are cut off.
+type Cut = [f32; 5];
+
+/// A key of the palette, and how much lighter it is, in hundredths: one key serves
+/// a coat and its lapels.
+type Ink = (char, i32);
+
+const fn ink(key: char) -> Ink {
+    (key, 0)
+}
+
+/// A part being made, in centimeters from its bone.
+#[derive(Default)]
+struct Part {
+    corners: Vec<Vec3>,
+    faces: Vec<([usize; 3], Ink)>,
+}
+
+fn cross(a: Vec3, b: Vec3) -> Vec3 {
+    vec3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)
+}
+
+fn unit(a: Vec3) -> Vec3 {
+    a * (1.0 / a.length())
+}
+
+impl Part {
+    /// A shape through `cuts` along `way`, in one color.
+    fn loft(&mut self, way: Vec3, cuts: &[Cut], ink: Ink) -> &mut Part {
+        let way = unit(way);
+        let ahead = vec3(1.0, 0.0, 0.0);
+        let ahead = unit(ahead - way * way.dot(ahead));
+        let side = cross(way, ahead);
+        let first = self.corners.len();
+        for &[along, from, to, half, off] in cuts {
+            let mut at = |a: f32, s: f32| self.corners.push(way * along + ahead * a + side * s);
+            let off = off.max(0.02);
+            for (a, s) in [
+                (to, off - half), (to, half - off), (to - off, half), (from + off, half),
+                (from, half - off), (from, off - half), (from + off, -half), (to - off, -half),
+            ] {
+                at(a, s);
+            }
+        }
+        for k in 0..cuts.len() - 1 {
+            for j in 0..8 {
+                let (a, b) = (first + k * 8 + j, first + k * 8 + (j + 1) % 8);
+                self.faces.push(([a, b, b + 8], ink));
+                self.faces.push(([a, b + 8, a + 8], ink));
+            }
+        }
+        let last = first + (cuts.len() - 1) * 8;
+        for j in 1..7 {
+            self.faces.push(([first, first + j + 1, first + j], ink));
+            self.faces.push(([last, last + j, last + j + 1], ink));
+        }
+        self
+    }
+
+    /// A box from corner to corner.
+    fn brick(&mut self, low: Vec3, high: Vec3, ink: Ink) -> &mut Part {
+        let first = self.corners.len();
+        for z in [low.z, high.z] {
+            for (x, y) in [(low.x, low.y), (high.x, low.y), (high.x, high.y), (low.x, high.y)] {
+                self.corners.push(vec3(x, y, z));
+            }
+        }
+        for [a, b, c, d] in [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]] {
+            self.faces.push(([a, b, c].map(|k| first + k), ink));
+            self.faces.push(([a, c, d].map(|k| first + k), ink));
+        }
+        self
+    }
+
+    fn write(&self, name: &str, out: &mut String) {
+        let _ = writeln!(out, "\nsolid {name}");
+        let short = |v: f32| {
+            let text = format!("{:.3}", v * CM);
+            let text = text.trim_end_matches('0').trim_end_matches('.').to_string();
+            if text == "-0" { "0".to_string() } else { text }
+        };
+        // Corners at one place are one, and a face with two of one is none.
+        let mut kept: Vec<String> = Vec::new();
+        let numbers: Vec<usize> = (self.corners.iter())
+            .map(|p| {
+                let text = format!("{} {} {}", short(p.x), short(p.y), short(p.z));
+                kept.iter().position(|had| *had == text).unwrap_or_else(|| {
+                    kept.push(text);
+                    kept.len() - 1
+                })
+            })
+            .collect();
+        for (k, at) in kept.iter().enumerate() {
+            let _ = writeln!(out, "corner c{k} {at}");
+        }
+        for (face, (key, shade)) in &self.faces {
+            let [a, b, c] = face.map(|k| numbers[k]);
+            if a != b && b != c && c != a {
+                let nudge = if *shade == 0 { String::new() } else { format!(" nudge 0 {shade}") };
+                let _ = writeln!(out, "triangle c{a} c{b} c{c} {key}{nudge}");
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Hair {
+    Short,
+    Swept,
+    Knot,
+    Bob,
+    Bald,
+    Cap,
+    Helmet,
+}
+
+/// A person but for their clothes: the head, the neck and the hands.
+struct Body {
+    name: &'static str,
+    skin: char,
+    hair: (Hair, char),
+    beard: Option<char>,
+    glasses: bool,
+    hands: char,
+}
+
+const fn body(name: &'static str, skin: char, hair: Hair, color: char, hands: char) -> Body {
+    Body { name, skin, hair: (hair, color), beard: None, glasses: false, hands }
+}
+
+const BODIES: &[Body] = &[
+    body("wren", 'a', Hair::Swept, 'd', 'e'),
+    body("sable", 'c', Hair::Knot, 'e', 'e'),
+    body("guard_0", 'a', Hair::Cap, 'p', 'a'),
+    body("guard_1", 'c', Hair::Cap, 'p', 'c'),
+    body("guard_2", 'b', Hair::Cap, 'p', 'b'),
+    body("heavy_0", 'a', Hair::Helmet, 's', 'e'),
+    body("heavy_1", 'c', Hair::Helmet, 's', 'e'),
+    Body { beard: Some('f'), ..body("vale", 'a', Hair::Swept, 'f', 'a') },
+    Body { beard: Some('d'), ..body("brandt", 'b', Hair::Bald, 'd', 'b') },
+    body("one", 'a', Hair::Bob, 'd', 'a'),
+    body("two", 'c', Hair::Bob, 'e', 'c'),
+    body("three", 'a', Hair::Knot, 'g', 'a'),
+    Body { glasses: true, ..body("four", 'b', Hair::Short, 'e', 'b') },
+    body("five", 'a', Hair::Short, '2', 'a'),
+    Body { beard: Some('e'), glasses: true, ..body("six", 'c', Hair::Short, 'e', 'c') },
+];
+
+/// The colors an outfit comes in, by their names in `src/look.rs`.
+const PAINTS: &[(&str, char)] = &[
+    ("charcoal", 'i'), ("wine", 'u'), ("cream", 'v'), ("teal", 'w'), ("orange", 'x'), ("lilac", 'y'), ("olive", '3'),
+    ("blue", 'o'),
+];
+
+/// What a person wears, each with a shape of its own.
+#[derive(Clone, Copy, PartialEq)]
+enum Outfit {
+    /// A jacket, a white shirt and a tie.
+    Suit,
+    /// A close knit under straps, with a scarf.
+    Knit,
+    /// A long coat with its collar up.
+    Coat,
+    /// A short jacket with a hood down the back.
+    Hood,
+    /// A dress to the knee.
+    Dress,
+    Guard,
+    Armor,
+    Staff,
+}
+
+/// The outfits that come in every paint, then those that are always one.
+const PAINTED: &[(&str, Outfit)] = &[
+    ("suit", Outfit::Suit), ("knit", Outfit::Knit), ("coat", Outfit::Coat), ("hood", Outfit::Hood), ("dress", Outfit::Dress),
+];
+const PLAIN: &[(&str, Outfit, char)] =
+    &[("guard", Outfit::Guard, 'o'), ("armor", Outfit::Armor, 'r'), ("staff", Outfit::Staff, 'h')];
+
+const UP: Vec3 = vec3(0.0, 0.0, 1.0);
+
+type Parts = Vec<(&'static str, Part)>;
+
+fn add(parts: &mut Parts, bone: &'static str, make: impl Fn(&mut Part)) {
+    let mut made = Part::default();
+    make(&mut made);
+    parts.push((bone, made));
+}
+
+/// The way a bone runs and how long it is.
+fn bone(name: &str) -> (Vec3, f32) {
+    let bone = REST.iter().find(|bone| bone.name == name).expect("a bone");
+    (bone.end - bone.at, (bone.end - bone.at).length())
+}
+
+/// What one wears in the color `main`.
+fn outfit(outfit: Outfit, main: char) -> Parts {
+    let up = UP;
+    let cloth = ink(main);
+    let dark = (main, -7);
+    let slim = matches!(outfit, Outfit::Knit | Outfit::Dress);
+    let w = match outfit {
+        Outfit::Armor => 5.0,
+        _ if slim => -3.0,
+        Outfit::Coat => 1.5,
+        _ => 0.0,
+    };
+    let legs = match outfit {
+        Outfit::Suit => cloth,
+        Outfit::Guard => ink('p'),
+        Outfit::Armor => ink('r'),
+        Outfit::Knit | Outfit::Hood => ink('n'),
+        Outfit::Coat | Outfit::Dress | Outfit::Staff => ink('e'),
+    };
+    let mut parts = Parts::new();
+    let all = &mut parts;
+    // The hips, and what hangs below the waist.
+    add(all, "hips", |p| {
+        p.loft(up, &[[-12.0, -8.0, 7.5, 14.0, 3.0], [1.0, -10.5, 9.5, 17.0, 4.0], [13.0, -9.5, 9.0, 15.5, 4.0]], legs);
+        match outfit {
+            Outfit::Suit => p.loft(up, &[[-9.0, -12.0, 11.0, 18.6, 4.0], [14.0, -10.6, 10.2, 16.6, 4.0]], cloth),
+            Outfit::Coat => p.loft(up, &[[-34.0, -18.0, 17.0, 22.5, 5.0], [-2.0, -13.0, 13.6, 19.6, 4.0], [14.0, -11.0, 11.2, 17.4, 4.0]], cloth),
+            Outfit::Dress => p.loft(up, &[[-38.0, -17.0, 17.0, 20.0, 6.0], [2.0, -11.6, 10.8, 17.4, 4.0], [14.0, -9.8, 9.4, 14.6, 4.0]], cloth),
+            _ => p.loft(up, &[[8.5, -10.6, 10.0, 16.6, 4.0], [13.0, -10.6, 10.0, 16.6, 4.0]], ink('e')),
+        };
+    });
+    // The trunk, from the waist to the shoulders.
+    add(all, "chest", |p| {
+        p.loft(up, &[
+            [-15.0, -9.5, 9.6, 15.6 + w * 0.4, 4.0], [4.0, -11.5, 12.4, 18.6 + w * 0.8, 5.0],
+            [18.0, -11.0, 11.0, 21.0 + w, 5.0], [26.5, -7.5, 6.5, 10.0, 3.0],
+        ], cloth);
+        // A wedge down the open front, `half` wide at its top.
+        let wedge = |p: &mut Part, half: f32, foot: f32, out: f32, ink: Ink| {
+            p.loft(up, &[[foot, 11.0, 12.8 + out, 0.6, 0.0], [4.0f32.max(foot + 1.0), 11.0, 12.9 + out, half * 0.42, 0.0],
+                [17.0, 9.5, 11.7 + out, half, 0.0], [26.4, 4.0, 7.2 + out, half * 0.9, 0.0]], ink);
+        };
+        match outfit {
+            Outfit::Suit => {
+                wedge(p, 8.8, -4.0, 0.2, dark);
+                wedge(p, 5.6, 0.0, 0.8, ink('h'));
+                p.loft(up, &[[2.0, 12.0, 14.6, 0.6, 0.0], [5.5, 12.0, 14.5, 2.3, 0.0], [17.0, 9.0, 13.4, 1.8, 0.0], [23.4, 5.0, 10.6, 1.5, 0.0]], ink('k'));
+            }
+            Outfit::Coat => {
+                wedge(p, 9.4, -12.0, 0.2, dark);
+                wedge(p, 5.0, 4.0, 0.8, ink('e'));
+                // The collar, up round the neck.
+                p.loft(up, &[[22.0, -11.0, 6.0, 11.6, 4.0], [33.0, -12.6, 2.0, 10.6, 4.0]], dark);
+            }
+            Outfit::Hood => {
+                p.loft(up, &[[14.0, -18.6, -7.0, 9.6, 4.0], [24.0, -19.0, -4.0, 11.4, 4.0], [31.0, -14.6, -3.0, 9.4, 3.4]], dark);
+                p.brick(vec3(11.0, -0.9, -14.0), vec3(13.6, 0.9, 18.0), ink('h'));
+                for side in [-1.0f32, 1.0] {
+                    let (a, b) = (side * 4.0, side * 13.6);
+                    p.brick(vec3(9.0, a.min(b), -12.0), vec3(13.0, a.max(b), -3.0), dark);
+                }
+            }
+            Outfit::Knit => {
+                for side in [-1.0f32, 1.0] {
+                    let (a, b) = (side * 8.4, side * 11.4);
+                    p.brick(vec3(-12.6, a.min(b), -2.0), vec3(-10.4, a.max(b), 22.0), ink('e'));
+                    p.brick(vec3(10.6, a.min(b), -2.0), vec3(13.2, a.max(b), 19.0), ink('e'));
+                    p.brick(vec3(-10.0, a.min(b), 19.0), vec3(10.8, a.max(b), 24.2), ink('e'));
+                }
+                p.brick(vec3(-13.0, -17.8, -4.0), vec3(13.6, 17.8, -0.6), ink('e'));
+                // A scarf, a shade lighter.
+                p.loft(up, &[[21.0, -9.6, 9.4, 10.0, 3.4], [31.0, -8.6, 8.4, 8.6, 3.0]], (main, 12));
+            }
+            Outfit::Dress => {
+                p.loft(up, &[[-15.4, -10.2, 10.2, 15.0, 4.0], [-11.0, -10.4, 10.6, 15.2, 4.0]], dark);
+                wedge(p, 4.6, 8.0, 0.2, dark);
+            }
+            Outfit::Guard => {
+                p.loft(up, &[
+                    [-14.0, -11.4, 11.6, 17.2, 4.0], [4.0, -13.0, 14.2, 19.6, 5.0], [16.0, -12.6, 13.0, 16.0, 4.0], [24.0, -8.6, 8.0, 12.6, 3.0],
+                ], ink('q'));
+                for y in [-13.0, -4.0, 5.0] {
+                    p.brick(vec3(10.0, y, -11.0), vec3(16.4, y + 7.6, -2.0), ink('p'));
+                }
+                p.brick(vec3(10.0, 5.0, 7.0), vec3(15.4, 11.0, 11.0), ink('h'));
+            }
+            Outfit::Armor => {
+                p.loft(up, &[
+                    [-16.0, -13.0, 13.4, 20.0, 5.0], [4.0, -15.4, 17.0, 24.0, 6.0], [19.0, -14.4, 14.6, 20.0, 5.0], [26.0, -9.6, 9.4, 14.0, 3.0],
+                ], ink('s'));
+                p.brick(vec3(12.0, -11.0, -13.0), vec3(19.4, 11.0, -3.0), ink('r'));
+                p.brick(vec3(-20.0, -13.0, -8.0), vec3(-12.0, 13.0, 16.0), ink('r'));
+            }
+            Outfit::Staff => {
+                p.loft(up, &[[-15.4, -10.6, 11.0, 17.0, 4.0], [4.0, -12.4, 13.6, 18.0, 5.0], [15.0, -12.0, 12.4, 13.0, 4.0]], ink('e'));
+                p.brick(vec3(8.0, -4.4, 18.4), vec3(12.6, 4.4, 21.6), ink('k'));
+            }
+        }
+    });
+    let fat = if outfit == Outfit::Armor { 1.4 } else if slim { -0.7 } else { 0.0 };
+    for names in [["arm_l", "fore_l", "thigh_l", "shin_l", "foot_l"], ["arm_r", "fore_r", "thigh_r", "shin_r", "foot_r"]] {
+        let (way, long) = bone(names[0]);
+        add(all, names[0], |p| {
+            p.loft(way, &[
+                [-6.0, -5.0 - fat, 5.0 + fat, 4.6 + fat, 2.0], [2.0, -6.8 - fat, 6.8 + fat, 6.6 + fat, 2.4], [long + 1.0, -5.0 - fat, 5.0 + fat, 4.9 + fat, 1.8],
+            ], cloth);
+            if outfit == Outfit::Armor {
+                p.loft(way, &[[-8.0, -7.0, 7.0, 6.6, 2.4], [0.0, -10.0, 10.0, 9.6, 3.0], [9.0, -9.6, 9.6, 9.0, 3.0]], ink('s'));
+            }
+        });
+        let (way, long) = bone(names[1]);
+        add(all, names[1], |p| {
+            p.loft(way, &[[-1.6, -5.0 - fat, 5.0 + fat, 4.9 + fat, 1.8], [long - 1.0, -4.0 - fat, 4.0 + fat, 3.8 + fat, 1.4]], cloth);
+            let cuff = match outfit {
+                Outfit::Suit => ink('h'),
+                _ => dark,
+            };
+            p.loft(way, &[[long - 3.4, -4.4 - fat, 4.4 + fat, 4.2 + fat, 1.4], [long + 1.2, -3.9, 3.9, 3.7, 1.2]], cuff);
+        });
+        let (way, long) = bone(names[2]);
+        add(all, names[2], |p| {
+            p.loft(way, &[[-6.0, -8.0, 8.0, 7.6, 3.0], [6.0, -9.6 - fat, 9.4 + fat, 8.8 + fat, 3.2], [long + 1.5, -6.4 - fat, 6.6 + fat, 6.4 + fat, 2.2]], legs);
+        });
+        let (way, long) = bone(names[3]);
+        add(all, names[3], |p| {
+            p.loft(way, &[[-1.5, -6.4 - fat, 6.4 + fat, 6.3 + fat, 2.2], [12.0, -7.2 - fat, 5.6 + fat, 6.2 + fat, 2.2], [long - 1.0, -5.0, 5.2, 5.2, 1.8]], legs);
+            if outfit == Outfit::Armor {
+                p.loft(way, &[[-7.0, 2.0, 9.4, 6.4, 2.0], [6.0, 2.0, 10.0, 7.0, 2.0]], ink('s'));
+            }
+        });
+        add(all, names[4], |p| {
+            // From the ankle down: a heel, a toe and a sole.
+            p.loft(up, &[[-9.0, -7.6, 19.4, 5.0, 2.0], [-6.4, -7.8, 19.8, 5.2, 2.0], [-2.6, -6.6, 11.0, 4.6, 1.8], [2.6, -5.2, 5.8, 4.4, 1.6]], ink('0'));
+        });
+    }
+    parts
+}
+
+/// The head, the neck and the hands of one person.
+fn head(look: &Body) -> Parts {
+    let up = UP;
+    let mut parts = Parts::new();
+    let skin = ink(look.skin);
+    add(&mut parts, "neck", |p| {
+        p.loft(up, &[[-3.0, -5.6, 5.4, 6.2, 2.0], [14.0, -5.0, 5.0, 5.6, 2.0]], skin);
+    });
+    // A jaw, a face and a crown, and what is on it.
+    add(&mut parts, "head", |p| {
+        p.loft(up, &[
+            [-1.0, -7.0, 8.4, 5.6, 2.4], [6.0, -9.4, 10.6, 8.4, 3.2], [17.0, -10.4, 10.2, 9.0, 3.2], [23.0, -8.0, 7.2, 6.6, 2.6],
+        ], skin);
+        p.loft(up, &[[6.6, 9.4, 13.2, 1.9, 0.0], [13.4, 9.0, 11.2, 1.1, 0.0]], skin);
+        for side in [-1.0f32, 1.0] {
+            let y = side * 4.2;
+            p.brick(vec3(9.6, y - 1.1, 11.6), vec3(10.9, y + 1.1, 13.6), ink('e'));
+        }
+        let (hair, key) = look.hair;
+        let k = ink(key);
+        let cap = |p: &mut Part, foot: f32| {
+            // The crown, and the back and the sides of it.
+            p.loft(up, &[[16.4, -11.6, 11.0, 10.2, 3.4], [22.0, -10.8, 10.6, 9.4, 3.4], [26.6, -7.6, 6.6, 6.4, 3.0]], k);
+            p.loft(up, &[[foot, -11.8, -1.0, 9.8, 3.4], [17.0, -11.8, 1.6, 10.0, 3.4]], k);
+        };
+        match hair {
+            Hair::Short => cap(p, 7.0),
+            Hair::Swept => {
+                cap(p, 7.0);
+                // Up and over from the brow.
+                p.loft(up, &[[18.0, -4.0, 12.6, 8.6, 3.0], [27.0, -8.0, 11.4, 7.0, 3.0], [29.4, -7.0, 5.0, 4.6, 2.0]], k);
+            }
+            Hair::Knot => {
+                cap(p, 6.0);
+                p.loft(up, &[[15.0, -17.6, -10.4, 3.4, 1.6], [19.0, -19.6, -9.8, 4.8, 2.0], [24.0, -17.0, -10.4, 3.2, 1.6]], k);
+            }
+            Hair::Bob => {
+                cap(p, -1.0);
+                p.loft(up, &[[-2.0, -12.6, 4.6, 11.4, 3.4], [16.6, -11.8, 5.0, 10.6, 3.4]], k);
+            }
+            Hair::Bald => {
+                p.loft(up, &[[6.0, -11.0, -3.0, 9.6, 3.2], [13.0, -11.0, -2.0, 9.8, 3.2]], k);
+            }
+            Hair::Cap => {
+                p.loft(up, &[[6.6, -10.6, -3.0, 9.4, 3.2], [16.0, -10.8, -1.6, 9.8, 3.2]], ink('d'));
+                p.loft(up, &[[15.4, -11.4, 11.6, 10.6, 3.6], [22.0, -11.8, 11.4, 11.0, 3.8], [26.4, -8.8, 7.6, 7.6, 3.4]], k);
+                p.brick(vec3(8.0, -8.0, 15.4), vec3(18.6, 8.0, 17.0), (key, -5));
+            }
+            Hair::Helmet => {
+                p.loft(up, &[[4.0, -13.4, -1.0, 12.6, 4.0], [15.0, -13.8, 1.0, 13.0, 4.0]], k);
+                p.loft(up, &[[14.6, -13.8, 13.8, 13.0, 4.4], [23.0, -12.8, 12.4, 11.8, 4.4], [29.0, -8.0, 7.0, 7.6, 3.4]], k);
+                p.loft(up, &[[9.4, 4.0, 13.8, 10.2, 3.6], [15.2, 4.0, 14.8, 10.8, 3.6]], ink('t'));
+            }
+        }
+        if let Some(key) = look.beard {
+            p.loft(up, &[[-3.0, -2.0, 10.4, 5.4, 2.4], [2.4, -4.0, 12.0, 8.6, 3.0], [6.2, -4.0, 11.8, 9.2, 3.2]], ink(key));
+        }
+        if look.glasses {
+            p.brick(vec3(9.8, -7.6, 10.8), vec3(11.9, -1.2, 14.4), ink('e'));
+            p.brick(vec3(9.8, 1.2, 10.8), vec3(11.9, 7.6, 14.4), ink('e'));
+            p.brick(vec3(9.8, -8.8, 13.0), vec3(11.4, 8.8, 14.2), ink('e'));
+        }
+    });
+    for name in ["hand_l", "hand_r"] {
+        let (way, long) = bone(name);
+        add(&mut parts, name, |p| {
+            // A mitt, with a thumb ahead of it.
+            let c = ink(look.hands);
+            p.loft(way, &[[-1.0, -3.4, 3.4, 2.7, 1.0], [5.0, -4.8, 4.8, 2.9, 1.0], [long - 2.6, -4.2, 4.0, 2.4, 1.0]], c);
+            p.loft(way, &[[2.0, 2.0, 6.0, 1.7, 0.4], [8.4, 4.4, 7.2, 1.5, 0.4]], c);
+        });
+    }
+    parts
+}
+
+fn guns(out: &mut String) {
+    for (name, quiet) in [("pistol", false), ("pistol_quiet", true)] {
+        let mut p = Part::default();
+        p.brick(vec3(-5.0, -1.4, 5.0), vec3(13.0, 1.4, 8.4), ink('z'));
+        p.brick(vec3(-4.4, -1.3, -6.0), vec3(0.6, 1.3, 5.0), ink('e'));
+        p.brick(vec3(-4.0, -1.2, 3.6), vec3(11.0, 1.2, 5.2), ink('e'));
+        p.brick(vec3(2.6, -0.4, 1.0), vec3(6.4, 0.4, 1.9), ink('e'));
+        if quiet {
+            p.brick(vec3(13.0, -1.8, 4.9), vec3(29.0, 1.8, 8.5), ink('e'));
+        }
+        p.write(name, out);
+    }
+    let mut p = Part::default();
+    p.brick(vec3(-5.0, -2.1, 3.0), vec3(24.0, 2.1, 10.0), ink('e'));
+    p.brick(vec3(-4.2, -1.5, -7.0), vec3(0.8, 1.5, 3.4), ink('e'));
+    p.brick(vec3(24.0, -2.5, 4.8), vec3(44.0, 2.5, 9.8), ink('s'));
+    p.brick(vec3(44.0, -1.0, 6.6), vec3(60.0, 1.0, 8.6), ink('z'));
+    p.brick(vec3(-26.0, -1.8, 1.0), vec3(-14.0, 1.8, 9.0), ink('s'));
+    p.brick(vec3(-15.0, -1.3, 6.0), vec3(-4.0, 1.3, 8.8), ink('e'));
+    p.brick(vec3(10.0, -1.4, -10.0), vec3(15.4, 1.4, 3.4), ink('z'));
+    p.brick(vec3(5.0, -1.5, 10.0), vec3(13.0, 1.5, 14.6), ink('z'));
+    p.write("rifle", out);
+}
+
+fn main() {
+    let mut out = String::from(
+        "# written by `cargo run -q --release --example people`, which makes it\n# A part hangs from the bone of its name in src/figure.rs, in the scene's units.\n",
+    );
+    let mut write = |name: &str, parts: Parts| {
+        let faces: usize = parts.iter().map(|(_, part)| part.faces.len()).sum();
+        for (bone, part) in parts {
+            part.write(&format!("{name}_{bone}"), &mut out);
+        }
+        faces
+    };
+    let heads: Vec<usize> = BODIES.iter().map(|body| write(body.name, head(body))).collect();
+    let mut clothes = Vec::new();
+    for (name, one) in PAINTED {
+        for (paint, key) in PAINTS {
+            clothes.push(write(&format!("{name}_{paint}"), outfit(*one, *key)));
+        }
+    }
+    for (name, one, key) in PLAIN {
+        clothes.push(write(name, outfit(*one, *key)));
+    }
+    println!("heads of {:?} triangles, clothes of {:?}", heads.iter().max(), clothes.iter().max());
+    guns(&mut out);
+    println!("{} KB", out.len() / 1024);
+    std::fs::write("assets/people.mesh", out).expect("the file is written");
+}

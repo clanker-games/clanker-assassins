@@ -1,0 +1,51 @@
+//! Two simulated players at a page: `cargo run -q --release --example bots -- PAGE
+//! [SEEDS] [asked|wild|solo] [LOUDLY]`, what came of each seed on a line, and with a
+//! fourth word every event but steps.
+
+// What a step costs is asked here. The game itself reads no clock.
+#![allow(clippy::disallowed_types)]
+
+use assassins::bot::{Style, play_out};
+use assassins::{Event, Phase};
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let page: u8 = args.first().and_then(|a| a.parse().ok()).unwrap_or(0);
+    let seeds: u64 = args.get(1).and_then(|a| a.parse().ok()).unwrap_or(4);
+    let styles = match args.get(2).map(String::as_str) {
+        Some("wild") => [Style::Wild; 2],
+        Some("solo") => [Style::Asked, Style::Away],
+        _ => [Style::Asked; 2],
+    };
+    let loudly = args.len() > 3;
+    for seed in 1..=seeds {
+        let start = std::time::Instant::now();
+        let (mut downs, mut waves, mut worst) = (0, 0, 0.0f32);
+        let mut last = start;
+        let world = play_out(page, seed, styles, 60 * 900, |world, events| {
+            worst = worst.max(last.elapsed().as_secs_f32() * 1000.0);
+            for event in events {
+                downs += u32::from(matches!(event, Event::Downed { .. }));
+                waves += u32::from(matches!(event, Event::Wave { .. }));
+                let small = matches!(event, Event::Step { .. } | Event::Struck { .. } | Event::Shot { .. } | Event::DoorOpened { .. });
+                if loudly && !small {
+                    let at: Vec<String> = world.left().map(|(_, p)| format!("{:.1},{:.1} {:.0}", p.pos.x, p.pos.y, p.health)).collect();
+                    println!("{:6.1}s {event:?}  [{}]", world.tick as f32 / 60.0, at.join(" | "));
+                }
+            }
+            last = std::time::Instant::now();
+        });
+        let end = match &world.phase {
+            Phase::Over { why: None, pay, .. } => format!("filled ${pay}"),
+            Phase::Over { why: Some(why), .. } => format!("void: {why}"),
+            _ => "not over".to_string(),
+        };
+        let step = start.elapsed().as_secs_f32() * 1000.0 / world.tick as f32;
+        let at: Vec<String> = world.left().map(|(_, p)| format!("{:.1},{:.1}", p.pos.x, p.pos.y)).collect();
+        let t = world.tally;
+        println!(
+            "seed {seed}: {end}, {:.0} s, alarm {}, guards {}, bystanders {}, found {}, downs {downs}, waves {waves}, {step:.3} ms a step, {worst:.1} worst, at {}",
+            t.steps as f32 / 60.0, t.alarm, t.guards, t.bystanders, t.found, at.join(" "),
+        );
+    }
+}

@@ -1,0 +1,41 @@
+//! Moments of a page that the two bots play, as the window draws them: `cargo run -q
+//! --release --example film -- PAGE SEED OUT SECOND[:SEAT] ...` writes `OUT_1.png` on.
+
+use assassins::bot::{Style, play_out};
+use assassins::hud::name_buttons;
+use assassins::{Phase, World};
+use engine::assets::Assets;
+use engine::parts::split;
+use engine::prelude::*;
+use gpu::{Renderer, headless};
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let (page, seed) = (args[0].parse().expect("a page"), args[1].parse().expect("a seed"));
+    let assets = Assets::of::<World>().expect("the assets load");
+    let (device, queue) = headless().expect("a GPU, or one made of software");
+    let mut gpu = Renderer::new(&device, &queue, gpu::FORMAT, assets);
+    let mut shots: Vec<(u32, u32)> = (args[3..].iter())
+        .map(|at| {
+            let (second, seat) = at.split_once(':').unwrap_or((at, "0"));
+            ((second.parse::<f32>().expect("a second") * 60.0) as u32, seat.parse().expect("a seat"))
+        })
+        .collect();
+    let mut number = 0;
+    play_out(page, seed, [Style::Asked; 2], 60 * 600, |world, _| {
+        let over = matches!(world.phase, Phase::Over { .. });
+        while shots.first().is_some_and(|(at, _)| world.tick == *at || over) {
+            let (_, seat) = shots.remove(0);
+            number += 1;
+            let mut d = DrawList::new();
+            world.draw_seat(seat, &mut d);
+            name_buttons(&mut d, Device::Keyboard);
+            let parts = split(&d).unwrap_or_else(|why| panic!("the CPU draws it: {why}"));
+            let mut encoder = device.create_command_encoder(&Default::default());
+            gpu.draw(&mut encoder, &parts, assets, World::CANVAS_SIZE, (1280, 720), 4);
+            queue.submit([encoder.finish()]);
+            let out = format!("{}_{number}.png", args[2]);
+            gpu.read_back().expect("a frame was drawn").write_png(&out, 1).expect("the picture is written");
+        }
+    });
+}

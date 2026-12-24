@@ -11,7 +11,11 @@ v0.3, dated today, and commits nothing. -->
 
 ## Gameplay
 
-- The people: Wren and Sable, and those they meet.
+- Two pages of the Ledger to fill, alone or with a friend, both at the Halden Gallery.
+- Private View is quiet: one name, no one else, and out as you came. Three more dead and it pays nothing.
+- Closing Time is loud: kill Dario Brandt, drill his safe, hold the store and get the case to the van.
+- Bring back a friend who is down before time runs out.
+- Choose what you wear from five outfits in eight colors while the book is open. Your friend sees your name in your color.
 
 ## Interface
 

@@ -1,49 +1,47 @@
 //! Draws the cast as the window does, for pictures of it: `cargo run -q --release
 //! --example shots` writes `out/shots/*.png`.
 
-use assassins::figure::{CM, Hold, Stance, pose};
-use assassins::look::{Detail, GUARDS, HEAVIES, Look, MARKS, PEOPLE, PLAYERS, draw, held};
-use engine::assets::{AssetFile, Assets};
+use assassins::figure::{Hold, Stance, pose};
+use assassins::look::{Body, GUARDS, GUESTS, HEAVIES, Look, MARKS, Outfit, PLAYERS, Paint, STAFF, draw, held};
+use assassins::place::M;
+use assassins::World;
+use engine::assets::Assets;
 use engine::parts::split;
 use engine::prelude::*;
 use gpu::{Renderer, headless};
 
-fn at(x: f32, y: f32, z: f32) -> Vec3 {
-    vec3(x, y, z) * CM
-}
-
-/// One of a picture: who, where, and how it stands.
+/// One of a picture: who, where in meters, and how they stand.
 type One<'a> = (&'a Look, f32, f32, Stance);
 
 fn studio(from: Vec3, to: Vec3, angle: f32) -> DrawList {
     let mut d = DrawList::new();
-    d.clear(Color::hex(0x8d9299));
-    d.scene(Camera3::look(from, to).angle(angle).near(0.25))
+    let back = Color::hex(0x8a_a0_b4);
+    d.clear(back);
+    d.scene(Camera3::look(from * M, to * M).angle(angle).near(0.25))
         .light(vec3(0.75, 0.75, 0.95))
         .soft()
-        .shadows(40.0)
-        .tint(Color::rgba(255, 226, 190, 40), Color::rgba(40, 58, 110, 80))
-        .haze(Color::hex(0x737a84), 60.0, 160.0)
-        .sky(Color::hex(0x737a84), Color::hex(0x737a84));
-    d.block(vec3(0.0, 0.0, -2.0), vec3(400.0, 400.0, 4.0), Color::hex(0x666b73));
+        .shadows(60.0)
+        .tint(Color::rgba(255, 226, 190, 30), Color::rgba(40, 58, 110, 70))
+        .haze(back, 60.0, 160.0)
+        .sky(back, back);
+    d.block(vec3(0.0, 0.0, -2.0), vec3(600.0, 600.0, 4.0), Color::hex(0x6a_78_70));
     d
 }
 
 fn people(d: &mut DrawList, all: &[One]) {
     for (k, (look, x, y, stance)) in all.iter().enumerate() {
-        let quiet = std::ptr::eq(*look, &PLAYERS[0]) || std::ptr::eq(*look, &PLAYERS[1]);
-        let thing = held(stance.hold, quiet, Detail::Near);
-        draw(d, look, at(*x, *y, 0.0), pose(stance), thing, Detail::Near, k as u32);
+        let quiet = matches!(look.body, Body::Wren | Body::Sable);
+        draw(d, look, vec3(*x, *y, 0.0) * M, &pose(stance), held(stance.hold, quiet), k as u32);
     }
 }
 
-/// The figure of blocks this engine's games have had: a runner's, standing.
+/// The figure of blocks of the other games: a runner's, standing.
 fn blocks(d: &mut DrawList, place: Vec3, turn: f32) {
     let skin = Color::hex(0xd9_a0_78);
     let (shirt, trousers, shoes) = (Color::hex(0xe8_6a_33), Color::hex(0x3a_42_58), Color::hex(0xe8_e4_dc));
     let facing = Turn3::about_z(turn);
     let mut block = |x: f32, y: f32, z: f32, size: Vec3, color: Color| {
-        d.block(place + facing.apply(vec3(x, y, z)), size, color).orient(facing);
+        d.block(place * M + facing.apply(vec3(x, y, z)), size, color).orient(facing);
     };
     for side in [-1.0, 1.0] {
         block(0.0, 2.75 * side, 10.0, vec3(1.4, 1.4, 3.4), shirt);
@@ -57,27 +55,14 @@ fn blocks(d: &mut DrawList, place: Vec3, turn: f32) {
 }
 
 fn main() {
-    let mut files = Vec::new();
-    let mut add = |path: std::path::PathBuf| {
-        let name = path.file_name().expect("a file").to_string_lossy().into_owned();
-        files.push(AssetFile { name: name.leak(), bytes: std::fs::read(&path).expect("it is read").leak() });
-    };
-    add("assets/palette.txt".into());
-    let mut paths: Vec<_> = std::fs::read_dir("assets/people").expect("the people are sculpted").flatten().map(|f| f.path()).collect();
-    paths.sort();
-    paths.into_iter().for_each(&mut add);
-    let assets = Assets::load(&files).unwrap_or_else(|errors| panic!("{errors}"));
+    let assets = Assets::of::<World>().expect("the assets load");
     let (device, queue) = headless().expect("a GPU, or one made of software");
-    let mut gpu = Renderer::new(&device, &queue, gpu::FORMAT, &assets);
+    let mut gpu = Renderer::new(&device, &queue, gpu::FORMAT, assets);
     std::fs::create_dir_all("out/shots").expect("the folder is made");
-    let only: Vec<String> = std::env::args().skip(1).collect();
     let mut save = |name: &str, d: DrawList, size: (u32, u32)| {
-        if !only.is_empty() && !only.iter().any(|one| one == name) {
-            return;
-        }
         let parts = split(&d).expect("the GPU draws it");
         let mut encoder = device.create_command_encoder(&Default::default());
-        gpu.draw(&mut encoder, &parts, &assets, size, size, 4);
+        gpu.draw(&mut encoder, &parts, assets, size, size, 4);
         queue.submit([encoder.finish()]);
         let image = gpu.read_back().expect("a frame was drawn");
         image.write_png(format!("out/shots/{name}.png"), 1).expect("the picture is written");
@@ -85,50 +70,56 @@ fn main() {
     let still = Stance { clock: 0.4, ..Stance::STILL };
     let facing = |heading: f32| Stance { heading, ..still };
 
-    // The two players.
-    let mut d = studio(at(330.0, 40.0, 135.0), at(0.0, 0.0, 90.0), 0.66);
+    // The two players beside the figure of the other games.
+    let mut d = studio(vec3(4.2, 0.4, 1.5), vec3(0.0, 0.0, 0.9), 0.52);
+    blocks(&mut d, vec3(0.0, -1.0, 0.0), 0.26);
     people(&mut d, &[
-        (&PLAYERS[0], 0.0, -45.0, Stance { heading: 0.15, look: 0.1, ..still }),
-        (&PLAYERS[1], 10.0, 45.0, Stance { heading: -0.1, hold: Hold::Pistol, aim: 0.0, ..still }),
+        (&PLAYERS[0], 0.0, 0.1, facing(0.12)),
+        (&PLAYERS[1], 0.0, 1.1, Stance { hold: Hold::Pistol, ..facing(-0.05) }),
     ]);
-    save("1_players", d, (1400, 1400));
+    save("low_1_beside_the_old", d, (1600, 1100));
 
-    // Beside the figure of blocks.
-    let mut d = studio(at(330.0, 60.0, 130.0), at(0.0, 0.0, 88.0), 0.62);
-    blocks(&mut d, at(0.0, -62.0, 0.0), 0.25);
-    people(&mut d, &[(&PLAYERS[0], 0.0, 40.0, facing(0.1))]);
-    save("2_before_and_after", d, (1400, 1200));
-
-    // Everyone.
-    let mut d = studio(at(660.0, 40.0, 150.0), at(0.0, 0.0, 90.0), 0.42);
-    let cast = [&HEAVIES[0], &GUARDS[1], &GUARDS[0], &PLAYERS[0], &PLAYERS[1], &MARKS[0], &PEOPLE[0], &PEOPLE[1], &PEOPLE[2]];
-    let all: Vec<One> = (cast.iter().enumerate())
-        .map(|(k, look)| {
-            let y = (k as f32 - 4.0) * 74.0;
-            let hold = if k == 0 { Hold::Rifle } else { Hold::Nothing };
-            (*look, 0.0, y, Stance { heading: -y * 0.0012, hold, clock: k as f32, ..still })
-        })
-        .collect();
-    people(&mut d, &all);
-    save("3_everyone", d, (2200, 850));
+    // Everyone, by what they are, and under them one outfit after another and one in
+    // all its colors.
+    let row = |d: &mut DrawList, all: &[(Look, Hold)]| {
+        let half = (all.len() as f32 - 1.0) / 2.0;
+        let ones: Vec<One> = (all.iter().enumerate())
+            .map(|(k, (look, hold))| {
+                let y = (k as f32 - half) * -0.86;
+                (look, 0.0, y, Stance { hold: *hold, clock: k as f32, ..facing(-y * 0.08) })
+            })
+            .collect();
+        people(d, &ones);
+    };
+    let none = Hold::Nothing;
+    let mut d = studio(vec3(9.6, 0.2, 1.9), vec3(0.0, 0.0, 0.92), 0.26);
+    row(&mut d, &[
+        (PLAYERS[0], none), (PLAYERS[1], none), (GUARDS[0], none), (GUARDS[1], Hold::Pistol), (HEAVIES[0], Hold::Rifle),
+        (MARKS[0], none), (MARKS[1], none), (GUESTS[0], none), (GUESTS[4], none), (GUESTS[3], none), (STAFF[0], none),
+    ]);
+    save("low_2_everyone", d, (2200, 560));
+    let mut d = studio(vec3(9.6, 0.2, 1.9), vec3(0.0, 0.0, 0.92), 0.26);
+    let sable = |outfit, paint| (Look::new(Body::Sable, outfit, paint), none);
+    let wren = |outfit, paint| (Look::new(Body::Wren, outfit, paint), none);
+    row(&mut d, &[
+        wren(Outfit::Suit, Paint::Charcoal), wren(Outfit::Knit, Paint::Charcoal), wren(Outfit::Coat, Paint::Charcoal), wren(Outfit::Hood, Paint::Charcoal),
+        sable(Outfit::Knit, Paint::Teal), sable(Outfit::Suit, Paint::Teal), sable(Outfit::Coat, Paint::Teal), sable(Outfit::Hood, Paint::Teal),
+        sable(Outfit::Dress, Paint::Teal),
+    ]);
+    save("low_4_outfits", d, (2200, 560));
+    let mut d = studio(vec3(9.6, 0.2, 1.9), vec3(0.0, 0.0, 0.92), 0.26);
+    let colors: Vec<(Look, Hold)> = Paint::ALL.iter().map(|(paint, ..)| wren(Outfit::Coat, *paint)).collect();
+    row(&mut d, &colors);
+    save("low_5_colors", d, (2200, 560));
 
     // At work.
-    let mut d = studio(at(420.0, 250.0, 150.0), at(0.0, -20.0, 80.0), 0.52);
+    let mut d = studio(vec3(5.0, 3.0, 1.8), vec3(0.0, -0.4, 0.8), 0.5);
     people(&mut d, &[
-        (&PLAYERS[0], 0.0, 150.0, Stance { heading: 0.4, crouch: 1.0, speed: 1.2, stride: 0.2, hold: Hold::Pistol, aim: 1.0, ..still }),
-        (&PLAYERS[1], -40.0, 20.0, Stance { heading: 0.3, speed: 5.0, stride: 0.12, ..still }),
-        (&HEAVIES[1], -40.0, -120.0, Stance { heading: 0.35, hold: Hold::Rifle, aim: 1.0, ..still }),
-        (&GUARDS[2], 90.0, -60.0, Stance { heading: 0.6, fall: 1.0, ..still }),
-        (&MARKS[1], -80.0, -230.0, Stance { heading: 0.5, hands_up: 1.0, ..still }),
+        (&PLAYERS[0], 0.0, 1.6, Stance { crouch: 1.0, speed: 1.2, stride: 0.2, hold: Hold::Pistol, aim: 1.0, ..facing(0.4) }),
+        (&PLAYERS[1], -0.4, 0.3, Stance { speed: 5.0, stride: 0.12, ..facing(0.3) }),
+        (&HEAVIES[1], -0.4, -1.1, Stance { hold: Hold::Rifle, aim: 1.0, ..facing(0.35) }),
+        (&GUARDS[2], 1.0, -0.7, Stance { fall: 1.0, ..facing(0.6) }),
+        (&MARKS[1], -0.8, -2.3, Stance { hands_up: 1.0, ..facing(0.5) }),
     ]);
-    save("4_at_work", d, (2000, 1100));
-
-    // Faces.
-    let mut d = studio(at(150.0, 22.0, 168.0), at(0.0, 0.0, 162.0), 0.36);
-    people(&mut d, &[
-        (&PLAYERS[0], 0.0, -44.0, facing(0.3)),
-        (&PLAYERS[1], 0.0, 0.0, facing(0.15)),
-        (&MARKS[0], 0.0, 44.0, facing(-0.1)),
-    ]);
-    save("5_faces", d, (1800, 900));
+    save("low_3_at_work", d, (2000, 1100));
 }

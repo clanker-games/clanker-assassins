@@ -1,0 +1,461 @@
+//! What is written over the scene: the book of pages and the pay, and in a page the
+//! sights, who is looking, what is asked, and what the buttons do.
+
+use engine::prelude::*;
+
+use crate::minds::{GOES, TURNS};
+use crate::pages::{DRILL, PAGES, Way, pay, total};
+use crate::people::{Kind, Mind, steps};
+use crate::place::{SAFE, room};
+use crate::player::{Player, Task};
+use crate::view::{bearing, camera, on_canvas, trespasses};
+use crate::{Case, NAMES, Phase, World};
+
+const INK: Color = Color::hex(0xf0_e8_d8);
+const DIM: Color = Color::hex(0xa8_a4_9a);
+const RED: Color = Color::hex(0xe0_40_38);
+const AMBER: Color = Color::hex(0xf0_b0_40);
+const GREEN: Color = Color::hex(0x7a_c8_88);
+const BLUE: Color = Color::hex(0x80_b8_e0);
+const BACK: Color = Color::rgba(10, 12, 18, 190);
+const SHADE: Color = Color::rgba(0, 0, 0, 170);
+const PAPER: Color = Color::hex(0xd8_cc_b0);
+const PRINT: Color = Color::hex(0x2a_22_1c);
+const FADED: Color = Color::hex(0x7a_6c_58);
+const STAMP: Color = Color::hex(0x9a_2a_24);
+
+const BAR: HintBar =
+    HintBar { actions: World::ACTIONS, ..HintBar::new(Rect::new(0.0, 349.0, 640.0, 11.0)) };
+
+/// Names the buttons of a frame as the window does for whoever plays: a picture made
+/// without `sim` or `play` calls it before it is drawn.
+pub fn name_buttons(d: &mut DrawList, device: Device) {
+    d.name_marks(&buttons::Names::begin(World::ACTIONS, device));
+}
+
+/// Text with a shade under it, to read over anything.
+fn say(d: &mut DrawList, at: Vec2, text: &str, color: Color) {
+    d.text(at + vec2(1.0, 1.0), text, SHADE).tag("hud", 0);
+    d.text(at, text, color).tag("hud", 0);
+}
+
+fn say_mid(d: &mut DrawList, x: f32, y: f32, text: &str, color: Color) {
+    say(d, vec2((x - text.len() as f32 * 4.0).round(), y), text, color);
+}
+
+fn say_big(d: &mut DrawList, x: f32, y: f32, text: &str, scale: u32, color: Color) {
+    let at = vec2((x - text.len() as f32 * 4.0 * scale as f32).round(), y);
+    d.text_scaled(at + vec2(scale as f32, scale as f32), text, scale, SHADE).tag("hud", 0);
+    d.text_scaled(at, text, scale, color).tag("hud", 0);
+}
+
+/// Dollars, with commas.
+pub fn dollars(much: i32) -> String {
+    let digits = much.unsigned_abs().to_string();
+    let mut out = String::new();
+    for (k, digit) in digits.chars().enumerate() {
+        if k > 0 && (digits.len() - k).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(digit);
+    }
+    format!("{}${out}", if much < 0 { "-" } else { "" })
+}
+
+pub fn draw(world: &World, seat: usize, d: &mut DrawList) {
+    match &world.phase {
+        Phase::Book { ready } => book(world, seat, *ready, d),
+        Phase::On => {
+            if let Some(player) = world.player(seat) {
+                on(world, seat, player, d);
+            }
+        }
+        Phase::Over { why, pay, .. } => over(world, why.as_deref(), *pay, d),
+    }
+}
+
+/// A sheet of the book, at the left of the picture.
+fn sheet(d: &mut DrawList, tall: f32) {
+    d.rect(Rect::new(20.0, 26.0, 348.0 - 128.0 + 26.0, tall), Color::rgba(0, 0, 0, 90)).tag("hud", 0);
+    d.rect(Rect::new(16.0, 22.0, 246.0, tall), PAPER).tag("hud", 0);
+    d.rect(Rect::new(16.0, 22.0, 3.0, tall), Color::hex(0x8a_2a_24)).tag("hud", 0);
+}
+
+fn book(world: &World, seat: usize, ready: [bool; 2], d: &mut DrawList) {
+    let page = world.page();
+    sheet(d, 226.0);
+    let mut y = 32.0;
+    let mut line = |d: &mut DrawList, x: f32, text: &str, color: Color, more: f32| {
+        d.text(vec2(x, y), text, color).tag("hud", 0);
+        y += more;
+    };
+    line(d, 28.0, "THE LEDGER", FADED, 14.0);
+    let number = format!("PAGE {} OF {}", usize::from(world.page) % PAGES.len() + 1, PAGES.len());
+    d.text(vec2(252.0 - number.len() as f32 * 8.0, 32.0), number, FADED).tag("hud", 0);
+    d.text_scaled(vec2(28.0, 46.0), page.name, 2, PRINT).tag("hud", 0);
+    let line = |d: &mut DrawList, at: f32, text: &str, color: Color| {
+        d.text(vec2(28.0, at), text, color).tag("hud", 0);
+    };
+    let kind = match page.way {
+        Way::Quiet => "QUIET",
+        Way::Loud => "LOUD",
+    };
+    line(d, 70.0, &format!("{kind}   {}", page.mark), STAMP);
+    // The words of the page, broken where they fit.
+    let mut at = 86.0;
+    for text in wrap(page.hour, 27).into_iter().chain([String::new()]).chain(wrap(&page.asks.join(" "), 27)) {
+        line(d, at, &text, PRINT);
+        at += 10.0;
+    }
+    let best = match page.way {
+        Way::Quiet => crate::pages::Tally { mark: true, ..Default::default() },
+        Way::Loud => crate::pages::Tally { mark: true, case: true, ..Default::default() },
+    };
+    line(d, 226.0, &format!("Pays up to {}", dollars(total(&pay(page.way, &best)))), PRINT);
+    for k in 0..2 {
+        let here = world.players[k].is_some();
+        let (what, color) = match (here, ready[k]) {
+            (false, _) => ("not here", DIM),
+            (true, true) => ("ready", GREEN),
+            (true, false) => ("reading", INK),
+        };
+        // Under their feet: who, in what, and whether they are ready.
+        let camera = camera(world, seat);
+        let x = on_canvas(&camera, crate::view::waiting(k)).map_or(320.0, |on| on.x);
+        let look = world.looks[k];
+        say_mid(d, x, 306.0, &if k == seat { format!("{} (you)", NAMES[k]) } else { NAMES[k].to_string() }, look.paint.color());
+        if here {
+            say_mid(d, x, 317.0, &format!("{} {}", look.paint.name(), look.outfit.name()), INK);
+        }
+        say_mid(d, x, 328.0, what, color);
+    }
+    let hints = vec![Hint::key("<>", "turn the page"), Hint::key("{swap}", "outfit"), Hint::key("{reload}", "color"), Hint::key(buttons::A, if ready[seat] { "wait" } else { "take it" })];
+    BAR.draw(&BAR.fit(hints), d);
+}
+
+/// `text` in lines of at most `wide` letters.
+pub fn wrap(text: &str, wide: usize) -> Vec<String> {
+    let mut lines = vec![String::new()];
+    for word in text.split_whitespace() {
+        let last = lines.last_mut().expect("there is always a line");
+        if !last.is_empty() && last.len() + 1 + word.len() > wide {
+            lines.push(word.to_string());
+        } else {
+            if !last.is_empty() {
+                last.push(' ');
+            }
+            last.push_str(word);
+        }
+    }
+    lines
+}
+
+fn over(world: &World, why: Option<&str>, paid: i32, d: &mut DrawList) {
+    let page = world.page();
+    sheet(d, 226.0);
+    d.text(vec2(28.0, 32.0), page.name, FADED).tag("hud", 0);
+    let title = if why.is_some() { "VOID" } else { "FILLED" };
+    d.text_scaled(vec2(28.0, 46.0), title, 3, if why.is_some() { STAMP } else { PRINT }).tag("hud", 0);
+    let mut y = 80.0;
+    if let Some(why) = why {
+        for text in wrap(why, 27) {
+            d.text(vec2(28.0, y), text, PRINT).tag("hud", 0);
+            y += 10.0;
+        }
+        y += 6.0;
+    }
+    for (what, much) in pay(page.way, &world.tally) {
+        d.text(vec2(28.0, y), what, if much == 0 { FADED } else { PRINT }).tag("hud", 0);
+        let much = dollars(much);
+        d.text(vec2(28.0, y + 10.0), much, if why.is_some() { FADED } else { STAMP }).tag("hud", 0);
+        y += 23.0;
+    }
+    let seconds = world.tally.steps / 60;
+    d.text(vec2(28.0, 214.0), format!("In {}:{:02}", seconds / 60, seconds % 60), FADED).tag("hud", 0);
+    d.text_scaled(vec2(28.0, 226.0), dollars(paid), 2, PRINT).tag("hud", 0);
+    BAR.draw(&BAR.fit(vec![Hint::key(buttons::A, "back to the book")]), d);
+}
+
+fn on(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
+    let camera = camera(world, seat);
+    hurt(player, d);
+    marks(world, seat, player, &camera, d);
+    if player.lost {
+        say_big(d, 320.0, 120.0, "OUT OF IT", 2, RED);
+        asked(world, player, d);
+        return;
+    }
+    if let Some(left) = player.down {
+        say_big(d, 320.0, 120.0, "DOWN", 3, RED);
+        let alone = world.left().count() == 1;
+        let what = if alone { "getting up".to_string() } else { format!("{} can bring you back", NAMES[1 - seat]) };
+        say_mid(d, 320.0, 148.0, &format!("{what}: {}", left / 60 + 1), INK);
+        asked(world, player, d);
+        return;
+    }
+    sights(world, player, d);
+    eyes(world, seat, player, d);
+    asked(world, player, d);
+    gauges(world, player, d);
+    hand(world, seat, player, d);
+    let mut hints = Vec::new();
+    if player.dragging.is_some() {
+        hints.push(Hint::key("{use}", "let go"));
+    } else {
+        hints.push(Hint::key("{aim}", "aim"));
+        hints.push(Hint::key("{fire}", "fire"));
+        hints.push(Hint::key("{draw}", if player.drawn { "put it away" } else { "draw" }));
+        hints.push(Hint::key("{crouch}", "crouch"));
+        hints.push(Hint::key("{run}", "run"));
+        hints.push(Hint::key("{coin}", "coin"));
+        if player.arms.len() > 1 {
+            hints.push(Hint::key("{swap}", "other gun"));
+        }
+    }
+    BAR.draw(&BAR.fit(hints), d);
+}
+
+/// Red at the edges when hurt, and while there is little left.
+fn hurt(player: &Player, d: &mut DrawList) {
+    let fresh = 1.0 - (player.hurt as f32 / 40.0).min(1.0);
+    let low = (1.0 - player.health / 50.0).clamp(0.0, 1.0) * 0.5;
+    let much = (fresh * 0.55).max(low);
+    if much <= 0.01 {
+        return;
+    }
+    for k in 0..6 {
+        let color = Color::rgba(150, 16, 12, (much * 60.0 * (1.0 - k as f32 / 6.0)) as u8);
+        let (a, t) = (k as f32 * 9.0, 9.0);
+        d.rect(Rect::new(0.0, a, 640.0, t), color).tag("hud", 0);
+        d.rect(Rect::new(0.0, 360.0 - a - t, 640.0, t), color).tag("hud", 0);
+        d.rect(Rect::new(a, 0.0, t, 360.0), color).tag("hud", 0);
+        d.rect(Rect::new(640.0 - a - t, 0.0, t, 360.0), color).tag("hud", 0);
+    }
+}
+
+fn sights(world: &World, player: &Player, d: &mut DrawList) {
+    let (x, y) = (320.0, 180.0);
+    if !player.drawn {
+        d.rect(Rect::new(x - 1.0, y - 1.0, 2.0, 2.0), Color::rgba(240, 232, 216, 150)).tag("hud", 0);
+        return;
+    }
+    let gun = player.held().gun();
+    let steady = player.aim;
+    let gap = 3.0 + (1.0 - steady) * 9.0 + if player.fired < 8 { 3.0 } else { 0.0 };
+    let struck = world.traces.iter().any(|trace| trace.red && trace.left > 1) && player.fired < 8;
+    let color = if struck { RED } else { INK };
+    let long = 5.0;
+    for (w, h, ax, ay) in [(long, 1.0, 1.0, 0.0), (1.0, long, 0.0, 1.0)] {
+        for side in [-1.0f32, 1.0] {
+            let at = vec2(x + ax * side * (gap + long / 2.0), y + ay * side * (gap + long / 2.0));
+            let rect = Rect::new((at.x - w / 2.0).round(), (at.y - h / 2.0).round(), w, h);
+            d.rect(Rect::new(rect.x + 1.0, rect.y + 1.0, w, h), SHADE).tag("hud", 0);
+            d.rect(rect, color).tag("hud", 0);
+        }
+    }
+    if player.reload > 0 {
+        let share = 1.0 - player.reload as f32 / gun.reload as f32;
+        bar(d, Rect::new(x - 20.0, y + 22.0, 40.0, 3.0), share, INK);
+    } else if player.held().clip == 0 {
+        say_mid(d, x, y + 20.0, if player.held().spare > 0 { "RELOAD" } else { "EMPTY" }, RED);
+    }
+}
+
+fn bar(d: &mut DrawList, on: Rect, share: f32, color: Color) {
+    d.rect(Rect::new(on.x - 1.0, on.y - 1.0, on.w + 2.0, on.h + 2.0), BACK).tag("hud", 0);
+    d.rect(Rect::new(on.x, on.y, (on.w * share.clamp(0.0, 1.0)).round(), on.h), color).tag("hud", 0);
+}
+
+/// Who is making them out, round the middle: where they are and how sure.
+fn eyes(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
+    for person in world.people.iter().filter(|person| person.is_up()) {
+        let sure = person.notice[seat];
+        let fights = matches!(person.mind, Mind::Fight { .. });
+        if sure < 0.04 && !(fights && person.pos.distance(player.pos) < 40.0) {
+            continue;
+        }
+        let round = bearing(player, person.pos);
+        let out = Vec2::from_angle(round - std::f32::consts::FRAC_PI_2);
+        let color = match sure {
+            _ if fights => RED,
+            sure if sure >= GOES => RED,
+            sure if sure >= TURNS => AMBER,
+            _ => INK,
+        };
+        let middle = vec2(320.0, 180.0);
+        let at = middle + out * 86.0;
+        let side = out.perpendicular();
+        // A pointer that fills from its foot.
+        let tip = at + out * 12.0;
+        d.triangle(at - side * 7.0, at + side * 7.0, tip, Color::rgba(10, 12, 18, 150)).tag("hud", 0);
+        let full = if fights { 1.0 } else { sure };
+        let top = at + out * (12.0 * full);
+        let narrow = 7.0 * (1.0 - full);
+        d.triangle(at - side * 6.0, at + side * 6.0, top + side * narrow * 0.8, color).tag("hud", 0);
+        if full < 0.98 {
+            d.triangle(at - side * 6.0, top + side * narrow * 0.8, top - side * narrow * 0.8, color).tag("hud", 0);
+        }
+    }
+}
+
+/// Marks that show through walls: the other of the two, whom both know of, the way
+/// out and what is asked.
+fn marks(world: &World, seat: usize, player: &Player, camera: &Camera3, d: &mut DrawList) {
+    let far = |at: Vec2| format!("{}m", at.distance(player.pos).round());
+    let mut pin = |at: Vec3, text: &str, color: Color, small: bool| {
+        // At the edge of the picture when it is out of it.
+        let on = on_canvas(camera, at).filter(|on| on.x > 24.0 && on.x < 616.0 && on.y > 46.0 && on.y < 330.0);
+        let on = on.unwrap_or_else(|| {
+            let round = bearing(player, at.ground());
+            let out = Vec2::from_angle(round - std::f32::consts::FRAC_PI_2);
+            vec2(320.0 + out.x * 270.0, 180.0 + out.y * 130.0)
+        });
+        let s = if small { 2.0 } else { 3.5 };
+        d.triangle(on + vec2(-s, 0.0), on + vec2(0.0, -s), on + vec2(s, 0.0), color).tag("mark", 0);
+        d.triangle(on + vec2(-s, 0.0), on + vec2(s, 0.0), on + vec2(0.0, s), color).tag("mark", 0);
+        if !text.is_empty() {
+            say_mid(d, on.x, on.y - 13.0, text, color);
+        }
+    };
+    for (other, them) in world.left().filter(|(other, _)| *other != seat) {
+        let (text, color) = match them.down {
+            Some(left) => (format!("{} DOWN {}", NAMES[other], left / 60 + 1), RED),
+            None => (format!("{} {}", NAMES[other], far(them.pos)), world.looks[other].paint.color()),
+        };
+        pin(them.pos.at_height(them.tall() + 0.35), &text, color, false);
+    }
+    for person in world.people.iter().filter(|person| person.is_up() && person.marked > 0) {
+        if person.kind == Kind::Mark {
+            pin(person.pos.at_height(2.1), &format!("{} {}", world.page().mark, far(person.pos)), RED, false);
+        } else {
+            let color = if person.kind.is_armed() { AMBER } else { INK };
+            pin(person.pos.at_height(2.0), "", color, true);
+        }
+    }
+    let page = world.page();
+    if world.done() {
+        let out = page.exit.center();
+        pin(out.at_height(1.2), &format!("{} {}", page.exit_name, far(out)), GREEN, false);
+    } else if page.way == Way::Loud {
+        match world.case {
+            Case::InSafe => pin(SAFE.at_height(1.7), &format!("safe {}", far(SAFE)), GREEN, false),
+            Case::Floor { at } => pin(at.at_height(0.6), &format!("case {}", far(at)), GREEN, false),
+            Case::With { .. } => {}
+        }
+    }
+}
+
+/// What the page still asks, at the top left, and what has gone wrong at the top.
+fn asked(world: &World, player: &Player, d: &mut DrawList) {
+    let page = world.page();
+    let mut lines: Vec<(String, bool)> = Vec::new();
+    match page.way {
+        Way::Quiet => {
+            lines.push((format!("{}, and no one else", page.mark), world.tally.mark));
+            if world.tally.mark {
+                lines.push((format!("Leave by {}", page.exit_name), false));
+            }
+        }
+        Way::Loud => {
+            lines.push((format!("Kill {}", page.mark), world.tally.mark));
+            let safe = if world.drill.open {
+                "Take the case".to_string()
+            } else if world.drill.jammed {
+                "The drill has jammed".to_string()
+            } else if world.drill.on {
+                format!("Hold while it drills: {}", (DRILL - world.drill.turned.min(DRILL)) / 60)
+            } else {
+                "Drill the safe in the store".to_string()
+            };
+            lines.push((safe, matches!(world.case, Case::With { .. })));
+            if world.done() {
+                lines.push((format!("Get to {}", page.exit_name), false));
+            }
+        }
+    }
+    let mut y = 10.0;
+    for (text, done) in lines {
+        let color = if done { DIM } else { INK };
+        d.rect(Rect::new(10.0, y + 1.0, 5.0, 5.0), if done { GREEN } else { STAMP }).tag("hud", 0);
+        say(d, vec2(20.0, y), &text, color);
+        y += 12.0;
+    }
+    if page.way == Way::Quiet && world.tally.guards + world.tally.bystanders > 0 {
+        let others = world.tally.guards + world.tally.bystanders;
+        say(d, vec2(20.0, y), &format!("Others dead: {others} of the 3 that void it"), RED);
+    }
+    if let Some(since) = world.alarm {
+        if since < steps(6.0) && since / 20 % 2 == 0 || since >= steps(6.0) {
+            say_mid(d, 320.0, 10.0, "ALARM", RED);
+        }
+        if page.way == Way::Loud && world.waves > 0 {
+            say_mid(d, 320.0, 21.0, &format!("wave {}", world.waves), DIM);
+        }
+    } else if world.people.iter().any(|person| person.calling.is_some() && person.is_up()) {
+        say_mid(d, 320.0, 10.0, "A guard is calling it in", AMBER);
+    }
+    if world.leaving > 0 {
+        say_mid(d, 320.0, 60.0, "GOING", GREEN);
+    } else if world.done() && crate::within(page.exit, player.pos) {
+        say_mid(d, 320.0, 60.0, "Waiting for the other", INK);
+    }
+}
+
+fn gauges(world: &World, player: &Player, d: &mut DrawList) {
+    // Where they are, and whether they may be.
+    let here = room(player.pos).name();
+    let shut = trespasses(world, player);
+    say(d, vec2(10.0, 312.0), here, if shut { AMBER } else { DIM });
+    if shut && !player.wanted {
+        say(d, vec2(10.0 + here.len() as f32 * 8.0 + 8.0, 312.0), "no guests", AMBER);
+    } else if player.wanted {
+        say(d, vec2(10.0 + here.len() as f32 * 8.0 + 8.0, 312.0), "they know you", RED);
+    }
+    bar(d, Rect::new(10.0, 326.0, 110.0, 5.0), player.health / 100.0, if player.health < 35.0 { RED } else { INK });
+    if world.page().armor() > 0.0 {
+        bar(d, Rect::new(10.0, 335.0, 110.0, 3.0), player.armor / world.page().armor(), BLUE);
+    }
+    let arm = player.held();
+    let text = format!("{} / {}", arm.clip, arm.spare);
+    let right = |text: &str| 630.0 - text.len() as f32 * 8.0;
+    say(d, vec2(right(&text), 326.0), &text, if arm.clip == 0 { RED } else { INK });
+    let name = arm.gun().name;
+    say(d, vec2(right(name), 314.0), name, if player.drawn { INK } else { DIM });
+    let coins = format!("coins {}", player.coins);
+    say(d, vec2(right(&coins), 302.0), &coins, DIM);
+}
+
+/// What a hand would do here, and how far it has got.
+fn hand(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
+    let task = player.doing.map(|doing| doing.task).or_else(|| world.task(seat));
+    let Some(task) = task else {
+        return;
+    };
+    let person = |id: u8| {
+        world.people.get(id as usize).map_or("them", |person| match person.kind {
+            Kind::Mark => world.page().mark,
+            Kind::Guard | Kind::Heavy => "the guard",
+            Kind::Guest | Kind::Clerk => "them",
+        })
+    };
+    let what = match task {
+        Task::Revive { seat } => format!("bring {} back", NAMES[seat as usize % 2]),
+        Task::Subdue { person: id } => {
+            let dead = world.people.get(id as usize).is_some_and(|person| person.kind == Kind::Mark);
+            format!("{} {}", if dead { "kill" } else { "put out" }, person(id))
+        }
+        Task::Pick { .. } => "pick the lock".to_string(),
+        Task::Drill => "set the drill".to_string(),
+        Task::Fix => "free the drill".to_string(),
+        Task::Take | Task::Lift => "take the case".to_string(),
+        Task::Grab { person: id } => format!("drag {}", person(id)),
+        Task::Drop => "let go".to_string(),
+        Task::Hide { bin } => format!("hide them in the {}", crate::place::BINS[bin as usize].name),
+    };
+    let text = format!("hold {{use}}  {what}");
+    let shown = buttons::Names::begin(World::ACTIONS, Device::Keyboard).shown_len(&text);
+    say(d, vec2((320.0 - shown as f32 * 4.0).round(), 226.0), &text, INK);
+    if let Some(doing) = player.doing {
+        bar(d, Rect::new(280.0, 238.0, 80.0, 4.0), doing.held as f32 / doing.task.takes() as f32, AMBER);
+    }
+}
