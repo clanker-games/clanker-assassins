@@ -55,10 +55,13 @@ impl<const S: usize> Of<S> {
                 !quiet(w) || !trespasses::<S>(w)
             }),
         ]),
-        Lesson::new("body", |w| quiet(w) && near::<S>(w, 3.0, lies_open), &[
+        Lesson::new("body", |w| quiet(w) && near::<S>(w, 3.0, lies_open) && !(w.page().alive && w.people[0].sleeps() && !w.people[0].hidden), &[
             Step::new("body_grabbed", "to drag them, and hide them in what stands about", |w| {
                 !quiet(w) || !w.people.iter().any(lies_open)
             }).key("hold {use}"),
+        ]),
+        Lesson::new("alive", |w| quiet(w) && w.page().alive && w.people[0].sleeps() && !w.tally.mark && me::<S>(w).is_some(), &[
+            Step::new("alive_there", "One drags her, and has no hand free. The other sees that no one looks", |w| !quiet(w) || w.tally.mark || w.people[0].dragged.is_some()),
         ]),
         Lesson::new("jam", |w| w.phase == Phase::On && w.drill.jammed, &[
             Step::new("jam_free", "The drill has stopped. A hand on it sets it going again", |w| !w.drill.jammed),

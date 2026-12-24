@@ -664,6 +664,16 @@ impl Place {
         best
     }
 
+    /// Whether a hand at `a` gets to `b`: over a counter, but through no wall, no window
+    /// and no shut door.
+    pub fn reaches(&self, a: Vec2, b: Vec2, leaves: &[Leaf]) -> bool {
+        let (from, way) = (a.at_height(1.3), (b - a).at_height(0.0));
+        let clear = self.solids.iter().all(|solid| solid.low.z > 1.3 || solid.high.z < 1.3 || enter(from, way, solid.low, solid.high).is_none());
+        clear && self.doors.iter().zip(leaves).all(|(door, leaf)| {
+            leaf.open >= 0.4 || enter(from, way, door.low.at_height(0.0), door.high.at_height(DOOR)).is_none()
+        })
+    }
+
     pub fn sees(&self, a: Vec3, b: Vec3, leaves: &[Leaf]) -> bool {
         self.ray(a, b, leaves).is_none()
     }

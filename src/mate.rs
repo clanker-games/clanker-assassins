@@ -179,6 +179,7 @@ impl Bot {
     pub(crate) fn along(&mut self, world: &World, player: &Player) -> Input {
         self.hear(world);
         if player.climb.is_some() {
+            self.sill = None;
             return Input::NONE;
         }
         let (ground, page) = (world.ground(), world.page());
@@ -211,7 +212,8 @@ impl Bot {
         self.calm = if now { 0 } else { self.calm.saturating_add(1) };
         let hot = self.calm < 75;
         let ordered = match self.order {
-            Some(Order::Take { person }) => Some(person as usize),
+            // Not whoever is wanted alive.
+            Some(Order::Take { person }) if !(page.alive && person == 0) => Some(person as usize),
             _ => None,
         };
         let sees = |k: usize| {
@@ -222,6 +224,9 @@ impl Bot {
             let aimed = ordered.filter(|&k| sees(k));
             aimed.or_else(|| self.foe(world, player)).filter(|&k| {
                 let person = &world.people[k];
+                if page.alive && person.kind == Kind::Mark {
+                    return false;
+                }
                 // The name of a quiet page is the player's, unless they say so.
                 Some(k) == ordered || page.way == Way::Loud || person.kind.is_armed() && (fights(&person.mind) || person.calling.is_some())
             })
@@ -476,6 +481,7 @@ impl Bot {
     /// the only way there.
     fn through_window(&mut self, world: &World, player: &Player, to: Vec2) -> Option<Input> {
         let ground = world.ground();
+        let quiet = world.page().way == Way::Quiet && world.alarm.is_none() && self.calm >= 75 && !player.wanted;
         if world.tick.is_multiple_of(40) {
             let long = |from: Vec2, to: Vec2| {
                 let way = ground.way_round(from, to, Some(&world.leaves), &[]);
@@ -490,10 +496,21 @@ impl Bot {
                 Some((long(player.pos, from) + SILL_COSTS + long(out, to), k as u8))
             });
             let best = ways.min_by(|a, b| a.0.total_cmp(&b.0));
-            self.sill = best.filter(|(costs, _)| *costs < long(player.pos, to)).map(|(_, k)| k);
+            let round = long(player.pos, to);
+            // Where no one is to know, only if there is no door to go by.
+            self.sill = best.filter(|(costs, _)| *costs < round && (!quiet || round > 900.0)).map(|(_, k)| k);
         }
         let pane = self.sill?;
         let (from, out) = ground.sides(usize::from(pane), player.pos)?;
+        let watched = quiet && player.pos.distance(from) < 1.5 && world.people.iter().any(|person| {
+            person.is_up() && person.pos.distance(from) < if person.kind.is_armed() { 22.0 } else { 9.0 }
+                && wrapped((from - person.pos).angle() - person.heading).abs() < 1.4
+                && [from, out].iter().any(|&at| shows(ground, &world.leaves, person.eye(), at, 1.7))
+        });
+        if watched {
+            self.says(Reply::Watched);
+            return Some(Self::turn(world, player, (out - from).angle(), -0.05));
+        }
         Some(self.work(world, player, from, out, |task| task == Task::Climb { pane }))
     }
 

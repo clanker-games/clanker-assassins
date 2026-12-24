@@ -143,13 +143,16 @@ pub enum Event {
     Step { x: f32, y: f32 },
     /// The hand is on another place of the belt.
     Picks { by: u8 },
+    /// One of the two set how their view turns.
+    Turned { by: u8 },
     Threw { by: u8, x: f32, y: f32 },
     Landed { gear: Gear, x: f32, y: f32 },
     /// A rock met someone.
     Bonked { person: u8, by: u8, x: f32, y: f32 },
     /// One of the two shoved someone.
     Shoved { by: u8, x: f32, y: f32 },
-    Darted { person: u8, by: u8, x: f32, y: f32 },
+    /// A dart met someone, and the first that did when `first`.
+    Darted { person: u8, by: u8, first: bool, x: f32, y: f32 },
     Asleep { person: u8, x: f32, y: f32 },
     /// A shield took it.
     Blocked { x: f32, y: f32 },
@@ -657,6 +660,7 @@ impl World {
             let way = to - at;
             way.length() < reach && (way.length() < 0.7 || way.normalized().dot(ahead) > 0.25)
         };
+        let reaches = |to: Vec2| self.ground().reaches(at, to, &self.leaves);
         if player.dragging.is_some() {
             if self.page().alive && player.dragging == Some(0) {
                 return Some(Task::Drop);
@@ -664,12 +668,12 @@ impl World {
             let bin = self.ground().spots.bins.iter().position(|bin| bin.at.distance(at) < 2.1);
             return Some(bin.map_or(Task::Drop, |bin| Task::Hide { bin: bin as u8 }));
         }
-        if let Some((other, _)) = self.left().find(|(other, them)| *other != seat && them.down.is_some() && near(them.pos, 1.7)) {
+        if let Some((other, _)) = self.left().find(|(other, them)| *other != seat && them.down.is_some() && near(them.pos, 1.7) && reaches(them.pos)) {
             return Some(Task::Revive { seat: other as u8 });
         }
         let nearest = |test: &dyn Fn(&Person) -> bool, reach: f32| {
             (self.people.iter().enumerate())
-                .filter(|(_, person)| test(person) && near(person.pos, reach))
+                .filter(|(_, person)| test(person) && near(person.pos, reach) && reaches(person.pos))
                 .min_by(|a, b| a.1.pos.distance(at).total_cmp(&b.1.pos.distance(at)))
                 .map(|(k, _)| k as u8)
         };
@@ -677,7 +681,10 @@ impl World {
             person.is_unaware() && wrapped((at - person.pos).angle() - person.heading).abs() > BEHIND
         };
         // One who sees nothing is taken from any side.
-        let taken = |person: &Person| from_behind(person) || person.is_dazed() && !matches!(person.kind, Kind::Heavy | Kind::Plated)
+        let taken = |person: &Person| from_behind(person)
+            // Whoever is wanted alive and runs is caught by who runs faster.
+            || self.page().alive && person.kind == Kind::Mark && person.is_up() && !person.is_unaware()
+            || person.is_dazed() && !matches!(person.kind, Kind::Heavy | Kind::Plated)
             || person.kind == Kind::Shield && person.is_up() && wrapped((at - person.pos).angle() - person.heading).abs() > BEHIND;
         if self.page().way == Way::Quiet
             && let Some(person) = self.to_push(seat)
@@ -734,7 +741,7 @@ impl World {
             return Some(Task::Fill { thing: thing as u8 });
         }
         // Whoever is to be brought along comes before what else lies there.
-        if self.page().alive && self.people.first().is_some_and(|mark| mark.sleeps() && !mark.hidden && mark.dragged.is_none() && near(mark.pos, 1.7)) {
+        if self.page().alive && self.people.first().is_some_and(|mark| mark.sleeps() && !mark.hidden && mark.dragged.is_none() && near(mark.pos, 1.7) && reaches(mark.pos)) {
             return Some(Task::Grab { person: 0 });
         }
         let body = nearest(&|person| person.is_body() && person.dragged.is_none() && person.fall >= 1.0, 1.7)
@@ -761,6 +768,7 @@ impl World {
         let player = self.player(seat).filter(|player| player.is_up() && player.dragging.is_none())?;
         let near = self.people.iter().enumerate().filter(|(_, person)| {
             person.is_body() && person.fall >= 1.0 && person.dragged.is_none() && person.pos.distance(player.pos) < 1.7
+                && self.ground().reaches(player.pos, person.pos, &self.leaves)
                 && person.clothes().is_some_and(|outfit| !player.passes_for(outfit))
         });
         near.min_by(|a, b| a.1.pos.distance(player.pos).total_cmp(&b.1.pos.distance(player.pos)))
@@ -1110,8 +1118,9 @@ impl World {
             return;
         }
         let left = if head { DROWSY / 2 } else { DROWSY };
+        let first = person.drowsy.is_none();
         person.drowsy = Some(person.drowsy.map_or(left, |had| had.min(left)));
-        events.push(Event::Darted { person: k as u8, by, x: at.x, y: at.y });
+        events.push(Event::Darted { person: k as u8, by, first, x: at.x, y: at.y });
     }
 
     fn hit(&mut self, k: usize, by: u8, head: bool, damage: f32, from: Vec2, events: &mut Vec<Event>) {
@@ -1401,10 +1410,16 @@ impl World {
         if let Some(person) = player.dragging {
             let behind = at + Vec2::from_angle(player.heading) * 1.15;
             let person = &mut self.people[person as usize];
-            let way = behind - person.pos;
-            person.pos += way * 0.2;
+            let way = (behind - person.pos) * 0.2;
+            // Never so far in one step that it is through a wall, and what is held fast
+            // slips from the hand.
+            person.pos += way * (0.1 / way.length().max(0.1));
             person.pos = ground.pushed(person.pos, 0.2, &self.leaves, true);
             person.heading = (at - person.pos).angle();
+            if person.pos.distance(at) > 2.2 {
+                person.dragged = None;
+                player.dragging = None;
+            }
         }
         // Whom they look at down their sights, both know of for a while.
         if let Some(player) = self.players[seat].as_ref()
@@ -1542,30 +1557,37 @@ impl World {
 
     /// Whose doing the step's events were.
     fn count_deeds(&mut self, events: &[Event]) {
-        let mut met = [false; SEATS];
+        let (mut met, mut fired) = ([false; SEATS], [false; SEATS]);
         for event in events {
             match *event {
-                Event::Killed { by, .. } | Event::Subdued { by, .. } | Event::Darted { by, .. } | Event::MarksmanDown { by } => {
+                Event::Killed { by, .. } | Event::Subdued { by, .. } | Event::Darted { by, first: true, .. } | Event::MarksmanDown { by } => {
                     self.deeds[usize::from(by) % SEATS].down += 1;
                 }
                 _ => {}
             }
             match *event {
-                Event::Shot { by: Some(by), .. } => self.deeds[usize::from(by) % SEATS].shots += 1,
+                Event::Shot { by: Some(by), .. } => {
+                    self.deeds[usize::from(by) % SEATS].shots += 1;
+                    fired[usize::from(by) % SEATS] = true;
+                }
                 Event::Hit { by, head, .. } => {
                     self.deeds[usize::from(by) % SEATS].heads += u16::from(head);
                     met[usize::from(by) % SEATS] = true;
                 }
                 Event::Darted { by, .. } => met[usize::from(by) % SEATS] = true,
-                Event::Downed { seat } | Event::Lost { seat } => self.deeds[usize::from(seat) % SEATS].fell += 1,
-                Event::Revived { seat } if self.players[1 - usize::from(seat) % SEATS].is_some() => {
+                // One past help from the first shot was never down before.
+                Event::Lost { seat } if self.players[usize::from(seat) % SEATS].as_ref().is_some_and(|player| player.down.is_none()) => {
+                    self.deeds[usize::from(seat) % SEATS].fell += 1;
+                }
+                Event::Downed { seat } => self.deeds[usize::from(seat) % SEATS].fell += 1,
+                Event::Revived { seat } if self.players[1 - usize::from(seat) % SEATS].as_ref().is_some_and(Player::is_up) => {
                     self.deeds[1 - usize::from(seat) % SEATS].back += 1;
                 }
                 _ => {}
             }
         }
-        for (deeds, met) in self.deeds.iter_mut().zip(met) {
-            deeds.met += u16::from(met);
+        for (deeds, (met, fired)) in self.deeds.iter_mut().zip(met.into_iter().zip(fired)) {
+            deeds.met += u16::from(met && fired);
         }
     }
 
@@ -1974,7 +1996,7 @@ impl Game for World {
             if by != 0 {
                 self.turns[seat] = self.turns[seat].faster(by);
                 self.turned[seat] = 120;
-                events.push(Event::Picks { by: seat as u8 });
+                events.push(Event::Turned { by: seat as u8 });
             }
         }
         for (held, input) in self.plans.iter_mut().zip(&inputs) {
@@ -2030,7 +2052,7 @@ impl Game for World {
 
     /// As a page is begun, with the kits it was begun with, and as it is over.
     fn saves(event: &Event) -> bool {
-        matches!(event, Event::Opened { .. } | Event::Filled { .. } | Event::Void)
+        matches!(event, Event::Opened { .. } | Event::Filled { .. } | Event::Void | Event::Turned { .. })
     }
 
     fn save(&self) -> Option<Save> {

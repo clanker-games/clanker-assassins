@@ -331,6 +331,7 @@ fn who_is_wanted_alive_is_put_out_and_brought_to_the_car() {
     for player in world.players.iter_mut().flatten() {
         player.pos = car;
     }
+    world.people[0].pos = car + vec2(1.0, 0.0);
     let events = run(&mut world, [Input::NONE; 2], 2);
     assert!(events.iter().any(|event| matches!(event, Event::BagAway { .. })));
     assert!(world.tally.mark && world.people[0].hidden);
@@ -341,4 +342,40 @@ fn who_is_wanted_alive_is_put_out_and_brought_to_the_car() {
     world.people[0].put_down(true, vec2(9.0, 5.0));
     run(&mut world, [Input::NONE; 2], 1);
     assert!(matches!(world.phase, Phase::Over { why: Some(_), .. }), "{:?}", world.phase);
+}
+
+/// Hands go through no wall, and what is dragged neither.
+#[test]
+fn nothing_is_done_or_dragged_through_a_wall() {
+    const PASSAGE: u8 = 7;
+    // Across the west wall of the terminal, where there is no window.
+    let (out, within) = (vec2(3.4, 20.8), vec2(4.6, 20.8));
+    let mut world = alone(PASSAGE, out, 0.0);
+    (world.people[0].pos, world.people[0].heading) = (within, 0.0);
+    assert_ne!(world.task(0), Some(Task::Subdue { person: 0 }));
+    world.people[0].put_down(false, within);
+    run(&mut world, [Input::NONE; 2], 60);
+    assert_ne!(world.task(0), Some(Task::Grab { person: 0 }));
+    // Dragged from within, and the one who drags is suddenly out.
+    let player = world.players[0].as_mut().expect("one plays");
+    (player.pos, player.heading) = (vec2(5.6, 20.8), std::f32::consts::PI);
+    run(&mut world, [Input::NONE.holding(USE), Input::NONE], Task::Grab { person: 0 }.takes() + 4);
+    run(&mut world, [Input::NONE; 2], 2);
+    let player = world.players[0].as_mut().expect("one plays");
+    assert_eq!(player.dragging, Some(0));
+    player.pos = vec2(2.6, 20.8);
+    player.heading = 0.0;
+    run(&mut world, [Input { down: true, ..Input::NONE }, Input::NONE], 90);
+    assert!(world.people[0].pos.x > 4.0, "{:?}", world.people[0].pos);
+    assert_eq!(world.players[0].as_ref().and_then(|player| player.dragging), None);
+}
+
+/// Whoever is wanted alive and has seen what they are there for runs, and is caught.
+#[test]
+fn who_is_wanted_alive_is_caught_as_they_run() {
+    let mut world = alone(7, vec2(9.0, 31.0), 0.0);
+    world.people[0].pos = vec2(10.0, 31.0);
+    world.people[0].mind = Mind::Flee { to: GANGWAY };
+    run(&mut world, [Input::NONE.holding(USE), Input::NONE], 3);
+    assert_eq!(world.people[0].mind, Mind::Held { by: 0 });
 }
