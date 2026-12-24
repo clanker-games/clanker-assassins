@@ -33,6 +33,11 @@ v0.3, dated today, and commits nothing. -->
 - Guards duck behind crates, desks and counters, and come up to fire.
 - Music for the loud pages, and drums on any page once the bell has gone.
 
+## Alone
+
+- Play alone and Sable comes along: keeps beside you, holds fire until it is needed, brings you back when you are down, clears a jammed drill and carries bags. Look at a guard, a body, a locked door, the fuse box, the safe or a place and press V, and Sable sees to it; look at Sable and press V to be followed again.
+- In the book, one row says whether Sable comes, with which kit and in what color. A friend who joins takes the seat over with any button.
+
 ## Interface
 
 - People speak: a guard says what he makes of a noise and when he gives up on it, a guest makes talk, and the name on the page gives something of himself away.

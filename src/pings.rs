@@ -8,7 +8,7 @@ use crate::people::{Kind, steps};
 use crate::{Event, SEATS, World};
 
 /// How long it stays, and how far one can point.
-const STAYS: u32 = steps(8.0);
+pub const STAYS: u32 = steps(8.0);
 const FAR: f32 = 60.0;
 /// How near the middle of the view someone has to be to be the one who is meant, as a
 /// share of how far off they are.
@@ -19,6 +19,9 @@ pub struct Ping {
     pub at: Vec3,
     /// Whom it goes along with.
     pub person: Option<u8>,
+    /// The other of the two is meant: come with me.
+    #[serde(default)]
+    pub friend: bool,
     pub left: u32,
 }
 
@@ -48,7 +51,12 @@ impl World {
             at = person.pos.at_height(1.2);
             person.marked = person.marked.max(STAYS * 2);
         }
-        self.pings[seat] = Some(Ping { at, person: person.map(|k| k as u8), left: STAYS });
+        let friend = person.is_none() && self.player(1 - seat).is_some_and(|other| {
+            let middle = other.pos.at_height(other.tall() * 0.6);
+            let along = (middle - eye).dot(looks);
+            along > 0.5 && (eye + looks * along - middle).length() < 0.5 + along * WIDE && ground.sees(eye, middle, &self.leaves)
+        });
+        self.pings[seat] = Some(Ping { at, person: person.map(|k| k as u8), friend, left: STAYS });
         events.push(Event::Pointed { by: seat as u8, x: at.x, y: at.y });
     }
 
@@ -70,7 +78,7 @@ impl World {
     /// What a mark is called where it is written.
     pub fn pointed_at(&self, ping: &Ping) -> &'static str {
         let Some(person) = ping.person.and_then(|k| self.people.get(k as usize)) else {
-            return "here";
+            return if ping.friend { "with me" } else { "here" };
         };
         match person.kind {
             Kind::Mark => "the name",

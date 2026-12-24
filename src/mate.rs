@@ -1,0 +1,472 @@
+//! The one who comes along when only one plays: hands made of code for the second
+//! seat, who keep beside the player, hold their fire until it is needed, bring the
+//! player back, and see to whatever the player points out. They step aside for a
+//! friend, who has only to press a button.
+
+use engine::prelude::*;
+use serde::{Deserialize, Serialize};
+
+use crate::bot::{Bot, Style, WAITS, is_there, post};
+use crate::gear::{GUNS, Gear};
+use crate::pages::Way;
+use crate::people::{Kind, Mind, shows, steps, wrapped};
+use crate::pings::STAYS;
+use crate::player::{Player, Task};
+use crate::traps::Trap;
+use crate::{AIM, CROUCH, Case, DRAW, Phase, RELOAD, RUN, SEATS, SWAP, USE, World, within};
+
+/// How near the player they keep, and from how far off they run to.
+const NEAR: f32 = 3.0;
+const HURRIES: f32 = 7.5;
+/// How far they let themselves be drawn off in a fight.
+const LEASH: f32 = 17.0;
+/// How far they carry a body to be rid of it.
+const CARRIES: f32 = 26.0;
+/// After so long behind someone they use a dart, if they have one.
+const TIRES: u32 = steps(7.0);
+/// How long a word of theirs stands.
+const SAYS: u8 = 150;
+
+/// What they were asked to see to.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "is", rename_all = "snake_case")]
+pub enum Order {
+    /// Go there and wait.
+    Go { at: Vec2 },
+    /// See to someone who stands: from behind where it can be, and with a gun in a fight.
+    Take { person: u8 },
+    /// Put a body where no one looks.
+    Hide { person: u8 },
+    Pick { door: u8 },
+    Use { trap: Trap },
+    /// The drill, the safe or what lies on the floor.
+    Safe,
+}
+
+/// What they say to it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Reply {
+    WithYou,
+    OnIt,
+    Going,
+    Done,
+    Watched,
+    Waits,
+    Signal,
+}
+
+impl Reply {
+    pub fn words(self) -> &'static str {
+        match self {
+            Reply::WithYou => "With you.",
+            Reply::OnIt => "On it.",
+            Reply::Going => "Going.",
+            Reply::Done => "Done.",
+            Reply::Watched => "Someone is watching.",
+            Reply::Waits => "I'll wait here.",
+            Reply::Signal => "Ready. After you.",
+        }
+    }
+}
+
+impl World {
+    /// Puts the one who comes along into the second seat for as long as no one else
+    /// has it, and takes them out again.
+    pub(crate) fn step_mate(&mut self, inputs: &mut [Input; SEATS]) {
+        let raw = inputs[1];
+        if raw.away {
+            // No second seat at all.
+            if self.mate.take().is_some() {
+                self.woken[1] = false;
+            }
+            return;
+        }
+        if raw != Input::NONE || self.woken[1] && self.mate.is_none() {
+            self.mate = None;
+            return;
+        }
+        if !self.with || self.players[0].is_none() {
+            if self.mate.take().is_some() {
+                self.woken[1] = false;
+                inputs[1] = Input::AWAY;
+            }
+            return;
+        }
+        let mut mate = self.mate.take().unwrap_or_else(|| Bot::new(1, Style::Along));
+        inputs[1] = mate.input(self);
+        self.mate = Some(mate);
+    }
+}
+
+impl Bot {
+    pub(crate) fn says(&mut self, reply: Reply) {
+        if self.said.is_none_or(|(said, _)| said != reply) {
+            self.said = Some((reply, SAYS));
+        }
+    }
+
+    /// Hears what the player points out, once.
+    fn hear(&mut self, world: &World) {
+        self.said = self.said.and_then(|(said, left)| Some((said, left.checked_sub(1)?)));
+        self.asked = self.asked.saturating_add(1);
+        let Some(ping) = world.pings[1 - self.seat].filter(|ping| ping.left + 1 == STAYS) else {
+            return;
+        };
+        let (ground, at) = (world.ground(), ping.at.ground());
+        let order = if ping.friend {
+            None
+        } else if let Some(person) = ping.person {
+            let up = world.people[person as usize].is_up();
+            if !up && world.page().way == Way::Loud {
+                return;
+            }
+            Some(if up { Order::Take { person } } else { Order::Hide { person } })
+        } else {
+            let door = (ground.doors.iter().zip(&world.leaves)).position(|(door, leaf)| leaf.locked && door.middle().distance(at) < 1.5);
+            let trap = [Trap::Fuses, Trap::Winch, Trap::Tin].into_iter().find(|trap| {
+                world.is_set(self.seat, *trap) && trap.at(&ground.spots).is_some_and(|spot| spot.distance(at) < 1.3)
+            });
+            let loud = world.page().way == Way::Loud;
+            let lies = world.cases.iter().any(|case| matches!(case, Case::Floor { at: lies } if lies.distance(at) < 1.6));
+            Some(match (door, trap) {
+                (Some(door), _) => Order::Pick { door: door as u8 },
+                (_, Some(trap)) => Order::Use { trap },
+                _ if loud && (ground.spots.safe.distance(at) < 1.8 || lies) => Order::Safe,
+                _ => Order::Go { at: ground.pushed(at, 0.5, &world.leaves, true) },
+            })
+        };
+        self.said = None;
+        self.says(match order {
+            None => Reply::WithYou,
+            Some(Order::Go { .. }) => Reply::Going,
+            Some(_) => Reply::OnIt,
+        });
+        (self.order, self.asked) = (order, 0);
+    }
+
+    /// Whether an order is seen to, or cannot be any more.
+    fn is_over(&self, world: &World, order: Order) -> bool {
+        match order {
+            Order::Go { .. } => false,
+            Order::Take { person } => !world.people[person as usize].is_up(),
+            Order::Hide { person } => {
+                let body = &world.people[person as usize];
+                body.hidden || body.is_up() || !body.is_body()
+            }
+            Order::Pick { door } => !world.leaves[door as usize].locked,
+            Order::Use { trap } => !world.is_set(self.seat, trap),
+            Order::Safe => {
+                let lies = world.cases.iter().any(|case| matches!(case, Case::Floor { .. }));
+                let drill = &world.drill;
+                world.carries(self.seat).is_some()
+                    || drill.on && !drill.jammed && !drill.open && !lies
+                    || drill.open && !world.cases.contains(&Case::InSafe) && !lies
+            }
+        }
+    }
+
+    /// Keeps beside the player and sees to what has to be seen to.
+    pub(crate) fn along(&mut self, world: &World, player: &Player) -> Input {
+        self.hear(world);
+        let (ground, page) = (world.ground(), world.page());
+        let lead = world.player(1 - self.seat).filter(|lead| !lead.lost);
+        if let Some(order) = self.order.filter(|order| self.is_over(world, *order)) {
+            // Who lies about after a quiet page is put away unasked.
+            let next = match order {
+                Order::Take { person } if page.way == Way::Quiet && world.alarm.is_none() && !world.people[person as usize].mishap => {
+                    Some(Order::Hide { person }).filter(|order| !self.is_over(world, *order))
+                }
+                _ => None,
+            };
+            if next.is_none() {
+                self.says(Reply::Done);
+            }
+            (self.order, self.asked) = (next, 0);
+        }
+        if self.order.is_some_and(|order| matches!(order, Order::Go { .. }))
+            && lead.is_none_or(|lead| lead.pos.distance(player.pos) > 34.0)
+        {
+            self.order = None;
+        }
+
+        // Whom to shoot. Nobody, until someone has made sure of either of them, or the
+        // player has begun it.
+        let fights = |mind: &Mind| matches!(mind, Mind::Fight { .. });
+        let begun = page.way == Way::Loud && lead.is_some_and(|lead| lead.fired < 200);
+        let now = world.alarm.is_some() || begun
+            || world.people.iter().any(|person| person.is_up() && (person.calling.is_some() || fights(&person.mind)) && person.pos.distance(player.pos) < 24.0);
+        self.calm = if now { 0 } else { self.calm.saturating_add(1) };
+        let hot = self.calm < 75;
+        let ordered = match self.order {
+            Some(Order::Take { person }) => Some(person as usize),
+            _ => None,
+        };
+        let sees = |k: usize| {
+            let person = &world.people[k];
+            person.is_up() && person.pos.distance(player.pos) < 38.0 && ground.sees(player.eye(), person.chest(), &world.leaves)
+        };
+        let foe = if hot {
+            let aimed = ordered.filter(|&k| sees(k));
+            aimed.or_else(|| self.foe(world, player)).filter(|&k| {
+                let person = &world.people[k];
+                // The name of a quiet page is the player's, unless they say so.
+                Some(k) == ordered || page.way == Way::Loud || person.kind.is_armed() && (fights(&person.mind) || person.calling.is_some())
+            })
+        } else {
+            None
+        };
+        self.seen = if foe.is_some() && foe == self.target { self.seen + 1 } else { 0 };
+        self.target = foe;
+        let laden = page.loot.count > 1 && world.carries(self.seat).is_some();
+        let apart = lead.map_or(0.0, |lead| lead.pos.distance(player.pos));
+        let foe = foe.filter(|&k| {
+            let far = world.people[k].pos.distance(player.pos);
+            // Nor by anyone far off once it is time to go.
+            let leaves = world.done() && apart > 5.0;
+            (!laden && !leaves || far < 9.0) && (apart < LEASH || far < 10.0)
+        });
+
+        let low = lead.is_some_and(|lead| lead.crouched && lead.is_up()) && !hot && apart < 8.0 && self.order.is_none();
+        if player.crouched != low && player.doing.is_none() {
+            return self.tap(world, Input::NONE, CROUCH);
+        }
+        if player.dragging.is_none() && player.doing.is_none() {
+            if foe.is_none_or(|k| world.people[k].pos.distance(player.pos) > 12.0) && !laden
+                && let Some(input) = self.answer(world, player)
+            {
+                return input;
+            }
+            if let Some(input) = self.in_need(world, player, foe) {
+                return input;
+            }
+            if let Some(foe) = foe {
+                return self.shoot(world, player, foe);
+            }
+        }
+        if player.arms.len() > 1 && player.arm == 1 && player.arms[0].spare > 0 && hot {
+            return self.tap(world, Input::NONE, SWAP);
+        }
+        let arm = player.held();
+        if arm.clip * 2 < arm.gun().clip && arm.spare > 0 && player.reload == 0 {
+            return self.tap(world, Input::NONE, RELOAD);
+        }
+        if let Some(lead) = lead.filter(|lead| lead.down.is_some()) {
+            let up = self.work(world, player, lead.pos, lead.pos, |task| matches!(task, Task::Revive { .. }));
+            return if apart > 3.0 && up.up { up.holding(RUN) } else { up };
+        }
+        if page.way == Way::Quiet && !hot && player.drawn && ordered.is_none() {
+            return self.tap(world, Input::NONE, DRAW);
+        }
+        if player.dragging.is_some() {
+            let bins = ground.spots.bins.iter().map(|bin| bin.at);
+            let bin = bins.min_by(|a, b| a.distance(player.pos).total_cmp(&b.distance(player.pos)));
+            return match bin.filter(|bin| bin.distance(player.pos) < CARRIES) {
+                Some(bin) => self.work(world, player, bin, bin, |task| matches!(task, Task::Hide { .. })),
+                None => self.tap(world, Input::NONE, USE),
+            };
+        }
+        if let Some(order) = self.order {
+            return self.see_to(world, player, order);
+        }
+        if page.way == Way::Loud
+            && let Some(input) = self.chores(world, player, lead)
+        {
+            return input;
+        }
+        self.follow(world, player, lead, hot)
+    }
+
+    fn see_to(&mut self, world: &World, player: &Player, order: Order) -> Input {
+        let ground = world.ground();
+        match order {
+            Order::Go { at } => {
+                if player.pos.distance(at) > 0.6 {
+                    return self.walk(world, player, at, world.alarm.is_some());
+                }
+                // There they look about.
+                let (swing, _) = trig::sin_cos(world.tick as f32 * 0.02);
+                Self::turn(world, player, player.heading + swing * 0.02, -0.05)
+            }
+            Order::Take { person } => self.take(world, player, person as usize),
+            Order::Hide { person } => {
+                let at = world.people[person as usize].pos;
+                self.work(world, player, at, at, |task| task == Task::Grab { person })
+            }
+            Order::Pick { door } => {
+                if world.page().way == Way::Loud && door as usize == ground.door(post(world).dock)
+                    && let Some(input) = self.blow(world, player)
+                {
+                    return input;
+                }
+                let leaf = &ground.doors[door as usize];
+                let middle = leaf.middle();
+                // From the side they are on.
+                let across = if leaf.high.x - leaf.low.x > leaf.high.y - leaf.low.y { vec2(0.0, 1.0) } else { vec2(1.0, 0.0) };
+                let side = if (player.pos - middle).dot(across) < 0.0 { -1.0 } else { 1.0 };
+                self.work(world, player, middle + across * (side * 0.95), middle, |task| task == Task::Pick { door })
+            }
+            Order::Use { trap } => {
+                let at = trap.at(&ground.spots).unwrap_or(player.pos);
+                let stand = if trap == Trap::Fuses { at + ground.spots.fuses_out * 0.65 } else { ground.pushed(at, 0.42, &world.leaves, true) };
+                self.work(world, player, stand, at, |task| matches!(task, Task::Fuses | Task::Winch | Task::Tin))
+            }
+            Order::Safe => {
+                let lies = world.cases.iter().find_map(|case| if let Case::Floor { at } = case { Some(*at) } else { None });
+                if let Some(at) = lies.filter(|_| world.drill.open) {
+                    return self.work(world, player, at, at, |task| task == Task::Lift);
+                }
+                let safe = ground.spots.safe;
+                self.work(world, player, safe + vec2(0.0, 0.5), safe, |task| matches!(task, Task::Drill | Task::Fix | Task::Take))
+            }
+        }
+    }
+
+    /// Someone who stands and knows nothing, from behind, while no one looks.
+    fn take(&mut self, world: &World, player: &Player, k: usize) -> Input {
+        let ground = world.ground();
+        let person = &world.people[k];
+        let far = person.pos.distance(player.pos);
+        if player.doing.is_some() {
+            return Input::NONE.holding(USE);
+        }
+        // One of two names: from where they are out of the way, once the name is alone, and
+        // with the player or after them.
+        if world.page().twins.is_some() && person.kind == Kind::Mark {
+            let lead = world.player(1 - self.seat);
+            let other = world.marks_left().find(|(other, _)| *other != k).map(|(_, other)| other);
+            let begins = other.is_none_or(|_| lead.is_some_and(|lead| {
+                lead.doing.is_some_and(|doing| matches!(doing.task, Task::Subdue { .. })) || lead.fired < 60
+            }));
+            let nears = other.is_none_or(|other| lead.is_some_and(|lead| lead.pos.distance(other.pos) < 4.5));
+            if !is_there(world, person) || !nears {
+                if player.pos.distance(WAITS[k % 2]) > 0.6 {
+                    return self.walk(world, player, WAITS[k % 2], false);
+                }
+                self.says(Reply::Signal);
+                return Input::NONE;
+            }
+            let behind = person.pos - Vec2::from_angle(person.heading) * 0.95;
+            if player.pos.distance(behind) > 0.5 {
+                return self.walk(world, player, behind, false);
+            }
+            if !begins {
+                return Self::turn(world, player, person.heading, 0.0);
+            }
+        }
+        let watched = world.people.iter().enumerate().any(|(other, one)| {
+            other != k && one.is_up() && !one.is_dazed() && one.pos.distance(person.pos) < if one.kind.is_armed() { 20.0 } else { 7.0 }
+                && wrapped((person.pos - one.pos).angle() - one.heading).abs() < 1.3
+                && shows(ground, &world.leaves, one.eye(), person.pos, 1.7)
+        });
+        if watched && far < 4.5 {
+            self.says(Reply::Watched);
+            return Self::turn(world, player, (person.pos - player.pos).angle(), -0.05);
+        }
+        let dart = GUNS[player.held().gun as usize].is_dart() && player.held().clip > 0 && !person.kind.is_heavy();
+        if dart && !watched && person.drowsy.is_none() && self.asked > TIRES && (2.5..13.0).contains(&far) && person.kind != Kind::Mark && ground.sees(player.eye(), person.chest(), &world.leaves) {
+            self.seen += 1;
+            let input = self.shoot(world, player, k);
+            // No step aside: they stand still for it.
+            let still = Input { left: false, right: false, down: false, ..input };
+            return if player.drawn { still } else { still.holding(AIM) };
+        }
+        if person.drowsy.is_some() {
+            return Self::turn(world, player, (person.pos - player.pos).angle(), -0.05);
+        }
+        let behind = person.pos - Vec2::from_angle(person.heading) * 0.9;
+        let behind = ground.pushed(behind, 0.32, &world.leaves, true);
+        self.work(world, player, behind, person.pos, |task| {
+            matches!(task, Task::Subdue { person } | Task::Push { person } | Task::Finish { person } if person as usize == k)
+        })
+    }
+
+    /// What a loud page asks and the player is not at: a jammed drill, and bags.
+    fn chores(&mut self, world: &World, player: &Player, lead: Option<&Player>) -> Option<Input> {
+        let (ground, page) = (world.ground(), world.page());
+        let safe = ground.spots.safe;
+        let out = post(world).out;
+        let near = lead.is_none_or(|lead| lead.pos.distance(safe) < 16.0) && player.pos.distance(safe) < 20.0;
+        // A charge on the safe's door saves the drill some of its work.
+        let set = world.things.iter().any(|thing| thing.gear == Gear::Charge && usize::from(thing.by) == self.seat);
+        if (set || world.drill.on && near)
+            && let Some(input) = self.blow(world, player)
+        {
+            return Some(input);
+        }
+        if world.drill.jammed && !lead.is_some_and(|lead| lead.doing.is_some()) && near {
+            return Some(self.work(world, player, safe + vec2(0.0, 0.5), safe, |task| task == Task::Fix));
+        }
+        if world.done() && lead.is_none_or(|lead| within(page.exit, lead.pos)) {
+            if within(page.exit, player.pos) && player.pos.distance(out) < 1.5 {
+                return None;
+            }
+            return Some(self.walk(world, player, out, true));
+        }
+        if page.loot.count > 1 && world.drill.open {
+            if world.carries(self.seat).is_some() {
+                return Some(self.walk(world, player, out, true));
+            }
+            let lies = world.cases.iter().find_map(|case| if let Case::Floor { at } = case { Some(*at) } else { None });
+            if let Some(at) = lies {
+                return Some(self.work(world, player, at, at, |task| task == Task::Lift));
+            }
+            if world.cases.contains(&Case::InSafe) {
+                return Some(self.work(world, player, safe + vec2(0.5, 0.55), safe, |task| task == Task::Take));
+            }
+        }
+        // The only case there is, where the player has gone without it.
+        if world.drill.open && world.carries(1 - self.seat).is_none() && world.carries(self.seat).is_none()
+            && lead.is_none_or(|lead| lead.pos.distance(safe) > 9.0)
+        {
+            return Some(self.see_to(world, player, Order::Safe));
+        }
+        None
+    }
+
+    /// Beside the player and a little behind, but not where that alone would give them
+    /// away.
+    fn follow(&mut self, world: &World, player: &Player, lead: Option<&Player>, hot: bool) -> Input {
+        let ground = world.ground();
+        let page = world.page();
+        let Some(lead) = lead else {
+            // Alone after all: out, if it is done, and else to wait for the end.
+            return self.walk(world, player, page.exit.center(), true);
+        };
+        let far = lead.pos.distance(player.pos);
+        let quiet = page.way == Way::Quiet && !hot && !player.wanted;
+        if quiet && player.trespasses(page, ground.room(lead.pos)) && !player.trespasses(page, ground.room(player.pos)) {
+            if far < 14.0 {
+                self.says(Reply::Waits);
+            }
+            return Input::NONE;
+        }
+        let there = within(page.exit, lead.pos) && world.done();
+        let to = if there {
+            page.exit.center()
+        } else {
+            let ahead = Vec2::from_angle(lead.heading);
+            ground.pushed(lead.pos - ahead * 1.7 + ahead.perpendicular() * 1.1, 0.4, &world.leaves, true)
+        };
+        let settled = if there { within(page.exit, player.pos) } else { far < NEAR && ground.sees(player.eye(), lead.eye(), &world.leaves) };
+        if settled {
+            // They look the player's way, and in a fight the other way.
+            let faces = if hot { lead.heading + 2.4 } else { lead.heading };
+            let off = wrapped(faces - player.heading);
+            return if off.abs() > 0.5 { Self::turn(world, player, player.heading + off * 0.08, -0.05) } else { Input::NONE };
+        }
+        // Where the place beside the player cannot be stood on, to the player.
+        let to = if to.distance(lead.pos) > 3.0 && !there { lead.pos } else { to };
+        self.walk(world, player, to, hot || far > HURRIES || lead.vel.length() > 3.0)
+    }
+}
+
+impl World {
+    /// What the one who comes along says just now.
+    pub fn mate_says(&self) -> Option<&'static str> {
+        if self.phase != Phase::On {
+            return None;
+        }
+        self.mate.as_ref()?.said.filter(|(_, left)| *left > 20).map(|(said, _)| said.words())
+    }
+}

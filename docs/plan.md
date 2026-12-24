@@ -179,6 +179,12 @@ A third page came with the second place:
 - **Cold Call**, quiet. Ottoline Krag sold a village walls against the snow and never built them. Each minute the guns on the ridge bring the snow down, and for two and a half seconds after no one hears a thing (`Spots::guns`), a loud gun and a broken window included. A line counts the last five seconds down. She leans on the wall over the valley at the end of the terrace, behind a stack of wood, and has a glass at the bar, a lamp over her and a suite to be alone in.
 - **Whiteout**, loud. The same house in a storm, with no one seeing far but the marksman. Kill Emil Stroud, drill the safe in the cable house and hold the pad for half a minute, until the helicopter is down.
 
+## Alone
+
+The game is for two, and most evenings one of them is not there. `src/mate.rs` puts one made of code into the second seat while it holds nothing (`World::with`, `World::mate`): the bots' hands of the tests, but one who follows. They live in the state, so a match of two machines stays the same on both, and they give the seat up to the first button a friend presses. What the player points out is their order (`Order`). They keep no one waiting at the way out, a wave has one fewer with them than with a friend, and of two names the second hears of the first after 100 seconds, not 20.
+
+Bots who play as one alone fill 11, 4 and 4 of 12 loud pages by themselves, and 23, 22 and 20 of 24 with them along.
+
 ## What is kept
 
 `src/kept.rs`: the kits, the clothes, the odds, the page, the best each has paid, its stamps, and which lessons the first player has had. It is written as a page is begun and as it is over, and read at the launch. A page is kept by its name, so one put between two others later takes no one's stamps. An online match begins from a new world on both machines, so it neither reads nor writes any of this: that wants a choice of the owner's, whose book counts there.

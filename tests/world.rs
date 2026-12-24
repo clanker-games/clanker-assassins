@@ -45,7 +45,11 @@ fn one_who_plays_alone_begins_a_page_and_the_other_may_come_later() {
     runner.run_to(run.end());
     let mut world = runner.into_state();
     assert_eq!(world.phase, Phase::On);
-    assert!(world.players[0].is_some() && world.players[1].is_none());
+    // Until then someone made of code comes along, unless they are told not to.
+    assert!(world.players[0].is_some() && world.players[1].is_some() && world.mate.is_some());
+    world.with = false;
+    world.step_players(&[Input::NONE; 2], &mut Vec::new());
+    assert!(world.players[1].is_none() && world.mate.is_none());
     // The first thing the other does brings them in.
     world.step_players(&[Input::NONE, Input { look: (3, 0), ..Input::NONE }], &mut Vec::new());
     assert!(world.players[1].is_some());

@@ -4,8 +4,10 @@
 //! aim true, so what they show of the balance holds for people as well.
 
 use engine::prelude::*;
+use serde::{Deserialize, Serialize};
 
 use crate::gear::{Gear, Kit, thrown};
+use crate::mate::{Order, Reply};
 use crate::minds::{HEEDS, unit};
 use crate::pages::{Odds, Way};
 use crate::people::{Kind, Mind, Person, shows, wrapped};
@@ -23,7 +25,7 @@ const REACTS: u32 = 16;
 const BAR: Vec2 = vec2(36.45, 14.2);
 
 /// Where the work of a place's pages is done.
-struct Post {
+pub(crate) struct Post {
     /// The locked door by the room where the mark is alone: its name, where one stands
     /// to pick it, where it is and the way to face there. Then where the other of the
     /// two waits, and the way a lure goes from there.
@@ -37,7 +39,7 @@ struct Post {
     past: Option<f32>,
     /// The way in of a loud page, the same three, where one stands off it while the
     /// other works and while a charge is set, and out of the way of one on the safe.
-    dock: &'static str,
+    pub(crate) dock: &'static str,
     dock_by: Vec2,
     dock_at: Vec2,
     off: [Vec2; 2],
@@ -45,7 +47,7 @@ struct Post {
     /// Where the two hold the safe, and what each watches: who keeps the drill going
     /// first.
     hold: [(Vec2, Vec2); 2],
-    out: Vec2,
+    pub(crate) out: Vec2,
 }
 
 const HALDEN: Post = Post {
@@ -99,7 +101,7 @@ const LODGE: Post = Post {
     out: vec2(52.6, 7.4),
 };
 
-fn post(world: &World) -> &'static Post {
+pub(crate) fn post(world: &World) -> &'static Post {
     match world.page().ground {
         Ground::Halden => &HALDEN,
         Ground::Pier => &PIER,
@@ -108,7 +110,8 @@ fn post(world: &World) -> &'static Post {
 }
 
 /// How a bot goes about a page.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Style {
     /// As the page asks.
     Asked,
@@ -120,11 +123,13 @@ pub enum Style {
     Poison,
     /// Not there: the other plays alone.
     Away,
+    /// Beside a player, as `mate` has it.
+    Along,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Bot {
-    seat: usize,
+    pub(crate) seat: usize,
     style: Style,
     way: Vec<Vec2>,
     to: Vec2,
@@ -133,11 +138,17 @@ pub struct Bot {
     was: Vec2,
     stuck: u32,
     /// Who they are shooting at, and for how many steps they have seen them.
-    target: Option<usize>,
-    seen: u32,
+    pub(crate) target: Option<usize>,
+    pub(crate) seen: u32,
     tossed: u32,
     /// Whether they have been at the box of the house's power.
     cut: bool,
+    /// What the player asked of one who comes along, how long ago, and what was said to it.
+    pub order: Option<Order>,
+    pub(crate) asked: u32,
+    pub(crate) said: Option<(Reply, u8)>,
+    /// Steps since there was anyone to fight.
+    pub(crate) calm: u32,
 }
 
 impl Bot {
@@ -154,6 +165,10 @@ impl Bot {
             seen: 0,
             tossed: 0,
             cut: false,
+            order: None,
+            asked: 0,
+            said: None,
+            calm: 9999,
         }
     }
 
@@ -180,18 +195,19 @@ impl Bot {
         self.since += 1;
         self.tossed += 1;
         match (self.style, world.page().way) {
+            (Style::Along, _) => self.along(world, player),
             (Style::Asked | Style::Lamp | Style::Poison, Way::Quiet) => self.quiet(world, player),
             _ => self.loud(world, player),
         }
     }
 
     /// Presses `act` anew: held one step in two.
-    fn tap(&self, world: &World, input: Input, act: Act) -> Input {
+    pub(crate) fn tap(&self, world: &World, input: Input, act: Act) -> Input {
         if world.prev_inputs[self.seat].held(act) { input } else { input.holding(act) }
     }
 
     /// Turns the view to `heading` and `tilt`.
-    fn turn(world: &World, player: &Player, heading: f32, tilt: f32) -> Input {
+    pub(crate) fn turn(world: &World, player: &Player, heading: f32, tilt: f32) -> Input {
         let speed = world.tuning.look_speed * (1.0 - 0.45 * player.aim);
         let counts = |by: f32| (by / speed).clamp(-TURN, TURN) as i16;
         let look = (counts(wrapped(heading - player.heading)), counts(player.tilt - tilt));
@@ -199,7 +215,7 @@ impl Bot {
     }
 
     /// Walks to `to`, looking where they go.
-    fn walk(&mut self, world: &World, player: &Player, to: Vec2, run: bool) -> Input {
+    pub(crate) fn walk(&mut self, world: &World, player: &Player, to: Vec2, run: bool) -> Input {
         if player.pos.distance(to) < 0.35 {
             return Input::NONE;
         }
@@ -231,7 +247,7 @@ impl Bot {
     }
 
     /// Goes to `at` and holds `use` there for `task`, facing `face`.
-    fn work(&mut self, world: &World, player: &Player, at: Vec2, face: Vec2, wanted: impl Fn(Task) -> bool) -> Input {
+    pub(crate) fn work(&mut self, world: &World, player: &Player, at: Vec2, face: Vec2, wanted: impl Fn(Task) -> bool) -> Input {
         let ours = player.doing.is_some_and(|doing| wanted(doing.task)) || world.task(self.seat).is_some_and(&wanted);
         if ours && !player.spent {
             return Input::NONE.holding(USE);
@@ -264,7 +280,7 @@ impl Bot {
     }
 
     /// The gear that would get them out of what they are in, if they have it.
-    fn in_need(&mut self, world: &World, player: &Player, foe: Option<usize>) -> Option<Input> {
+    pub(crate) fn in_need(&mut self, world: &World, player: &Player, foe: Option<usize>) -> Option<Input> {
         let lure = matches!(player.belt[usize::from(player.pick)].gear, Gear::Rock | Gear::Ringer);
         if player.wind > 0 && !lure {
             let at = foe.map(|foe| world.people[foe].pos);
@@ -354,7 +370,7 @@ impl Bot {
         let alone = ground.room(vale.pos) == ground.spots.alone[0].room && vale.wait > 0 && vale.way.is_empty()
             && !world.people.iter().any(|person| person.kind.is_armed() && person.is_up() && ground.room(person.pos) == ground.spots.alone[0].room);
         // Whoever could see a hand at the private door.
-        let near = world.player(1).filter(|_| self.seat == 0).map_or(player.pos, |sable| sable.pos);
+        let near = world.player(1).filter(|_| self.seat == 0 && world.mate.is_none()).map_or(player.pos, |sable| sable.pos);
         let spot = if near.distance(at.by) < 1.8 { near } else { at.by };
         let looks = |person: &Person| {
             person.is_up() && shows(ground, &world.leaves, person.eye(), spot, 1.7)
@@ -362,7 +378,7 @@ impl Bot {
                 && wrapped((spot - person.pos).angle() - person.heading).abs() < 1.7
         };
         let watched = world.people.iter().any(|person| looks(person) && !(alone && person.kind == Kind::Mark));
-        if self.seat == 0 && world.left().count() == 2 {
+        if self.seat == 0 && hands(world) == 2 {
             // Wren looks at the pictures, and draws off a guard who stands about.
             let guard = world.people.iter().find(|person| person.kind == Kind::Guard && person.mind == Mind::Calm && looks(person));
             // A phone that rings holds him longer than a rock.
@@ -401,8 +417,7 @@ impl Bot {
 
     /// Two names, one to each of the two, and a hand on both at one time.
     fn both(&mut self, world: &World, player: &Player) -> Input {
-        const WAITS: [Vec2; 2] = [vec2(4.3, 20.8), vec2(56.0, 33.4)];
-        let alone = world.left().count() == 1;
+        let alone = hands(world) == 1;
         let ground = world.ground();
         // What each has to do: their own name, or whoever is left.
         let of = |seat: usize| {
@@ -431,7 +446,7 @@ impl Bot {
             return self.work(world, player, mark.pos, mark.pos, |task| matches!(task, Task::Finish { .. }));
         }
         let spot = world.page().roles[k].round[2].at;
-        let there = |mark: &Person| mark.pos.distance(spot_of(world, mark)) < 0.6 && mark.way.is_empty() && mark.wait > 200;
+        let there = |mark: &Person| is_there(world, mark);
         let other = if alone { None } else { of(1 - self.seat) };
         let far = player.pos.distance(mark.pos) > 16.0;
         if far || !there(mark) || other.is_some_and(|(_, other)| !there(other)) {
@@ -628,7 +643,7 @@ impl Bot {
     }
 
     /// Whom they shoot at now: the nearest armed one they can see, or the name.
-    fn foe(&self, world: &World, player: &Player) -> Option<usize> {
+    pub(crate) fn foe(&self, world: &World, player: &Player) -> Option<usize> {
         let ground = world.ground();
         let eye = player.pos.at_height(player.tall() - 0.15);
         (world.people.iter().enumerate())
@@ -648,7 +663,7 @@ impl Bot {
             .map(|(k, _)| k)
     }
 
-    fn shoot(&mut self, world: &World, player: &Player, foe: usize) -> Input {
+    pub(crate) fn shoot(&mut self, world: &World, player: &Player, foe: usize) -> Input {
         let person = &world.people[foe];
         let (eye, _) = player.camera(world.ground(), &world.leaves);
         // A hand wanders about what it aims at.
@@ -687,7 +702,7 @@ impl Bot {
     }
 
     /// The one on a balcony whose line is on them: a shot back, or a few steps aside.
-    fn answer(&mut self, world: &World, player: &Player) -> Option<Input> {
+    pub(crate) fn answer(&mut self, world: &World, player: &Player) -> Option<Input> {
         world.lined(self.seat)?;
         let man = world.marksman.as_ref()?;
         let nest = world.ground().spots.nests[usize::from(man.nest)];
@@ -714,7 +729,7 @@ impl Bot {
 
     /// With a charge on the belt: on the dock's door or the safe's, then back, then
     /// again.
-    fn blow(&mut self, world: &World, player: &Player) -> Option<Input> {
+    pub(crate) fn blow(&mut self, world: &World, player: &Player) -> Option<Input> {
         let post = post(world);
         let set = world.things.iter().find(|thing| thing.gear == Gear::Charge && usize::from(thing.by) == self.seat);
         if let Some(set) = set {
@@ -811,8 +826,8 @@ impl Bot {
         if world.leaves[ground.door(post.dock)].locked {
             let dock = |task| matches!(task, Task::Pick { .. });
             // Whoever has no charge stands back for the one who has.
-            let charges = world.left().any(|(_, them)| them.has(Gear::Charge));
-            if !charges && (self.seat == 0 || world.left().count() == 1) {
+            let charges = world.left().any(|(seat, them)| them.has(Gear::Charge) && (seat == self.seat || world.mate.is_none()));
+            if !charges && (self.seat == 0 || hands(world) == 1) {
                 return self.work(world, player, post.dock_by, post.dock_at, dock);
             }
             return self.walk(world, player, post.off[usize::from(charges)], true);
@@ -847,7 +862,7 @@ impl Bot {
         let safe = ground.spots.safe;
         let front = safe + vec2(0.0, 0.5);
         let needs_hand = !world.drill.on || world.drill.jammed || world.drill.open;
-        let keeper = self.seat == 1 || world.left().count() == 1;
+        let keeper = self.seat == 1 || hands(world) == 1;
         if needs_hand && keeper {
             return self.work(world, player, front, safe, |task| matches!(task, Task::Drill | Task::Fix | Task::Take));
         }
@@ -860,6 +875,20 @@ impl Bot {
         let input = Self::turn(world, player, (watches - player.pos).angle() + swing * 0.35, 0.0);
         if player.drawn { input } else { self.tap(world, input, DRAW) }
     }
+}
+
+/// How many there are who go about the page of their own accord: one who comes along
+/// only follows.
+fn hands(world: &World) -> usize {
+    if world.mate.is_some() { 1 } else { world.left().count() }
+}
+
+/// Where one waits for either of two marks to be alone, and be out of the way.
+pub(crate) const WAITS: [Vec2; 2] = [vec2(4.3, 20.8), vec2(56.0, 33.4)];
+
+/// Whether one of two marks is where they are alone, and stays for a while.
+pub(crate) fn is_there(world: &World, mark: &Person) -> bool {
+    mark.pos.distance(spot_of(world, mark)) < 0.6 && mark.way.is_empty() && mark.wait > 200
 }
 
 /// Where one of two marks is alone.
@@ -902,7 +931,9 @@ pub fn play_on(
     let mut bots = [Bot::new(0, styles[0]), Bot::new(1, styles[1])];
     let mut events = Vec::new();
     for _ in 0..most {
-        let inputs = [bots[0].input(&world), bots[1].input(&world)];
+        // One who comes along is in the world, for as long as the second seat is idle.
+        let second = if styles[1] == Style::Along { Input::NONE } else { bots[1].input(&world) };
+        let inputs = [bots[0].input(&world), second];
         events.clear();
         world.step_players(&inputs, &mut events);
         each(&world, &events);

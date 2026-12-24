@@ -69,6 +69,8 @@ pub struct Page {
 /// How long that takes, and how long where one plays alone.
 pub const HEARS: u32 = steps(20.0);
 pub const HEARS_ALONE: u32 = steps(150.0);
+/// And with one beside them who has to be told.
+pub const HEARS_WITH: u32 = steps(100.0);
 
 impl Page {
     /// The role of a number: the page's own, and after them the one of hard odds. Those

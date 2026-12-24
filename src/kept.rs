@@ -84,6 +84,10 @@ pub fn lands(k: u32) -> u32 {
     40 + 22 * k
 }
 
+fn yes() -> bool {
+    true
+}
+
 /// What is saved. Its own type, so that a save outlives a change to `World`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Kept {
@@ -99,6 +103,9 @@ pub struct Kept {
     /// The first player's own. The second is whoever sits beside them tonight.
     #[serde(default)]
     pub lessons: Lessons,
+    /// Whether someone comes along with one who plays alone.
+    #[serde(default = "yes")]
+    pub with: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -121,6 +128,7 @@ impl Kept {
                 .map(|(page, (&best, &stamps))| Filled { name: page.name.to_string(), best, stamps })
                 .collect(),
             lessons: world.lessons[0].clone(),
+            with: world.with,
         }
     }
 
@@ -129,6 +137,7 @@ impl Kept {
     pub fn put(self, world: &mut World) {
         world.page = self.page % PAGES.len() as u8;
         world.odds = self.odds;
+        world.with = self.with;
         world.looks = self.looks;
         world.kits = self.kits.map(|kits| kits.map(Kit::mended));
         for filled in self.pages {

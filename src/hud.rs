@@ -162,14 +162,21 @@ fn book(world: &World, seat: usize, ready: [bool; 2], d: &mut DrawList) {
         if here {
             say_mid(d, x, 317.0, world.kit(k).name(), INK);
         }
-        say_mid(d, x, 328.0, what, color);
+        // Whether the second seat has someone made of code in it is the first one's to say.
+        let what = if k == 1 && seat == 0 && world.mate.is_some() { "comes along" } else { what };
+        if k == 1 && world.rows[seat] == Row::Mate {
+            say_mid(d, x, 328.0, &format!("< {what} >"), RED);
+        } else {
+            say_mid(d, x, 328.0, what, color);
+        }
     }
     crate::panel::kit(world, seat, d);
+    let theirs = world.rows[seat] == Row::Mate && world.mate.is_some();
     let hints = vec![
         Hint::key("^v", "choose"),
         Hint::key("<>", if at_page { "turn the page" } else { "change it" }),
-        Hint::key("{swap}", "outfit"),
-        Hint::key("{reload}", "color"),
+        Hint::key("{swap}", if theirs { "Sable's kit" } else { "outfit" }),
+        Hint::key("{reload}", if theirs { "Sable's color" } else { "color" }),
         Hint::key("{plan}", "the plan"),
         Hint::key(buttons::A, if ready[seat] { "wait" } else { "ready" }),
     ];
@@ -460,10 +467,12 @@ fn marks(world: &World, seat: usize, player: &Player, camera: &Camera3, d: &mut 
         }
     };
     // Not the name of one who stands beside them.
-    let apart = |them: &Player| them.down.is_some() || them.pos.distance(player.pos) > 2.5;
+    let says = world.mate_says();
+    let apart = |them: &Player| them.down.is_some() || says.is_some() || them.pos.distance(player.pos) > 2.5;
     for (other, them) in world.left().filter(|(other, them)| *other != seat && apart(them)) {
         let (text, color) = match them.down {
             Some(left) => (format!("{} DOWN {}", NAMES[other], left / 60 + 1), RED),
+            None if says.is_some() => (format!("{}: {}", NAMES[other], says.unwrap_or_default()), world.looks[other].paint.color()),
             None => (format!("{} {}", NAMES[other], far(them.pos)), world.looks[other].paint.color()),
         };
         pin(them.pos.at_height(them.tall() + 0.35), &text, color, false);

@@ -53,7 +53,8 @@ impl Traps {
 }
 
 /// Something of a trap one stands by, for the hand and for the picture.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Trap {
     Tin,
     Glass,

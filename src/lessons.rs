@@ -72,10 +72,13 @@ impl<const S: usize> Of<S> {
         Lesson::new("start_loud", |w| loud(w) && me::<S>(w).is_some(), &[
             Step::new("start_loud_seen", "Once the bell goes more come, and keep coming. Stay by each other", |w| !loud(w) || w.tally.steps > steps(9.0)),
         ]),
+        Lesson::new("mate", |w| S == 0 && w.phase == Phase::On && w.mate.is_some() && w.tally.steps > steps(9.5) && me::<S>(w).is_some(), &[
+            Step::new("mate_asked", "at someone, a door or a place, and Sable sees to it", |w| w.pings[S].is_some() || w.phase != Phase::On || w.tally.steps > steps(20.0)).key("{point}"),
+        ]),
         Lesson::new("plan", |w| w.phase == Phase::On && w.tally.steps > steps(10.0) && me::<S>(w).is_some(), &[
             Step::new("plan_held", "for the plan of the place", |w| w.plans[S] >= crate::plan::HELD || w.phase != Phase::On || w.tally.steps > steps(18.0)).key("hold {plan}"),
         ]),
-        Lesson::new("point", |w| w.phase == Phase::On && w.left().count() == 2 && w.tally.steps > steps(18.0) && me::<S>(w).is_some(), &[
+        Lesson::new("point", |w| w.phase == Phase::On && w.mate.is_none() && w.left().count() == 2 && w.tally.steps > steps(18.0) && me::<S>(w).is_some(), &[
             Step::new("point_out", "shows the other what you look at", |w| w.pings[S].is_some() || w.phase != Phase::On || w.tally.steps > steps(28.0)).key("{point}"),
         ]),
         Lesson::new("ridge", |w| quiet(w) && w.is_drowned() && me::<S>(w).is_some(), &[

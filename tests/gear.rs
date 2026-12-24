@@ -148,7 +148,7 @@ fn the_rows_of_the_book_turn_a_kit_all_the_way_round() {
 
 #[test]
 fn a_player_picks_a_kit_in_the_book_and_has_it_on_the_page() {
-    let script = "wait:5 down:2 wait:2 down:2 wait:2 right:2 wait:2 down:2 wait:2 down:2 wait:2 right:2 wait:2 a:2 wait:5";
+    let script = "wait:5 down:2 wait:2 down:2 wait:2 down:2 wait:2 right:2 wait:2 down:2 wait:2 down:2 wait:2 right:2 wait:2 a:2 wait:5";
     let run = Run::<World>::new(1, Tuning::default(), Script::parse_for::<World>(script).expect("a script"));
     let mut runner = run.runner();
     runner.run_to(run.end());

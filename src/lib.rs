@@ -37,6 +37,7 @@ pub mod kept;
 pub mod lessons;
 pub mod lodge;
 pub mod look;
+pub mod mate;
 pub mod minds;
 pub mod nests;
 pub mod pages;
@@ -268,6 +269,10 @@ pub struct World {
     /// Who has touched anything yet. One who plays alone has a second seat that holds
     /// nothing and is not away, so a seat is taken only once a hand is on it.
     pub woken: [bool; SEATS],
+    /// Whether someone made of code comes along with one who plays alone, and that one,
+    /// while they do.
+    pub with: bool,
+    pub mate: Option<bot::Bot>,
     /// What each of the two wears, which is theirs to choose while the book is open.
     pub looks: [Look; SEATS],
     /// What each takes to a page, by the page's kind, and the row of the book they
@@ -379,7 +384,11 @@ impl World {
         let left = self.marks_left().count();
         self.tally.mark = left == 0;
         if left == 1 && self.page().twins.is_some() && self.hears.is_none() {
-            self.hears = Some(if self.left().count() == 1 { pages::HEARS_ALONE } else { pages::HEARS });
+            self.hears = Some(match (self.left().count(), &self.mate) {
+                (1, _) => pages::HEARS_ALONE,
+                (_, Some(_)) => pages::HEARS_WITH,
+                _ => pages::HEARS,
+            });
         }
     }
 
@@ -460,7 +469,12 @@ impl World {
     fn fresh(&self, seat: usize) -> Player {
         let page = self.page();
         let (at, heading) = page.starts[seat];
-        Player::new(at, heading, *self.kit(seat))
+        let mut player = Player::new(at, heading, *self.kit(seat));
+        if seat == 1 && self.mate.is_some() && page.way == Way::Quiet {
+            // They come along without what would show.
+            player.armor = 0.0;
+        }
+        player
     }
 
     fn comings_and_goings(&mut self, inputs: &[Input; SEATS], events: &mut Vec<Event>) {
@@ -498,7 +512,9 @@ impl World {
             if pressed.up || pressed.down {
                 self.rows[seat] = self.rows[seat].next(if pressed.up { -1 } else { 1 });
             }
-            let was = self.looks[seat];
+            // At the row of the one who comes along, their things are chosen there.
+            let whose = if self.rows[seat] == Row::Mate && self.mate.is_some() { 1 } else { seat };
+            let was = self.looks[whose];
             if pressed.left != pressed.right {
                 let by = if pressed.left { -1 } else { 1 };
                 match self.rows[seat] {
@@ -511,6 +527,11 @@ impl World {
                         ready = [false; SEATS];
                         events.push(Event::Picks { by: seat as u8 });
                     }
+                    // There is nothing to choose while a friend sits there.
+                    Row::Mate => {
+                        self.with ^= self.mate.is_some() || self.players[1].is_none();
+                        events.push(Event::Picks { by: seat as u8 });
+                    }
                     Row::Outfit => self.looks[seat] = self.looks[seat].next_outfit(by),
                     Row::Color => self.looks[seat] = self.looks[seat].next_paint(by),
                     row => {
@@ -520,13 +541,17 @@ impl World {
                     }
                 }
             }
-            if pressed.held(SWAP) {
+            if pressed.held(SWAP) && whose != seat {
+                let way = PAGES[self.page as usize].way as usize;
+                self.kits[whose][way] = self.kits[whose][way].turned(Row::Kit, 1);
+                events.push(Event::Picks { by: seat as u8 });
+            } else if pressed.held(SWAP) {
                 self.looks[seat] = self.looks[seat].next_outfit(1);
             }
             if pressed.held(RELOAD) {
-                self.looks[seat] = self.looks[seat].next_paint(1);
+                self.looks[whose] = self.looks[whose].next_paint(1);
             }
-            if self.looks[seat] != was {
+            if self.looks[whose] != was {
                 events.push(Event::Dressed { seat: seat as u8 });
             }
             ready[seat] ^= pressed.a || pressed.start;
@@ -1339,6 +1364,8 @@ impl World {
         let up = self.people.iter().filter(|person| person.kind.is_heavy() && person.is_up()).count();
         let each = WAVES[usize::from(self.waves).min(WAVES.len() - 1)] as usize;
         let come = (each * here.max(1)).div_ceil(2) + here / 2;
+        // One made of code is worth less than a friend.
+        let come = come - usize::from(self.mate.is_some() && come > 2);
         let come = (come as i32 + self.odds.more()).max(1) as usize;
         let come = come.min(MOST_HEAVIES.saturating_sub(up));
         self.waves += 1;
@@ -1414,7 +1441,12 @@ impl World {
         if up == 0 && !waits {
             return self.end(Some("BOTH ARE DOWN"), events);
         }
-        let all_out = self.left().all(|(_, player)| player.is_up() && within(page.exit, player.pos));
+        if self.mate.is_some() && self.players[0].as_ref().is_none_or(|player| player.lost) {
+            return self.end(Some("YOU BLED OUT"), events);
+        }
+        // One made of code keeps no one waiting.
+        let made = self.mate.is_some();
+        let all_out = self.left().all(|(seat, player)| player.is_up() && within(page.exit, player.pos) || made && seat == 1);
         if self.drill.open && page.ride.is_some() {
             self.called = self.called.saturating_add(1);
             if self.rides_in() == Some(pages::NEARS) {
@@ -1700,6 +1732,8 @@ impl Game for World {
             players: vec![None; SEATS],
             prev_inputs: vec![Input::NONE; SEATS],
             woken: [true, false],
+            with: true,
+            mate: None,
             looks: PLAYERS,
             kits: [0, 1].map(|seat| [Way::Quiet, Way::Loud].map(|way| Kit::first(way, seat))),
             rows: [Row::Page; SEATS],
@@ -1742,9 +1776,10 @@ impl Game for World {
     }
 
     fn step_players(&mut self, inputs: &[Input], events: &mut Vec<Event>) {
-        let inputs: [Input; SEATS] =
+        let mut inputs: [Input; SEATS] =
             std::array::from_fn(|seat| inputs.get(seat).copied().unwrap_or(Input::AWAY));
         self.tick = self.tick.wrapping_add(1);
+        self.step_mate(&mut inputs);
         self.comings_and_goings(&inputs, events);
         let pressed: [Input; SEATS] = std::array::from_fn(|seat| inputs[seat].newly_pressed(&self.prev_inputs[seat]));
         self.prev_inputs = inputs.to_vec();
