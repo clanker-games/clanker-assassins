@@ -54,6 +54,8 @@ pub enum Reply {
     Watched,
     Waits,
     Signal,
+    Clear,
+    Nowhere,
 }
 
 impl Reply {
@@ -66,6 +68,8 @@ impl Reply {
             Reply::Watched => "Someone is watching.",
             Reply::Waits => "I'll wait here.",
             Reply::Signal => "Ready. After you.",
+            Reply::Nowhere => "Nowhere to put them.",
+            Reply::Clear => "Charge set. Stand clear!",
         }
     }
 }
@@ -83,7 +87,9 @@ impl World {
             return;
         }
         if raw != Input::NONE || self.woken[1] && self.mate.is_none() {
-            self.mate = None;
+            if self.mate.take().is_some() {
+                self.unready(1);
+            }
             return;
         }
         if !self.with || self.players[0].is_none() {
@@ -124,7 +130,7 @@ impl Bot {
             Some(if up { Order::Take { person } } else { Order::Hide { person } })
         } else {
             let door = (ground.doors.iter().zip(&world.leaves)).position(|(door, leaf)| leaf.locked && door.middle().distance(at) < 1.5);
-            let trap = [Trap::Fuses, Trap::Winch, Trap::Tin].into_iter().find(|trap| {
+            let trap = [Trap::Fuses, Trap::Winch, Trap::Tin, Trap::Glass].into_iter().find(|trap| {
                 world.is_set(self.seat, *trap) && trap.at(&ground.spots).is_some_and(|spot| spot.distance(at) < 1.3)
             });
             let loud = world.page().way == Way::Loud;
@@ -248,24 +254,44 @@ impl Bot {
             return self.tap(world, Input::NONE, SWAP);
         }
         let arm = player.held();
-        if arm.clip * 2 < arm.gun().clip && arm.spare > 0 && player.reload == 0 {
+        if arm.clip * 2 < arm.gun().clip && arm.spare > 0 && player.reload == 0 && player.dragging.is_none() {
             return self.tap(world, Input::NONE, RELOAD);
         }
         if let Some(lead) = lead.filter(|lead| lead.down.is_some()) {
+            if player.dragging.is_some() {
+                // Whoever they drag is let go of first.
+                return self.lets_go(player);
+            }
             let up = self.work(world, player, lead.pos, lead.pos, |task| matches!(task, Task::Revive { .. }));
             return if apart > 3.0 && up.up { up.holding(RUN) } else { up };
         }
-        if page.way == Way::Quiet && !hot && player.drawn && ordered.is_none() {
+        if page.way == Way::Quiet && !hot && player.drawn && player.reload == 0 && ordered.is_none() {
             return self.tap(world, Input::NONE, DRAW);
         }
         if player.dragging.is_some() {
-            let bins = ground.spots.bins.iter().map(|bin| bin.at);
-            let bin = bins.min_by(|a, b| a.distance(player.pos).total_cmp(&b.distance(player.pos)));
-            return match bin.filter(|bin| bin.distance(player.pos) < CARRIES) {
+            // Where they can get to with it, and by the way there is.
+            if self.bin.is_none() {
+                let long = |to: Vec2| {
+                    let way = ground.way_round(player.pos, to, Some(&world.leaves), &[]);
+                    let from = std::iter::once(player.pos).chain(way.iter().copied());
+                    if way.is_empty() && player.pos.distance(to) > 1.0 { 999.0 } else { from.zip(&way).map(|(a, b)| a.distance(*b)).sum::<f32>() }
+                };
+                let near = ground.spots.bins.iter().map(|bin| (long(bin.at), bin.at)).filter(|(long, _)| *long < CARRIES);
+                self.bin = Some(near.min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, at)| at));
+                self.asked = 0;
+            }
+            let called = self.order.is_none();
+            if self.bin == Some(None) && matches!(self.order, Some(Order::Hide { .. })) {
+                // They lie where they lie.
+                self.order = None;
+                self.says(Reply::Nowhere);
+            }
+            return match self.bin.flatten().filter(|_| !called && self.asked < steps(45.0)) {
                 Some(bin) => self.work(world, player, bin, bin, |task| matches!(task, Task::Hide { .. })),
-                None => self.tap(world, Input::NONE, USE),
+                None => self.lets_go(player),
             };
         }
+        self.bin = None;
         if let Some(order) = self.order {
             return self.see_to(world, player, order);
         }
@@ -275,6 +301,11 @@ impl Bot {
             return input;
         }
         self.follow(world, player, lead, hot)
+    }
+
+    /// Puts down whom they drag.
+    fn lets_go(&self, player: &Player) -> Input {
+        if player.spent { Input::NONE } else { Input::NONE.holding(USE) }
     }
 
     fn see_to(&mut self, world: &World, player: &Player, order: Order) -> Input {
@@ -309,7 +340,7 @@ impl Bot {
             Order::Use { trap } => {
                 let at = trap.at(&ground.spots).unwrap_or(player.pos);
                 let stand = if trap == Trap::Fuses { at + ground.spots.fuses_out * 0.65 } else { ground.pushed(at, 0.42, &world.leaves, true) };
-                self.work(world, player, stand, at, |task| matches!(task, Task::Fuses | Task::Winch | Task::Tin))
+                self.work(world, player, stand, at, |task| matches!(task, Task::Fuses | Task::Winch | Task::Tin | Task::Pour))
             }
             Order::Safe => {
                 let lies = world.cases.iter().find_map(|case| if let Case::Floor { at } = case { Some(*at) } else { None });
@@ -392,6 +423,9 @@ impl Bot {
         if (set || world.drill.on && near)
             && let Some(input) = self.blow(world, player)
         {
+            if set {
+                self.says(Reply::Clear);
+            }
             return Some(input);
         }
         if world.drill.jammed && !lead.is_some_and(|lead| lead.doing.is_some()) && near {

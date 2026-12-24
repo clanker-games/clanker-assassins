@@ -56,6 +56,11 @@ v0.3, dated today, and commits nothing. -->
 
 ## Fixes
 
+- A guard who comes on a body that another has found, but not told of, is no longer calm about it.
+- A guard who no longer falls for a rock is passed over, and the next one goes. The line over the throw says so.
+- A jammer no longer calls the same wave again and again, and a bag of rounds takes none away.
+- A friend who takes a seat at the book is not ready before they say so.
+- One of two names who was dazed as the news came still runs, once they can.
 - Hold Enter to let a page go that has gone wrong, and take the same page again from its end with R.
 - Those who come no longer now and then stand outside the fence.
 - A guard you were choking no longer stays frozen when you are shot down.

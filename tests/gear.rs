@@ -871,3 +871,34 @@ fn a_player_is_told_what_a_shot_of_theirs_did() {
     assert_eq!(shoot(2, 900.0, false), (Some(Felt::Hit), true));
     assert_eq!(shoot(2, 1.0, false), (Some(Felt::Killed), false));
 }
+
+#[test]
+fn a_jammer_does_not_call_the_same_wave_again() {
+    let mut scene = Scene::new(LOUD, vec2(54.0, 12.0), NORTH, &[]);
+    scene.world.alarm = Some(assassins::pages::WAVE_EVERY / 2);
+    scene.world.jam = 90;
+    scene.hold(Input::NONE, 100);
+    assert!(scene.world.waves <= 1, "{} waves", scene.world.waves);
+}
+
+/// What one guard has found is no news to the next until it is told.
+#[test]
+fn a_body_that_was_found_still_wakes_the_next_guard() {
+    let mut scene = Scene::new(QUIET, vec2(6.0, 38.0), NORTH, &[(vec2(6.0, 26.0), NORTH), (vec2(6.0, 21.0), NORTH)]);
+    scene.world.people[2].put_down(false, vec2(6.0, 26.0));
+    scene.world.people[2].found = true;
+    scene.hold(Input::NONE, 20);
+    assert!(matches!(scene.mind(1), Mind::Fight { .. }), "{:?}", scene.mind(1));
+}
+
+#[test]
+fn a_bag_of_rounds_takes_none_away() {
+    let mut scene = Scene::new(LOUD, vec2(54.3, 21.6), std::f32::consts::PI, &[]);
+    let player = scene.world.players[0].as_mut().expect("one plays");
+    player.arms = vec![Arm { gun: 2, clip: 30, spare: 150 }, Arm { gun: 1, clip: 2, spare: 0 }];
+    let bag = Pouch::full(Gear::Rounds).gear;
+    scene.world.things.push(Thing { gear: bag, by: 0, at: vec3(53.6, 21.6, 0.0), vel: Vec3::ZERO, age: 0, still: Some(0), left: 4 });
+    scene.hold(Input::NONE.holding(USE), 120);
+    assert_eq!(scene.player().arms[0].spare, 150);
+    assert!(scene.player().arms[1].spare > 0);
+}

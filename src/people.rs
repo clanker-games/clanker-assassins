@@ -180,6 +180,8 @@ pub struct Person {
     pub sick: Option<u32>,
     /// How often a small noise has sent them to look, and a rock has met them.
     pub lured: u8,
+    /// They have seen a body, and need no second one.
+    pub grim: bool,
     pub stoned: u8,
     /// Dead of what looks like bad luck.
     pub mishap: bool,
@@ -241,6 +243,7 @@ impl Person {
             foot: false,
             sick: None,
             lured: 0,
+            grim: false,
             stoned: 0,
             mishap: false,
             cover: None,

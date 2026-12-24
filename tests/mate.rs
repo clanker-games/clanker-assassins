@@ -176,3 +176,66 @@ fn of_two_names_they_take_the_one_they_are_told() {
     assert!(filled >= 5, "{filled} of 8");
     assert!(PAGES[page as usize].way == Way::Quiet && !Input::NONE.held(USE));
 }
+
+#[test]
+fn an_order_does_not_outlive_its_page() {
+    let mut world = begin(1, vec2(54.0, 18.0), NORTH, &[(vec2(54.0, 8.0), NORTH); 9]);
+    point(&mut world, Some(9), vec2(54.0, 8.0), false);
+    step(&mut world, Input::NONE, 2);
+    assert!(world.mate.as_ref().is_some_and(|mate| mate.order.is_some()));
+    step(&mut world, Input { start: true, ..Input::NONE }, 80);
+    step(&mut world, Input::NONE, 120);
+    world.step_players(&[Input::NONE.holding(assassins::RELOAD), Input::NONE], &mut Vec::new());
+    assert_eq!(world.phase, Phase::On);
+    assert!(world.mate.as_ref().is_some_and(|mate| mate.order.is_none()));
+    step(&mut world, Input::NONE, 60);
+}
+
+/// After a fight they load, put the gun away and come, whatever they carry.
+#[test]
+fn an_empty_gun_does_not_hold_them_up() {
+    for kit in 0..3 {
+        let mut world = World::new(5, Tuning { page: 0, begin: true, ..Tuning::default() });
+        world.kits[1][0] = assassins::gear::KITS[kit].1;
+        step(&mut world, Input::NONE, 5);
+        world.people.truncate(1);
+        (world.people[0].pos, world.people[0].wait) = (vec2(3.0, 30.4), u32::MAX);
+        let own = world.players[1].as_mut().expect("they are there");
+        own.arms[0].clip = 0;
+        own.drawn = true;
+        step(&mut world, Input { up: true, ..Input::NONE }, steps(9.0));
+        let (lead, own) = (world.player(0).expect("one plays").pos, world.player(1).expect("they are there"));
+        assert!(!own.drawn && own.held().clip > 0 && own.pos.distance(lead) < 7.0, "kit {kit}: {:?}", own.held());
+    }
+}
+
+/// A body goes to where they can get with it, and is let go of for the player.
+#[test]
+fn whom_they_drag_does_not_come_before_the_player() {
+    let mut world = begin(0, vec2(6.0, 24.0), NORTH, &[(vec2(6.0, 21.0), NORTH)]);
+    let at = world.player(1).expect("they are there").pos;
+    world.people[1].put_down(false, at);
+    step(&mut world, Input::NONE, 60);
+    point(&mut world, Some(1), vec2(6.0, 21.0), false);
+    for _ in 0..steps(9.0) {
+        step(&mut world, Input::NONE, 1);
+        if world.player(1).is_some_and(|own| own.dragging.is_some()) {
+            break;
+        }
+    }
+    assert!(world.player(1).is_some_and(|own| own.dragging.is_some()));
+    let lead = world.players[0].as_mut().expect("one plays");
+    (lead.health, lead.down) = (0.0, Some(steps(30.0)));
+    step(&mut world, Input::NONE, steps(9.0));
+    assert!(world.player(0).is_some_and(|lead| lead.is_up()));
+}
+
+/// Who sits down at the book has not said that they are ready, whoever sat there before.
+#[test]
+fn a_friend_who_takes_over_is_not_ready_for_them() {
+    let mut world = World::new(1, Tuning::default());
+    step(&mut world, Input::NONE, 10);
+    assert!(matches!(world.phase, Phase::Book { ready: [false, true] }));
+    world.step_players(&[Input::NONE, Input { down: true, ..Input::NONE }], &mut Vec::new());
+    assert!(matches!(world.phase, Phase::Book { ready: [false, false] }), "{:?}", world.phase);
+}

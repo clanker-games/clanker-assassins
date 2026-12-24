@@ -403,10 +403,11 @@ impl World {
 
     /// The one of two who is left hears of the other, and is gone.
     fn step_twins(&mut self, events: &mut Vec<Event>) {
-        let Some(left) = self.hears.filter(|left| *left > 0 && !self.tally.mark) else {
+        let Some(left) = self.hears.filter(|_| !self.tally.mark) else {
             return;
         };
-        self.hears = Some(left - 1);
+        self.hears = Some(left.saturating_sub(1));
+        // Once they have heard they run, as soon as they can.
         if left > 1 {
             return;
         }
@@ -459,6 +460,8 @@ impl World {
         self.jam = 0;
         self.leaving = 0;
         self.quits = 0;
+        // Who comes along begins anew as well: what they were asked was of the last page.
+        self.mate = self.mate.take().map(|_| bot::Bot::new(1, bot::Style::Along));
         self.hears = None;
         for seat in 0..SEATS {
             if self.players[seat].is_some() {
@@ -516,8 +519,16 @@ impl World {
                 self.players[seat] = Some(self.fresh(seat));
                 // What they hold as they come is not pressed anew.
                 self.prev_inputs[seat] = *input;
+                self.unready(seat);
                 events.push(Event::Joined { seat: id });
             }
+        }
+    }
+
+    /// Whoever sits down at the book has not said yet that they are ready.
+    pub(crate) fn unready(&mut self, seat: usize) {
+        if let Phase::Book { ready } = &mut self.phase {
+            ready[seat] = false;
         }
     }
 
@@ -1375,7 +1386,8 @@ impl World {
         let Some(since) = self.alarm else {
             return;
         };
-        if since % WAVE_EVERY != WAVE_EVERY / 2 {
+        // A jammer stops the clock too, and one step is not to count twice.
+        if self.jam > 0 || since % WAVE_EVERY != WAVE_EVERY / 2 {
             return;
         }
         let here = self.left().count();
@@ -1386,7 +1398,7 @@ impl World {
         let come = come - usize::from(self.mate.is_some() && come > 2);
         let come = (come as i32 + self.odds.more()).max(1) as usize;
         let come = come.min(MOST_HEAVIES.saturating_sub(up));
-        self.waves += 1;
+        self.waves = self.waves.saturating_add(1);
         events.push(Event::Wave { number: self.waves });
         // By the way in farthest from either player.
         let place = self.ground();

@@ -278,12 +278,14 @@ pub fn throw(world: &World, seat: usize, player: &Player, camera: &Camera3, d: &
     let gear = player.belt[usize::from(player.pick) % 3].gear;
     let mut said = gear.name().to_string();
     if gear == Gear::Rock {
+        let goes = world.drawn_by(end.ground(), crate::things::ROCK_HEARD);
         said = match world.hears_rock(end.ground()) {
             0 => "no guard hears it".to_string(),
+            _ if goes.is_none() => "they know that one by now".to_string(),
             1 => "one guard hears it, and goes".to_string(),
             count => format!("{count} hear it, the nearest goes"),
         };
-        if let Some(who) = world.drawn_by(end.ground(), crate::things::ROCK_HEARD)
+        if let Some(who) = goes
             && let Some(on) = crate::view::on_canvas(camera, world.people[who].pos.at_height(2.15))
         {
             // Over the head of the one who goes.

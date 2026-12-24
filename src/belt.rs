@@ -249,7 +249,7 @@ impl World {
             return;
         };
         for arm in &mut player.arms {
-            arm.spare = arm.most() - arm.gun().clip.min(arm.most());
+            arm.spare = arm.spare.max(arm.most() - arm.gun().clip.min(arm.most()));
         }
         let at = player.pos;
         if let Some(bag) = self.things.get_mut(bag) {

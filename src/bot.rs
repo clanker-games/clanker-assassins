@@ -149,6 +149,8 @@ pub struct Bot {
     pub(crate) said: Option<(Reply, u8)>,
     /// Steps since there was anyone to fight.
     pub(crate) calm: u32,
+    /// Where they take whom they drag: nothing found yet, or nowhere to be reached.
+    pub(crate) bin: Option<Option<Vec2>>,
 }
 
 impl Bot {
@@ -169,6 +171,7 @@ impl Bot {
             asked: 0,
             said: None,
             calm: 9999,
+            bin: None,
         }
     }
 
@@ -735,7 +738,8 @@ impl Bot {
         if let Some(set) = set {
             let at = set.at.ground();
             let clear = world.left().all(|(_, them)| them.pos.distance(at) > 4.6);
-            if clear || self.tossed > 420 {
+            // One who comes along has said so, and gives the player longer.
+            if clear || self.tossed > if self.style == Style::Along { 780 } else { 420 } {
                 let k = player.belt.iter().position(|pouch| pouch.gear == Gear::Charge)?;
                 return Some(self.use_gear(world, player, k, None));
             }

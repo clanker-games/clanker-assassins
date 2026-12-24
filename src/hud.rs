@@ -6,6 +6,7 @@ use engine::prelude::*;
 use crate::minds::{GOES, TURNS};
 use crate::pages::{DRILL, PAGES, Way, pay_on, total};
 use crate::people::{Kind, Mind, steps};
+use crate::place::Ground;
 use crate::player::{Felt, Player, Task};
 use crate::view::{bearing, camera, on_canvas, trespasses};
 use crate::gear::Row;
@@ -686,6 +687,7 @@ fn hand(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
         Task::Pour => "pour it in the glass".to_string(),
         Task::Winch => "let it down".to_string(),
         Task::Fuses => "put out the lights".to_string(),
+        Task::Push { person: id } if world.page().ground == Ground::Lodge => format!("push {} over the edge", person(id)),
         Task::Push { person: id } => format!("push {} in the sea", person(id)),
         Task::Finish { person: id } => format!("kill {}", person(id)),
     };

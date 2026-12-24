@@ -57,6 +57,8 @@ impl Noise {
 pub fn nearest_to(people: &[Person], at: Vec2, reach: f32) -> Option<usize> {
     (people.iter().enumerate())
         .filter(|(_, person)| person.kind.is_armed() && person.is_unaware() && !matches!(person.mind, Mind::Answer { .. }))
+        // Not one who has gone for nothing too often: the next does.
+        .filter(|(_, person)| person.lured < WISE)
         .map(|(k, person)| (k, person.pos.distance(at)))
         .filter(|(_, far)| *far < reach)
         .min_by(|a, b| a.1.total_cmp(&b.1))
@@ -314,7 +316,9 @@ fn look_round(id: usize, person: &mut Person, around: &Around, bodies: &[(usize,
         return;
     }
     for &(body, at, found, mishap) in bodies {
-        if found && (!armed || mishap) {
+        // One who has seen a body has nothing new to learn from another's word of it. But
+        // one guard's find is news to the next until the bell has gone.
+        if found && (!armed || mishap || person.grim || around.alarm.is_some()) {
             continue;
         }
         let far = person.pos.distance(at);
@@ -329,13 +333,12 @@ fn look_round(id: usize, person: &mut Person, around: &Around, bodies: &[(usize,
             }
             if !found {
                 came.found.push((id, body));
-                came.alerted.push(id);
             }
+            came.alerted.push(id);
+            person.grim = true;
             if armed {
-                if !found {
-                    person.way.clear();
-                    person.mind = Mind::Fight { seen: at, ago: 200 };
-                }
+                person.way.clear();
+                person.mind = Mind::Fight { seen: at, ago: 200 };
             } else {
                 person.way.clear();
                 person.mind = if person.kind == Kind::Mark { run_off(around.page) } else { scared(person, around) };
