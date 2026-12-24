@@ -222,6 +222,9 @@ pub fn step(people: &mut [Person], around: &Around, rng: &mut Rng) -> Came {
         around.noises.iter().map(|noise| if noise.lure { nearest_to(people, noise.at, noise.reach) } else { None }).collect();
     for (id, person) in people.iter_mut().enumerate() {
         person.marked = person.marked.saturating_sub(1);
+        if person.marked > 0 {
+            person.last = person.pos;
+        }
         match person.mind {
             Mind::Gone => continue,
             Mind::Down { .. } => {

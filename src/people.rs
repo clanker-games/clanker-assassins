@@ -165,6 +165,8 @@ pub struct Person {
     pub dragged: Option<u8>,
     /// Steps for which both players know where they are.
     pub marked: u32,
+    /// Where they were last known to be: where the page has them at first.
+    pub last: Vec2,
     /// Whether a camera has shown them lying there.
     pub taped: bool,
     /// Steps they stand yet, who took a dart.
@@ -235,6 +237,7 @@ impl Person {
             stripped: false,
             dragged: None,
             marked: 0,
+            last: role.round[role.from].at,
             taped: false,
             drowsy: None,
             jolt: 0,
@@ -347,7 +350,7 @@ impl Person {
     }
 
     /// The look they came in.
-    fn known_by(&self) -> Look {
+    pub fn known_by(&self) -> Look {
         let of = |looks: &[Look]| looks[self.look as usize % looks.len()];
         match self.kind {
             Kind::Guard => of(&GUARDS),

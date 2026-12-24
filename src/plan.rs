@@ -149,6 +149,11 @@ pub fn draw(world: &World, seat: usize, d: &mut DrawList) {
         }
         for person in world.people.iter().filter(|person| person.is_up()) {
             if person.marked == 0 && !seen(person.pos.at_height(1.4)) {
+                if person.kind == Kind::Mark {
+                    // Where they were, and are no more for sure.
+                    spot(d, on(person.last), 5.0, Color::hex(0xd8_90_84));
+                    d.text(on(person.last) + vec2(5.0, -3.0), "?", RED).tag("plan", 0);
+                }
                 continue;
             }
             let at = on(person.pos);
@@ -181,6 +186,12 @@ pub fn draw(world: &World, seat: usize, d: &mut DrawList) {
         line(d, text, &|d, at| arrow(d, at, -std::f32::consts::FRAC_PI_2, 5.0, world.looks[k].paint.color()));
     }
     line(d, "the name", &|d, at| spot(d, at, 5.0, RED));
+    if world.phase == Phase::On {
+        line(d, "was last there", &|d, at| {
+            spot(d, at, 5.0, Color::hex(0xd8_90_84));
+            d.text(at + vec2(2.0, -3.0), "?", RED).tag("plan", 0);
+        });
+    }
     line(d, "a guard seen", &|d, at| arrow(d, at, -std::f32::consts::FRAC_PI_2, 3.5, AMBER));
     line(d, "the way out", &|d, at| square(d, at, 3.0, GREEN));
     if !quiet {

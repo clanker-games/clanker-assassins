@@ -47,6 +47,7 @@ v0.3, dated today, and commits nothing. -->
 ## Interface
 
 - At the end of a page a second sheet says who did what, side by side: whom each put down, shots on target, falls, and who helped whom up.
+- Under the name on the page stands what to look for, a wine suit or a teal coat, and the room they were last seen in. The plan shows the place with a question mark.
 - People speak: a guard says what he makes of a noise and when he gives up on it, a guest makes talk, and the name on the page gives something of himself away.
 - You hear a guard's boots before you see him, and a soft note when one begins to wonder. There is wind at the lodge and the sea at the pier. What tells you that more have come, or a marksman, is no longer too low for small speakers.
 - Words over the picture have a dark edge and read on snow. No name stands over a friend beside you.

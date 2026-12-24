@@ -349,3 +349,29 @@ fn a_wave_stands_clear_of_what_is_there() {
         }
     }
 }
+
+/// What to look for stands under the name, and where: from the book at first, and then
+/// from what the two saw last.
+#[test]
+fn one_is_told_what_the_name_wears_and_where_they_were_last() {
+    let mut world = begin(PARTY, vec2(14.0, 38.8), 0.0);
+    world.people.truncate(1);
+    world.people[0].wait = u32::MAX;
+    let texts = |world: &World| {
+        let mut list = DrawList::new();
+        world.draw(&mut list);
+        list.check_scenes().expect("it can be drawn");
+        format!("{list:?}")
+    };
+    assert!(texts(&world).contains("lilac coat, in the dining room?"));
+    let mark = &mut world.people[0];
+    (mark.pos, mark.marked) = (LEDGE, 3);
+    run(&mut world, Input::NONE, 1);
+    assert!(texts(&world).contains("lilac coat") && !texts(&world).contains("lilac coat, in"));
+    run(&mut world, Input::NONE, 5);
+    world.people[0].pos = vec2(28.0, 28.0);
+    assert!(texts(&world).contains("lilac coat, in the lookout?"));
+    world.people[0].put_down(true, LEDGE);
+    world.tally.mark = true;
+    assert!(!texts(&world).contains("lilac coat"));
+}

@@ -612,6 +612,14 @@ fn asked(world: &World, player: &Player, d: &mut DrawList) {
         d.rect(Rect::new(10.0, y + 1.0, 5.0, 5.0), if done { GREEN } else { STAMP }).tag("hud", 0);
         say(d, vec2(20.0, y), &text, color);
         y += 12.0;
+        // Under a name what to look for, and where, in the color of it.
+        let known = world.marks_left().find(|(k, person)| !person.sleeps() && !person.hidden && text.contains(world.mark_name(*k)));
+        if let Some((_, person)) = known.filter(|_| !done) {
+            let look = person.known_by();
+            let place = if person.marked > 0 { String::new() } else { format!(", in {}?", world.ground().room(person.last).name()) };
+            say(d, vec2(20.0, y), &format!("{} {}{place}", look.paint.name(), look.outfit.name()), look.paint.color());
+            y += 12.0;
+        }
     }
     if page.way == Way::Quiet && world.tally.guards + world.tally.bystanders > 0 {
         let others = world.tally.guards + world.tally.bystanders;
