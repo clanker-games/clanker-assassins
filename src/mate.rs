@@ -13,6 +13,7 @@ use crate::people::{Kind, Mind, shows, steps, wrapped};
 use crate::pings::STAYS;
 use crate::player::{Player, Task};
 use crate::traps::Trap;
+use crate::windows::Pane;
 use crate::{AIM, CROUCH, Case, DRAW, Phase, RELOAD, RUN, SEATS, SWAP, USE, World, within};
 
 /// How near the player they keep, and from how far off they run to.
@@ -26,6 +27,8 @@ const CARRIES: f32 = 26.0;
 const TIRES: u32 = steps(7.0);
 /// How long a word of theirs stands.
 const SAYS: u8 = 150;
+/// Meters of walking that a climb is worth.
+const SILL_COSTS: f32 = 5.0;
 
 /// What they were asked to see to.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -175,6 +178,9 @@ impl Bot {
     /// Keeps beside the player and sees to what has to be seen to.
     pub(crate) fn along(&mut self, world: &World, player: &Player) -> Input {
         self.hear(world);
+        if player.climb.is_some() {
+            return Input::NONE;
+        }
         let (ground, page) = (world.ground(), world.page());
         let lead = world.player(1 - self.seat).filter(|lead| !lead.lost);
         if let Some(order) = self.order.filter(|order| self.is_over(world, *order)) {
@@ -261,6 +267,9 @@ impl Bot {
             if player.dragging.is_some() {
                 // Whoever they drag is let go of first.
                 return self.lets_go(player);
+            }
+            if let Some(input) = self.through_window(world, player, lead.pos) {
+                return input;
             }
             let up = self.work(world, player, lead.pos, lead.pos, |task| matches!(task, Task::Revive { .. }));
             return if apart > 3.0 && up.up { up.holding(RUN) } else { up };
@@ -458,6 +467,31 @@ impl Bot {
         None
     }
 
+    /// Through a window that is open, where that saves a long way round to `to` or is
+    /// the only way there.
+    fn through_window(&mut self, world: &World, player: &Player, to: Vec2) -> Option<Input> {
+        let ground = world.ground();
+        if world.tick.is_multiple_of(40) {
+            let long = |from: Vec2, to: Vec2| {
+                let way = ground.way_round(from, to, Some(&world.leaves), &[]);
+                if way.is_empty() && from.distance(to) > 1.0 {
+                    return 999.0;
+                }
+                std::iter::once(from).chain(way.iter().copied()).zip(&way).map(|(a, b)| a.distance(*b)).sum::<f32>()
+            };
+            let open = (0..ground.panes.len()).filter(|&k| world.panes[k] != Pane::Shut);
+            let ways = open.filter_map(|k| {
+                let (from, out) = ground.sides(k, player.pos)?;
+                Some((long(player.pos, from) + SILL_COSTS + long(out, to), k as u8))
+            });
+            let best = ways.min_by(|a, b| a.0.total_cmp(&b.0));
+            self.sill = best.filter(|(costs, _)| *costs < long(player.pos, to)).map(|(_, k)| k);
+        }
+        let pane = self.sill?;
+        let (from, out) = ground.sides(usize::from(pane), player.pos)?;
+        Some(self.work(world, player, from, out, |task| task == Task::Climb { pane }))
+    }
+
     /// Beside the player and a little behind, but not where that alone would give them
     /// away.
     fn follow(&mut self, world: &World, player: &Player, lead: Option<&Player>, hot: bool) -> Input {
@@ -491,6 +525,9 @@ impl Bot {
         }
         // Where the place beside the player cannot be stood on, to the player.
         let to = if to.distance(lead.pos) > 3.0 && !there { lead.pos } else { to };
+        if let Some(input) = self.through_window(world, player, to) {
+            return input;
+        }
         self.walk(world, player, to, hot || far > HURRIES || lead.vel.length() > 3.0)
     }
 }

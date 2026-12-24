@@ -649,6 +649,9 @@ fn gauges(world: &World, player: &Player, d: &mut DrawList) {
 
 /// What a hand would do here, and how far it has got.
 fn hand(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
+    if player.climb.is_some() {
+        return;
+    }
     let task = player.doing.map(|doing| doing.task).or_else(|| world.task(seat));
     if player.doing.is_none()
         && let Some(Task::Dress { person }) = world.clothes(seat)
@@ -691,6 +694,8 @@ fn hand(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
         Task::Push { person: id } if world.page().ground == Ground::Lodge => format!("push {} over the edge", person(id)),
         Task::Push { person: id } => format!("push {} in the sea", person(id)),
         Task::Finish { person: id } => format!("kill {}", person(id)),
+        Task::Force { .. } => "force the window".to_string(),
+        Task::Climb { .. } => "climb through".to_string(),
     };
     let hold = if matches!(task, Task::Dress { .. }) { "{swap}" } else { "{use}" };
     let text = format!("hold {hold}  {what}");

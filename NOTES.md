@@ -20,7 +20,7 @@ v0.3, dated today, and commits nothing. -->
 - Gear for the belt: phones that ring, smoke, flashes, charges, medkits, a bag of rounds, a jammer and a lock gun.
 - Pick a kit for each page in the book, or put your own together. What you carry shows: on a quiet page guards look twice at a guest with a rifle.
 - Guards drop their guns. Rounds that fit go in your pocket as you walk over them, and the gun is yours to take.
-- Windows break, and that is heard.
+- Windows break, and that is heard. Or hold E at one to force its latch without a sound, and climb through. Guards keep to the doors.
 - Choose the odds in the book. Easy forgives and pays less; on hard they see sooner, hit harder, one more guard is about, more come, and it pays half as much again.
 - Cameras watch the staff's side of a quiet page. One that makes you out sends a guard to look. Clothes fool it, a shot or a rock breaks it, and it sees nothing in the dark or beside a jammer.
 - Each place has a fuse box on an outside wall. With the lamps out a guard sees less than half as far and shoots wide, until one has walked out to mend it.

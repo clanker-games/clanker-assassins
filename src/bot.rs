@@ -151,6 +151,8 @@ pub struct Bot {
     pub(crate) calm: u32,
     /// Where they take whom they drag: nothing found yet, or nowhere to be reached.
     pub(crate) bin: Option<Option<Vec2>>,
+    /// The open window they mean to go through to get to the player.
+    pub(crate) sill: Option<u8>,
 }
 
 impl Bot {
@@ -172,6 +174,7 @@ impl Bot {
             said: None,
             calm: 9999,
             bin: None,
+            sill: None,
         }
     }
 

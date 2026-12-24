@@ -118,6 +118,22 @@ fn they_go_where_one_points_pick_what_is_locked_and_come_back() {
 }
 
 #[test]
+fn they_come_through_a_window_where_the_doors_are_locked() {
+    let mut world = begin(1, vec2(7.1, 19.0), 0.0, &[]);
+    for leaf in &mut world.leaves {
+        leaf.locked = true;
+    }
+    step(&mut world, Input::NONE.holding(USE), steps(2.6));
+    step(&mut world, Input::NONE, 2);
+    step(&mut world, Input::NONE.holding(USE), 12);
+    step(&mut world, Input::NONE, 60);
+    step(&mut world, Input { up: true, ..Input::NONE }, 90);
+    step(&mut world, Input::NONE, steps(6.0));
+    assert!(world.players[0].as_ref().is_some_and(|player| player.pos.x > 8.3));
+    assert!(mate(&world).x > 8.3, "{:?}", mate(&world));
+}
+
+#[test]
 fn they_bring_the_player_back() {
     let mut world = begin(1, vec2(54.0, 18.0), NORTH, &[]);
     let lead = world.players[0].as_mut().expect("one plays");

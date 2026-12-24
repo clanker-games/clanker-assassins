@@ -143,6 +143,9 @@ impl Around<'_> {
         if player.dragging.is_some() {
             add(4.0);
         }
+        if player.climb.is_some() {
+            add(2.6);
+        }
         if !works && player.doing.is_some_and(|doing| doing.task.is_foul()) {
             // A hand over a glass is soon gone again.
             add(if player.doing.is_some_and(|doing| doing.task == Task::Pour) { 1.3 } else { 2.6 });

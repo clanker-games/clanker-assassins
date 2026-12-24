@@ -24,6 +24,7 @@ use nests::Marksman;
 use pings::Ping;
 use things::{Blast, Cloud, Drop, Thing};
 use traps::{Trap, Traps};
+use windows::{Climb, Pane};
 
 pub mod belt;
 pub mod bot;
@@ -52,6 +53,7 @@ pub mod things;
 pub mod town;
 pub mod traps;
 pub mod view;
+pub mod windows;
 pub mod words;
 
 /// The canvas, in pixels.
@@ -133,6 +135,9 @@ pub enum Event {
     Alarm,
     Picked { door: u8, x: f32, y: f32 },
     DoorOpened { x: f32, y: f32 },
+    /// A window's latch gave, and one of the two went through one.
+    Forced { x: f32, y: f32 },
+    Climbed { by: u8, x: f32, y: f32 },
     Step { x: f32, y: f32 },
     /// The hand is on another place of the belt.
     Picks { by: u8 },
@@ -311,8 +316,8 @@ pub struct World {
     pub clouds: Vec<Cloud>,
     pub blasts: Vec<Blast>,
     pub drops: Vec<Drop>,
-    /// Which panes are broken.
-    pub panes: Vec<bool>,
+    /// How each window is.
+    pub panes: Vec<Pane>,
     /// Steps for which no call gets out.
     pub jam: u32,
     pub traps: Traps,
@@ -489,7 +494,7 @@ impl World {
     /// The page's place as it is before anyone has been there.
     fn clear_place(&mut self) {
         self.leaves = self.ground().leaves();
-        self.panes = vec![false; self.ground().panes.len()];
+        self.panes = vec![Pane::Shut; self.ground().panes.len()];
         self.things.clear();
         self.clouds.clear();
         self.blasts.clear();
@@ -710,7 +715,7 @@ impl World {
         {
             return Some(Task::Arm { drop: drop as u8 });
         }
-        body.map(|person| Task::Grab { person })
+        body.map(|person| Task::Grab { person }).or_else(|| self.at_window(player))
     }
 
     /// Whose clothes a seat could take here: one who lies there, dressed as someone
@@ -733,7 +738,7 @@ impl World {
     pub fn takes(&self, seat: usize, task: Task) -> u32 {
         let has = |gear| self.player(seat).is_some_and(|player| player.has(gear));
         match task {
-            Task::Pick { .. } if has(Gear::LockGun) => task.takes() / 5,
+            Task::Pick { .. } | Task::Force { .. } if has(Gear::LockGun) => task.takes() / 5,
             Task::Fix if has(Gear::LockGun) => task.takes() / 4,
             Task::Revive { .. } if has(Gear::Medkit) => task.takes() / 3,
             _ => task.takes(),
@@ -776,7 +781,7 @@ impl World {
             _ => task,
         };
         let doing = match (held && !player.spent && player.is_up(), task) {
-            (true, Some(task)) => {
+            (true, Some(task)) if player.climb.is_none() => {
                 let since = before.filter(|doing| doing.task == task).map_or(0, |doing| doing.held);
                 Some(Doing { task, held: since + 1 })
             }
@@ -875,6 +880,19 @@ impl World {
             Task::Pick { door } => {
                 self.leaves[door as usize].locked = false;
                 events.push(Event::Picked { door, x: at.x, y: at.y });
+            }
+            Task::Force { pane } => {
+                self.panes[pane as usize] = Pane::Up;
+                events.push(Event::Forced { x: at.x, y: at.y });
+                noises.push(Noise::soft(at, 3.0));
+            }
+            Task::Climb { pane } => {
+                if let Some((_, to)) = ground.sides(pane as usize, at) {
+                    player.climb = Some(Climb { from: at, to, ago: 0 });
+                    player.reload = 0;
+                    events.push(Event::Climbed { by, x: at.x, y: at.y });
+                    noises.push(Noise::soft(at, 2.5));
+                }
             }
             Task::Drill => {
                 self.drill.on = true;
@@ -1274,6 +1292,7 @@ impl World {
         };
         player.hurt = player.hurt.saturating_add(1);
         player.felt = player.felt.map(|(felt, ago)| (felt, ago + 1)).filter(|(_, ago)| *ago < 24);
+        let climbs = player.step_climb();
         if let Some(left) = player.down {
             player.fall = (player.fall + 0.03).min(1.0);
             player.vel = Vec2::ZERO;
@@ -1300,6 +1319,14 @@ impl World {
         }
         if pressed.held(CROUCH) {
             player.crouched = !player.crouched;
+        }
+        if climbs {
+            // Hands and feet are taken; the eyes are not.
+            player.heading = wrapped(player.heading + f32::from(input.look.0) * look_speed);
+            player.tilt = (player.tilt - f32::from(input.look.1) * look_speed).clamp(-1.1, 0.9);
+            player.crouch = (player.crouch + if player.crouched { 0.09 } else { -0.09 }).clamp(0.0, 1.0);
+            player.aim = (player.aim - 0.09).max(0.0);
+            return;
         }
         let laden = laden && !player.crouched;
         let run = input.held(RUN) && !input.held(AIM);
@@ -1572,7 +1599,7 @@ impl World {
             let out = if far > 0.01 { way * (1.0 / far) } else { vec2(1.0, 0.0) };
             (far < ROOM).then(|| out * ((ROOM - far) * 0.5).min(GIVES))
         };
-        let stands = |player: &Player| player.is_up() && player.doing.is_none() && player.dragging.is_none();
+        let stands = |player: &Player| player.is_up() && player.doing.is_none() && player.climb.is_none() && player.dragging.is_none();
         if let [Some(one), Some(two)] = &mut self.players[..]
             && one.is_up() && two.is_up()
             && let Some(give) = gives(one.pos, two.pos)
@@ -1624,8 +1651,11 @@ impl World {
         self.keep_apart();
         for seat in 0..SEATS {
             self.step_hands(seat, &inputs[seat], &mut noises, events);
-            self.step_belt(seat, &inputs[seat], &pressed[seat], &mut noises, events);
-            self.step_arms(seat, &inputs[seat], &pressed[seat], &mut noises, events);
+            // On a sill both hands are taken.
+            let climbs = self.player(seat).is_some_and(|player| player.climb.is_some());
+            let (input, pressed) = if climbs { (&Input::NONE, &Input::NONE) } else { (&inputs[seat], &pressed[seat]) };
+            self.step_belt(seat, input, pressed, &mut noises, events);
+            self.step_arms(seat, input, pressed, &mut noises, events);
         }
         self.step_things(&mut noises, events);
         self.step_traps(&mut noises, events);
@@ -1830,7 +1860,7 @@ impl Game for World {
             clouds: Vec::new(),
             blasts: Vec::new(),
             drops: Vec::new(),
-            panes: vec![false; start.panes.len()],
+            panes: vec![Pane::Shut; start.panes.len()],
             jam: 0,
             traps: Traps::SET,
             hears: None,
@@ -1969,7 +1999,8 @@ impl Game for World {
             Event::Alerted { .. } => "alerted",
             Event::BodyFound { .. } => "found",
             Event::Alarm => "alarm",
-            Event::Picked { .. } => "picked",
+            Event::Picked { .. } | Event::Forced { .. } => "picked",
+            Event::Climbed { .. } => "changed",
             Event::DoorOpened { .. } => "door",
             Event::Step { .. } => "step",
             Event::Changed { .. } => "changed",
@@ -2037,6 +2068,8 @@ impl Game for World {
             | Event::Wondered { x, y }
             | Event::Tread { x, y }
             | Event::Picked { x, y, .. }
+            | Event::Forced { x, y }
+            | Event::Climbed { x, y, .. }
             | Event::DoorOpened { x, y }
             | Event::Step { x, y }
             | Event::Changed { x, y, .. }
@@ -2128,7 +2161,7 @@ impl Game for World {
             if !(player.pos.x.is_finite() && player.pos.y.is_finite()) || !ground.holds(player.pos) {
                 return Err(format!("player {seat} is at {:?}", player.pos));
             }
-            if !ground.fits(player.pos, BODY - 0.08) {
+            if player.climb.is_none() && !ground.fits(player.pos, BODY - 0.08) {
                 return Err(format!("player {seat} is in something at {:?}", player.pos));
             }
             if player.dragging.is_some_and(|person| !self.people.get(person as usize).is_some_and(Person::is_body)) {

@@ -71,7 +71,7 @@ impl World {
         if has(Gear::LockGun).is_some() {
             // It is used by the hand that works at the lock.
             let k = player.belt.iter().position(|pouch| pouch.gear == Gear::LockGun);
-            if matches!(self.task(seat), Some(Task::Pick { .. } | Task::Fix)) {
+            if matches!(self.task(seat), Some(Task::Pick { .. } | Task::Force { .. } | Task::Fix)) {
                 return k;
             }
         }

@@ -10,6 +10,7 @@ use crate::look::Outfit;
 use crate::pages::Page;
 use crate::people::{STEP, steps, wrapped};
 use crate::place::{Leaf, Met, Place, Room};
+use crate::windows::Climb;
 
 /// Meters a second: walking, running, crouched, aiming, and with a body.
 pub const WALK: f32 = 2.3;
@@ -55,6 +56,9 @@ pub enum Task {
     Fuses,
     /// One who looks at the sea from the edge of a quay.
     Push { person: u8 },
+    /// A window's latch, and the way through one that is open.
+    Force { pane: u8 },
+    Climb { pane: u8 },
 }
 
 impl Task {
@@ -80,6 +84,8 @@ impl Task {
             Task::Winch => 0.7,
             Task::Fuses => 0.8,
             Task::Push { .. } => 0.4,
+            Task::Force { .. } => 2.4,
+            Task::Climb { .. } => 0.12,
         })
     }
 
@@ -139,6 +145,8 @@ pub struct Player {
     /// Whether they have got up alone once.
     pub second: bool,
     pub doing: Option<Doing>,
+    /// The window they are on their way through.
+    pub climb: Option<Climb>,
     /// `use` has done something and is not let go of yet.
     pub spent: bool,
     pub dragging: Option<u8>,
@@ -200,6 +208,7 @@ impl Player {
             lost: false,
             second: false,
             doing: None,
+            climb: None,
             spent: false,
             dragging: None,
             kit,
@@ -277,6 +286,11 @@ impl Player {
         self.pos.at_height(1.62 - 0.55 * self.crouch) + (right * 0.2).at_height(0.0) + self.looks() * 0.3
     }
 
+    /// How high their feet are: over nothing, but on a window's sill.
+    pub fn lift(&self) -> f32 {
+        self.climb.map_or(0.0, |climb| climb.lift())
+    }
+
     pub fn speed(&self) -> f32 {
         self.vel.length()
     }
@@ -287,7 +301,7 @@ impl Player {
     }
 
     pub fn eye(&self) -> Vec3 {
-        self.pos.at_height(self.tall() - 0.13)
+        self.pos.at_height(self.tall() - 0.13 + self.lift())
     }
 
     /// The way the view looks, of length 1.
@@ -301,7 +315,7 @@ impl Player {
     pub fn camera(&self, place: &Place, leaves: &[Leaf]) -> (Vec3, Vec3) {
         let looks = self.looks();
         let right = Vec2::from_angle(self.heading).perpendicular();
-        let head = self.pos.at_height(1.62 - 0.5 * self.crouch - 0.9 * self.fall);
+        let head = self.pos.at_height(1.62 - 0.5 * self.crouch - 0.9 * self.fall + 0.6 * self.lift());
         let aside = 0.44 + 0.14 * self.aim;
         let shoulder = head + (right * aside).at_height(0.06);
         let clear = |a: Vec3, b: Vec3| place.ray(a, b, leaves).map_or(1.0, |met: Met| (met.share - 0.12).max(0.0));
@@ -370,7 +384,7 @@ impl Player {
     pub fn stance(&self, clock: f32) -> Stance {
         let gun = self.held().gun();
         let throws = self.wind > 0 || self.threw < 22;
-        let ready = self.drawn && self.dragging.is_none() && self.fall == 0.0 && !throws;
+        let ready = self.drawn && self.dragging.is_none() && self.climb.is_none() && self.fall == 0.0 && !throws;
         let along = if self.speed() > 0.1 { wrapped(self.vel.angle() - self.facing) } else { 0.0 };
         let raised = if self.fired < 30 { self.aim.max(1.0 - self.fired as f32 / 30.0) } else { self.aim };
         Stance {
@@ -378,13 +392,13 @@ impl Player {
             stride: self.stride,
             speed: self.speed(),
             along: if self.dragging.is_some() { std::f32::consts::PI } else { along },
-            crouch: if self.dragging.is_some() { 0.55 } else { self.crouch },
+            crouch: if self.dragging.is_some() { 0.55 } else { self.crouch.max(self.lift() * 1.5) },
             aim: if ready { raised } else { 0.0 },
             pitch: self.tilt,
             hold: if ready { gun.hold } else { Hold::Nothing },
             fall: self.fall,
             onto: 1.0,
-            reach: if self.doing.is_some() || self.dragging.is_some() || self.mend > 0 { 1.0 } else { 0.0 },
+            reach: if self.doing.is_some() || self.climb.is_some() || self.dragging.is_some() || self.mend > 0 { 1.0 } else { 0.0 },
             toss: if self.wind > 0 { (self.wind as f32 / 10.0).min(1.0) } else { 1.0 - (self.threw as f32 / 22.0).min(1.0) },
             flung: if self.wind > 0 { 0.0 } else { (self.threw as f32 / 6.0).min(1.0) },
             look: wrapped(self.heading - self.facing).clamp(-1.0, 1.0) * (1.0 - self.aim),

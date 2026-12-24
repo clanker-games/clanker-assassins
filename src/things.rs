@@ -9,6 +9,7 @@ use crate::gear::{Arm, Gear, MOST_ROCKS, PISTOL, REVOLVER, RIFLE, Rounds, thrown
 use crate::minds::{Noise, unit};
 use crate::people::{Kind, Mind, STEP, steps, struck, wrapped};
 use crate::place::{DOOR, Leaf, Place, Room};
+use crate::windows::Pane;
 use crate::{Event, World};
 
 /// How far a rock on the floor is heard, a pane that breaks, a phone, and a charge.
@@ -212,11 +213,11 @@ impl World {
     pub fn break_panes(&mut self, from: Vec3, to: Vec3, noises: &mut Vec<Noise>, events: &mut Vec<Event>) -> Option<Vec3> {
         let mut first: Option<(f32, Vec3)> = None;
         for (k, (low, high)) in self.ground().panes.iter().enumerate() {
-            if self.panes[k] {
+            if self.panes[k] != Pane::Shut {
                 continue;
             }
             if let Some(met) = crate::place::enter(from, to - from, *low, *high) {
-                self.panes[k] = true;
+                self.panes[k] = Pane::Broken;
                 let at = from + (to - from) * met.share;
                 noises.push(Noise { at: at.ground(), reach: GLASS_HEARD, alarming: false, lure: true });
                 events.push(Event::Glass { x: at.x, y: at.y });
@@ -396,7 +397,7 @@ impl World {
         }
         for (k, (low, high)) in ground.panes.iter().enumerate() {
             if ((*low + *high) * 0.5 - at).length() < BLAST + 1.0 {
-                self.panes[k] = true;
+                self.panes[k] = Pane::Broken;
             }
         }
         let open = |to: Vec3, leaves: &[Leaf]| {

@@ -10,6 +10,7 @@ use crate::minds::unit;
 use crate::people::{Kind, Mind, Person, wrapped};
 use crate::place::{DOOR, Ground, M, Place, Room, Stuff, Trim, WALL};
 use crate::player::Player;
+use crate::windows::Pane;
 use crate::{CANVAS_SIZE, Case, Phase, World};
 
 /// A seat's camera, in the scene's units.
@@ -110,7 +111,7 @@ fn sea(d: &mut DrawList, shore: f32, tick: u32) {
 }
 
 /// Everything of the place that stands still.
-fn draw_place(d: &mut DrawList, ground: &Place, broken: &[bool], eye: Vec3, tick: u32, dark: bool) {
+fn draw_place(d: &mut DrawList, ground: &Place, panes: &[Pane], eye: Vec3, tick: u32, dark: bool) {
     let mut pane = 0;
     for (which, on) in ground.rooms() {
         let floor = Color::hex(match which {
@@ -149,9 +150,9 @@ fn draw_place(d: &mut DrawList, ground: &Place, broken: &[bool], eye: Vec3, tick
         match solid.stuff {
             // Glass is a dim pane one sees the dark through.
             Stuff::Glass => {
-                let gone = broken.get(pane).copied().unwrap_or(false);
+                let now = panes.get(pane).copied().unwrap_or_default();
                 pane += 1;
-                if gone {
+                if now == Pane::Broken {
                     // What is left stands in the frame's foot, and lies under it.
                     let along = size.x > size.y;
                     for k in 0..5 {
@@ -167,6 +168,12 @@ fn draw_place(d: &mut DrawList, ground: &Place, broken: &[bool], eye: Vec3, tick
                     }
                     continue;
                 }
+                // Its latch forced, it is swung up under the lintel.
+                let (at, size) = if now == Pane::Up {
+                    (at.ground().at_height(solid.high.z * M - 1.4), size.ground().at_height(2.4))
+                } else {
+                    (at, size)
+                };
                 let along = size.x > size.y;
                 let bar = |x: f32| if along { vec3(x, 0.0, 0.0) } else { vec3(0.0, x, 0.0) };
                 let long = if along { size.x } else { size.y };
@@ -723,7 +730,7 @@ fn draw_shield(d: &mut DrawList, person: &Person, tag: u32) {
 fn draw_player(d: &mut DrawList, world: &World, seat: usize, player: &Player, clock: f32) {
     let stance = player.stance(clock + seat as f32 * 2.3);
     let pose = pose(&stance);
-    let at = player.pos.at_height(0.0) * M;
+    let at = player.pos.at_height(player.lift()) * M;
     if world.carries(seat).is_some() {
         let ahead = Vec2::from_angle(player.facing);
         if world.page().loot.count == 1 {

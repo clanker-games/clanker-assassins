@@ -6,7 +6,7 @@ use engine::prelude::*;
 use crate::gear::Gear;
 use crate::pages::Way;
 use crate::people::{Kind, Mind, Person, steps, wrapped};
-use crate::player::Player;
+use crate::player::{Player, Task};
 use crate::things::ROCK_HEARD;
 use crate::{Phase, World};
 
@@ -86,6 +86,9 @@ impl<const S: usize> Of<S> {
                 !quiet(w) || w.guns_in().is_some_and(|left| (steps(40.0)..steps(52.0)).contains(&left))
             }),
         ]),
+        Lesson::new("window", |w| quiet(w) && by_window::<S>(w), &[
+            Step::new("window_past", "A window is a way in too: its latch gives without a sound, a broken pane does not", |w| !quiet(w) || !by_window::<S>(w)),
+        ]),
         Lesson::new("rock", |w| quiet(w) && guard_ahead::<S>(w), &[
             Step::new("rock_thrown", "to aim a rock and let go: the nearest guard goes to see what fell", |w| {
                 !quiet(w) || w.tally.mark || me::<S>(w).is_none_or(|player| player.threw < 30)
@@ -109,6 +112,10 @@ fn quiet(world: &World) -> bool {
 
 fn loud(world: &World) -> bool {
     world.phase == Phase::On && world.page().way == Way::Loud
+}
+
+fn by_window<const S: usize>(world: &World) -> bool {
+    me::<S>(world).is_some_and(|player| matches!(world.at_window(player), Some(Task::Force { .. })))
 }
 
 fn friend_down<const S: usize>(world: &World) -> bool {

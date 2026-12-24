@@ -8,6 +8,7 @@ use assassins::people::{Kind, Mind, steps};
 use assassins::gallery::{LAMP_AT, SAFE, WINCH};
 use assassins::place::{Ground, Place};
 use assassins::player::Task;
+use assassins::windows::Pane;
 use assassins::things::{CLOUD_FOR, RINGS, Thing};
 use assassins::traps::Lamp;
 use assassins::{AIM, Case, Event, FIRE, GEAR, POINT, Phase, SLOTS, SWAP, Tuning, USE, World};
@@ -191,7 +192,39 @@ fn a_rock_breaks_a_window_and_that_is_heard_farther() {
     scene.hold(Input::NONE.holding(GEAR), 12);
     scene.hold(Input::NONE, 60);
     assert_eq!(scene.count(|event| matches!(event, Event::Glass { .. })), 1);
-    assert_eq!(scene.world.panes.iter().filter(|broken| **broken).count(), 1);
+    assert_eq!(scene.world.panes.iter().filter(|pane| **pane == Pane::Broken).count(), 1);
+}
+
+#[test]
+fn a_window_is_forced_without_a_sound_and_climbed_through() {
+    let mut scene = Scene::new(QUIET, vec2(7.1, 19.0), EAST, &[]);
+    assert!(matches!(scene.world.task(0), Some(Task::Force { .. })));
+    scene.hold(Input::NONE.holding(USE), Task::Force { pane: 0 }.takes() + 2);
+    assert_eq!(scene.count(|event| matches!(event, Event::Forced { .. })), 1);
+    assert_eq!(scene.count(|event| matches!(event, Event::Glass { .. })), 0);
+    scene.hold(Input::NONE, 2);
+    assert!(matches!(scene.world.task(0), Some(Task::Climb { .. })));
+    scene.hold(Input::NONE.holding(USE), 12);
+    assert!(scene.player().climb.is_some());
+    // Hands on the sill hold no gun.
+    scene.hold(Input::NONE.holding(FIRE), 20);
+    assert_eq!(scene.count(|event| matches!(event, Event::Shot { .. })), 0);
+    scene.hold(Input::NONE, 40);
+    assert!(scene.player().climb.is_none());
+    assert!(scene.player().pos.x > 8.3, "{:?}", scene.player().pos);
+}
+
+#[test]
+fn every_window_has_somewhere_to_stand_or_is_no_way_through() {
+    for ground in [Ground::Halden, Ground::Pier, Ground::Lodge] {
+        let place = assassins::place::place(ground);
+        let ways = (0..place.panes.len()).filter(|&k| {
+            let middle = (place.panes[k].0 + place.panes[k].1).ground() * 0.5;
+            place.sides(k, middle + vec2(0.3, 0.3)).is_some()
+        });
+        let ways = ways.count();
+        assert!(ways * 2 > place.panes.len(), "{ways} of {}", place.panes.len());
+    }
 }
 
 #[test]
