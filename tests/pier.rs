@@ -196,7 +196,7 @@ fn the_book_shows_the_place_of_the_page_it_is_open_at() {
         run(&mut world, [Input { right: true, ..Input::NONE }, Input::AWAY], 1);
         run(&mut world, [Input::NONE, Input::AWAY], 1);
     }
-    assert_eq!(world.page, 1);
+    assert_eq!(usize::from(world.page), 1);
 }
 
 /// He and all of them stay where they may: no guest strays behind a private door, and
@@ -269,4 +269,41 @@ fn nothing_that_two_can_press_breaks_a_page() {
             });
         }
     });
+}
+
+#[test]
+fn who_is_left_of_two_hears_of_it_and_runs() {
+    let begin = || {
+        let mut world = World::new(3, Tuning { page: 4, begin: true, ..Tuning::default() });
+        world.step_players(&[Input::NONE, Input { look: (1, 0), ..Input::NONE }], &mut Vec::new());
+        world.people.truncate(2);
+        for person in &mut world.people {
+            person.wait = u32::MAX;
+            person.way.clear();
+        }
+        // One stands behind her, and the other behind him.
+        for (seat, at) in [(0, vec2(11.4, 21.6)), (1, vec2(46.0, 27.4))] {
+            let mark = &mut world.people[seat];
+            (mark.pos, mark.heading, mark.stop) = (at, NORTH, 1);
+            let player = world.players[seat].as_mut().expect("two play");
+            (player.pos, player.heading) = (at + vec2(0.0, 0.95), NORTH);
+        }
+        assert_eq!((world.mark_name(0), world.mark_name(1)), ("Ilse Marr", "Anton Marr"));
+        world
+    };
+    // Both at once, and no one hears of anything.
+    let mut world = begin();
+    run(&mut world, [Input::NONE.holding(USE); 2], 90);
+    assert!(world.done() && world.marks_left().count() == 0, "{:?}", world.people);
+    // Only her: he does not know at once, and then he does.
+    let mut world = begin();
+    run(&mut world, [Input::NONE.holding(USE), Input::NONE], 90);
+    assert!(!world.done() && world.hears.is_some_and(|left| left > steps(17.0)));
+    let runs = |world: &World| matches!(world.people[1].mind, Mind::Flee { .. });
+    assert!(!runs(&world));
+    world.players[1].as_mut().expect("two play").pos = vec2(20.0, 40.0);
+    run(&mut world, [Input::NONE; 2], steps(20.0));
+    assert!(runs(&world) || world.people[1].mind == Mind::Gone);
+    run(&mut world, [Input::NONE; 2], steps(30.0));
+    assert!(matches!(world.phase, Phase::Over { why: Some(_), .. }));
 }

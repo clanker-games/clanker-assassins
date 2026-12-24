@@ -159,6 +159,8 @@ const BODIES: &[Body] = &[
     Body { beard: Some('m'), ..body("hale", 'a', Hair::Short, 'm', 'a') },
     body("dock_0", 'c', Hair::Cap, '1', 'm'),
     Body { beard: Some('d'), ..body("dock_1", 'b', Hair::Cap, '1', 'm') },
+    body("ilse", 'a', Hair::Bob, 'f', 'e'),
+    Body { glasses: true, ..body("anton", 'a', Hair::Short, 'f', 'e') },
 ];
 
 /// The colors an outfit comes in, by their names in `src/look.rs`.

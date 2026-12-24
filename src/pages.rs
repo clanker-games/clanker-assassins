@@ -54,7 +54,14 @@ pub struct Page {
     /// an hour to be done by.
     pub sails: Option<u32>,
     pub loot: Loot,
+    /// Two names in place of one, who are the first two of the roles: once one is dead
+    /// the other hears of it before long, and runs.
+    pub twins: Option<[&'static str; 2]>,
 }
+
+/// How long that takes, and how long where one plays alone.
+pub const HEARS: u32 = steps(20.0);
+pub const HEARS_ALONE: u32 = steps(150.0);
 
 impl Page {
     /// The role of a number: the page's own, and after them the one of hard odds. Those
@@ -112,6 +119,32 @@ const VIEW: &[Role] = &[
     role(Kind::Clerk, 5, &[stop(15.3, 26.8, WEST, 17.0), stop(12.2, 26.8, EAST, 15.0), stop(9.6, 30.6, WEST, 12.0)], 0),
     role(Kind::Guest, 4, &[stop(33.0, 21.0, WEST, 22.0), stop(27.2, 21.4, EAST, 16.0), stop(25.2, 28.6, SOUTH, 12.0)], 0),
     role(Kind::Clerk, 5, &[stop(9.4, 18.0, NORTH, 14.0), stop(3.9, 21.6, EAST, 20.0), stop(18.2, 22.0, EAST, 15.0)], 0),
+];
+
+const ILSE: &[Stop] = &[stop(36.1, 14.6, EAST, 14.0), stop(11.4, 21.6, WEST, 10.0), stop(1.4, 13.2, NORTH, 36.0), stop(23.2, 27.4, EAST, 8.0)];
+const ANTON: &[Stop] = &[stop(27.3, 19.8, EAST, 12.0), stop(42.2, 27.6, NORTH, 10.0), stop(58.8, 23.2, NORTH, 36.0), stop(33.0, 21.0, WEST, 8.0)];
+
+/// The same showing a week on: the Marrs, five guards and six who are only there.
+const MARRS: &[Role] = &[
+    role(Kind::Mark, 4, ILSE, 0),
+    role(Kind::Mark, 5, ANTON, 0),
+    role(Kind::Guard, 1, &[stop(27.6, 30.6, SOUTH, 40.0), stop(23.6, 28.2, EAST, 12.0)], 0),
+    role(Kind::Guard, 2, &[
+        stop(21.6, 18.6, EAST, 7.0), stop(16.4, 23.4, WEST, 9.0), stop(11.6, 29.6, NORTH, 8.0), stop(22.4, 29.0, EAST, 6.0),
+    ], 1),
+    role(Kind::Guard, 0, &[
+        stop(38.4, 21.8, WEST, 8.0), stop(42.2, 18.6, EAST, 8.0), stop(50.4, 24.6, WEST, 9.0), stop(42.6, 30.0, NORTH, 8.0),
+    ], 0),
+    role(Kind::Guard, 1, &[
+        stop(38.6, 10.4, WEST, 9.0), stop(24.4, 10.0, WEST, 8.0), stop(43.2, 10.4, SOUTH, 14.0), stop(48.8, 11.8, EAST, 8.0),
+    ], 0),
+    role(Kind::Guard, 2, &[stop(54.0, 11.6, SOUTH, 9.0), stop(38.4, 5.4, WEST, 12.0), stop(20.6, 4.2, WEST, 10.0)], 0),
+    role(Kind::Clerk, 1, &[stop(38.5, 14.7, WEST, ALWAYS)], 0),
+    role(Kind::Clerk, 3, &[stop(35.2, 25.6, SOUTH, ALWAYS)], 0),
+    role(Kind::Guest, 1, &[stop(26.0, 14.0, NORTH, 16.0), stop(33.6, 13.8, NORTH, 14.0)], 0),
+    role(Kind::Guest, 2, &[stop(46.0, 24.6, SOUTH, 18.0), stop(50.4, 17.4, EAST, 14.0), stop(41.6, 22.0, WEST, 12.0)], 0),
+    role(Kind::Guest, 3, &[stop(15.3, 26.8, WEST, 17.0), stop(12.2, 26.8, EAST, 15.0)], 0),
+    role(Kind::Guest, 5, &[stop(33.0, 23.0, WEST, 22.0), stop(27.2, 21.4, EAST, 16.0), stop(25.2, 28.6, SOUTH, 12.0)], 0),
 ];
 
 const BRANDT: &[Stop] = &[stop(12.4, 9.1, NORTH, 24.0), stop(48.9, 11.0, NORTH, 16.0), stop(30.4, 10.2, WEST, 6.0)];
@@ -180,7 +213,7 @@ const FREIGHT: &[Role] = &[
     role(Kind::Clerk, 3, &[stop(39.0, 26.0, NORTH, ALWAYS)], 0),
 ];
 
-pub const PAGES: [Page; 4] = [
+pub const PAGES: [Page; 5] = [
     Page {
         name: "PRIVATE VIEW",
         ground: Ground::Halden,
@@ -203,6 +236,7 @@ pub const PAGES: [Page; 4] = [
         shut: false,
         sails: None,
         loot: NOTHING,
+        twins: None,
     },
     Page {
         name: "CLOSING TIME",
@@ -226,6 +260,7 @@ pub const PAGES: [Page; 4] = [
         shut: true,
         sails: None,
         loot: Loot { count: 1, least: 1, name: "case" },
+        twins: None,
     },
     Page {
         name: "NIGHT FERRY",
@@ -249,6 +284,7 @@ pub const PAGES: [Page; 4] = [
         shut: false,
         sails: Some(steps(420.0)),
         loot: NOTHING,
+        twins: None,
     },
     Page {
         name: "DEAD FREIGHT",
@@ -272,6 +308,31 @@ pub const PAGES: [Page; 4] = [
         shut: true,
         sails: None,
         loot: Loot { count: 4, least: 2, name: "bag" },
+        twins: None,
+    },
+    Page {
+        name: "DOUBLE ENTRY",
+        ground: Ground::Halden,
+        way: Way::Quiet,
+        mark: "Ilse and Anton Marr",
+        hour: "The Halden Gallery, a week after",
+        asks: [
+            "They keep two sets of books, and one of",
+            "the two knows where the other set is. Both",
+            "of them, at one time: who is left hears of",
+            "it in twenty seconds, and is gone.",
+        ],
+        word: "She goes to the garden for air, and he behind the van in the yard to smoke, at about the same time. No guest has any business in the yard.",
+        roles: MARRS,
+        extra: role(Kind::Guard, 0, &[stop(17.4, 18.2, NORTH, 13.0), stop(4.4, 24.2, NORTH, 9.0), stop(11.0, 22.0, EAST, 16.0)], 0),
+        starts: [(vec2(14.0, 38.8), EAST), (vec2(13.0, 36.8), EAST)],
+        exit: CAR,
+        exit_name: "the car",
+        refuge: vec2(46.0, 39.4),
+        shut: false,
+        sails: None,
+        loot: NOTHING,
+        twins: Some(["Ilse Marr", "Anton Marr"]),
     },
 ];
 
@@ -374,7 +435,7 @@ pub fn pay(page: &Page, tally: &Tally) -> Vec<Line> {
     let (guards, bystanders) = (i32::from(tally.guards), i32::from(tally.bystanders));
     match page.way {
         Way::Quiet => {
-            add("The name on the page", if tally.mark { 60_000 } else { 0 });
+            add(if page.twins.is_some() { "Both names on the page" } else { "The name on the page" }, if tally.mark { 60_000 } else { 0 });
             add("No alarm", if tally.alarm { 0 } else { 20_000 });
             add("Nobody found", if tally.found == 0 { 10_000 } else { 0 });
             add("No one else dead", if guards + bystanders == 0 { 10_000 } else { 0 });

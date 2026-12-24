@@ -266,6 +266,8 @@ pub struct World {
     /// Steps for which no call gets out.
     pub jam: u32,
     pub traps: Traps,
+    /// Steps until the one of two marks who is left hears of the other.
+    pub hears: Option<u32>,
     /// The cameras, in the order the place has them.
     pub lenses: Vec<Lens>,
     /// What each of the two points out.
@@ -329,6 +331,46 @@ impl World {
         self.people.first()
     }
 
+    /// What a mark is called: the page's own name, or one of the two.
+    pub fn mark_name(&self, k: usize) -> &'static str {
+        self.page().twins.and_then(|names| names.get(k).copied()).unwrap_or(self.page().mark)
+    }
+
+    /// The marks who are still alive.
+    pub fn marks_left(&self) -> impl Iterator<Item = (usize, &Person)> {
+        self.people.iter().enumerate().filter(|(_, person)| person.kind == Kind::Mark && !person.is_dead())
+    }
+
+    /// Whether the page's names are dead, and whether one of two has yet to hear.
+    fn count_marks(&mut self) {
+        let left = self.marks_left().count();
+        self.tally.mark = left == 0;
+        if left == 1 && self.page().twins.is_some() && self.hears.is_none() {
+            self.hears = Some(if self.left().count() == 1 { pages::HEARS_ALONE } else { pages::HEARS });
+        }
+    }
+
+    /// The one of two who is left hears of the other, and is gone.
+    fn step_twins(&mut self, events: &mut Vec<Event>) {
+        let Some(left) = self.hears.filter(|left| *left > 0 && !self.tally.mark) else {
+            return;
+        };
+        self.hears = Some(left - 1);
+        if left > 1 {
+            return;
+        }
+        let page = self.page();
+        let Some((k, _)) = self.marks_left().next() else {
+            return;
+        };
+        let person = &mut self.people[k];
+        if person.is_unaware() {
+            person.way.clear();
+            person.mind = minds::run_off(page);
+            events.push(Event::Alerted { person: k as u8, x: person.pos.x, y: person.pos.y });
+        }
+    }
+
     /// What the page asks is done, but for getting away.
     pub fn done(&self) -> bool {
         self.tally.mark
@@ -357,6 +399,7 @@ impl World {
         self.traces.clear();
         self.jam = 0;
         self.leaving = 0;
+        self.hears = None;
         for seat in 0..SEATS {
             if self.players[seat].is_some() {
                 self.players[seat] = Some(self.fresh(seat));
@@ -666,14 +709,14 @@ impl World {
                 person.put_down(dead, at);
                 // Let down softly, on their face.
                 person.onto = 1.0;
-                self.tally.mark |= dead;
+                self.count_marks();
                 events.push(Event::Subdued { person: id, by, x: at.x, y: at.y });
                 noises.push(Noise::soft(at, 2.5));
                 self.drop_gun(id as usize);
             }
             Task::Finish { person: id } => {
                 self.people[id as usize].mind = Mind::Down { dead: true };
-                self.tally.mark = true;
+                self.count_marks();
                 events.push(Event::Subdued { person: id, by, x: at.x, y: at.y });
             }
             Task::Dress { person: id } => {
@@ -893,7 +936,7 @@ impl World {
         let kind = person.kind;
         self.drop_gun(k);
         match kind {
-            Kind::Mark => self.tally.mark = true,
+            Kind::Mark => self.count_marks(),
             Kind::Guard | Kind::Heavy | Kind::Shield => self.tally.guards += 1,
             Kind::Guest | Kind::Clerk => self.tally.bystanders += 1,
         }
@@ -1355,6 +1398,7 @@ impl World {
         self.step_things(&mut noises, events);
         self.step_traps(&mut noises, events);
         self.step_dark(events);
+        self.step_twins(events);
         for seat in 0..SEATS {
             if pressed[seat].held(POINT) || pressed[seat].held(USE) && inputs[seat].held(AIM) && self.player(seat).is_some_and(|player| player.drawn) {
                 self.point_out(seat, events);
@@ -1539,6 +1583,7 @@ impl Game for World {
             panes: vec![false; start.panes.len()],
             jam: 0,
             traps: Traps::SET,
+            hears: None,
             lenses: vec![Lens::default(); start.spots.cameras.len()],
             pings: [None; SEATS],
             dark: 0,

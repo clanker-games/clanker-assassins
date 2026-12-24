@@ -26,11 +26,12 @@ const ROOMS: [(Room, [f32; 4]); 12] = [
 /// The safe in the store, by its front.
 pub const SAFE: Vec2 = vec2(50.4, 9.7);
 /// Bins and hampers a body goes into.
-pub const BINS: [Spot; 4] = [
+pub const BINS: [Spot; 5] = [
     Spot { at: vec2(21.7, 9.6), name: "hamper" },
     Spot { at: vec2(25.2, 2.2), name: "dumpster" },
     Spot { at: vec2(1.9, 21.0), name: "compost bin" },
     Spot { at: vec2(47.0, 9.5), name: "packing crate" },
+    Spot { at: vec2(58.5, 27.3), name: "skip" },
 ];
 /// Heaps of stones, where a pocket is filled with rocks.
 pub const STONES: [Vec2; 5] = [vec2(4.4, 11.4), vec2(4.4, 25.2), vec2(21.0, 5.6), vec2(56.0, 9.6), vec2(24.6, 34.4)];

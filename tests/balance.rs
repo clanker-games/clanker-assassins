@@ -12,6 +12,7 @@ const QUIET: u8 = 0;
 const LOUD: u8 = 1;
 const FERRY: u8 = 2;
 const FREIGHT: u8 = 3;
+const MARRS: u8 = 4;
 const SEEDS: u64 = 12;
 /// Ten minutes, in steps: longer than any page takes.
 const LONG: u32 = 60 * 600;
@@ -57,6 +58,10 @@ fn two_fill_the_quiet_pages_without_a_soul_the_wiser() {
         let whole = whole.count() as u64;
         assert!(whole * 4 >= SEEDS * 3, "page {page}: {whole} of {SEEDS}");
     }
+    // Two at one time leave more to go wrong.
+    let filled = (1..=SEEDS).filter(|&seed| paid(&came(MARRS, seed, [Style::Asked; 2]).world).is_ok()).count() as u64;
+    let whole = (1..=SEEDS).filter(|&seed| paid(&came(MARRS, seed, [Style::Asked; 2]).world) == Ok(100_000)).count() as u64;
+    assert!(filled * 4 >= SEEDS * 3 && whole * 2 >= SEEDS, "{filled} filled and {whole} whole of {SEEDS}");
 }
 
 #[test]
@@ -80,7 +85,7 @@ fn two_fill_the_loud_pages_through_whoever_comes() {
 
 #[test]
 fn shooting_through_a_quiet_page_does_not_fill_it() {
-    for (page, seed) in [QUIET, FERRY].into_iter().flat_map(|page| (1..=SEEDS).map(move |seed| (page, seed))) {
+    for (page, seed) in [QUIET, FERRY, MARRS].into_iter().flat_map(|page| (1..=SEEDS).map(move |seed| (page, seed))) {
         let came = came(page, seed, [Style::Wild; 2]);
         assert!(paid(&came.world).is_err(), "page {page}, seed {seed} paid {:?}", paid(&came.world));
     }
@@ -116,7 +121,7 @@ fn each_more_who_die_cost_a_quiet_page_dear_and_the_third_voids_it() {
 
 #[test]
 fn one_alone_can_fill_a_quiet_page() {
-    for page in [QUIET, FERRY] {
+    for page in [QUIET, FERRY, MARRS] {
         let filled = (1..=SEEDS).filter(|&seed| paid(&came(page, seed, [Style::Away, Style::Asked]).world).is_ok()).count();
         assert!(filled as u64 * 2 >= SEEDS, "page {page}: {filled} of {SEEDS}");
     }

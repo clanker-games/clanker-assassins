@@ -296,6 +296,9 @@ impl Bot {
         if player.drawn {
             return self.tap(world, Input::NONE, DRAW);
         }
+        if world.page().twins.is_some() {
+            return self.both(world, player);
+        }
         if let Some(asleep) = world.people.first().filter(|person| person.sleeps() && !world.tally.mark && !person.hidden) {
             return self.work(world, player, asleep.pos, asleep.pos, |task| matches!(task, Task::Finish { .. }));
         }
@@ -375,6 +378,61 @@ impl Bot {
             return self.walk(world, player, at.by, false);
         }
         Self::turn(world, player, at.faces, 0.0)
+    }
+
+    /// Two names, one to each of the two, and a hand on both at one time.
+    fn both(&mut self, world: &World, player: &Player) -> Input {
+        const WAITS: [Vec2; 2] = [vec2(4.3, 20.8), vec2(56.0, 33.4)];
+        let alone = world.left().count() == 1;
+        let ground = world.ground();
+        // What each has to do: their own name, or whoever is left.
+        let of = |seat: usize| {
+            let own = world.marks_left().find(|(k, _)| *k == seat);
+            if alone { own.or_else(|| world.marks_left().next()) } else { own }
+        };
+        // Whoever lies there goes into the nearest bin.
+        let bin = |at: Vec2| {
+            let bins = ground.spots.bins.iter().map(|bin| bin.at);
+            bins.min_by(|a, b| a.distance(at).total_cmp(&b.distance(at))).unwrap_or(at)
+        };
+        if player.dragging.is_some() {
+            let bin = bin(player.pos);
+            return self.work(world, player, bin, bin, |task| matches!(task, Task::Hide { .. }));
+        }
+        let lies = world.people.iter().take(2).find(|person| {
+            person.is_dead() && !person.hidden && !person.found && !person.mishap && person.dragged.is_none() && person.pos.distance(player.pos) < 6.0
+        });
+        if let Some(lies) = lies.filter(|_| world.alarm.is_none()) {
+            return self.work(world, player, lies.pos, lies.pos, |task| matches!(task, Task::Grab { .. }));
+        }
+        let Some((k, mark)) = of(self.seat) else {
+            return self.walk(world, player, world.page().exit.center(), world.alarm.is_some());
+        };
+        if mark.sleeps() {
+            return self.work(world, player, mark.pos, mark.pos, |task| matches!(task, Task::Finish { .. }));
+        }
+        let spot = world.page().roles[k].round[2].at;
+        let there = |mark: &Person| mark.pos.distance(spot_of(world, mark)) < 0.6 && mark.way.is_empty() && mark.wait > 200;
+        let other = if alone { None } else { of(1 - self.seat) };
+        let far = player.pos.distance(mark.pos) > 16.0;
+        if far || !there(mark) || other.is_some_and(|(_, other)| !there(other)) {
+            // Not gone while a hand could be on him, but back once he goes on.
+            return self.walk(world, player, WAITS[k], false);
+        }
+        let behind = mark.pos - Vec2::from_angle(mark.heading) * 0.95;
+        debug_assert!(spot.distance(mark.pos) < 1.0);
+        if player.pos.distance(behind) > 0.5 {
+            return self.walk(world, player, behind, false);
+        }
+        // Both hands at once.
+        let ready = other.is_none_or(|(_, other)| {
+            let behind = other.pos - Vec2::from_angle(other.heading) * 0.95;
+            world.player(1 - self.seat).is_some_and(|them| them.pos.distance(behind) < 0.7)
+        });
+        if ready || player.doing.is_some() {
+            return self.work(world, player, behind, mark.pos, |task| matches!(task, Task::Subdue { .. }));
+        }
+        Self::turn(world, player, mark.heading, 0.0)
     }
 
     /// The other's part of it: a rock behind the man at the bar as the poison goes in.
@@ -736,6 +794,11 @@ impl Bot {
         let input = Self::turn(world, player, (watches - player.pos).angle() + swing * 0.35, 0.0);
         if player.drawn { input } else { self.tap(world, input, DRAW) }
     }
+}
+
+/// Where one of two marks is alone.
+fn spot_of(world: &World, mark: &Person) -> Vec2 {
+    world.page().role(mark.role).map_or(mark.pos, |role| role.round[2].at)
 }
 
 /// How far up to look for a throw to come down `far` away.

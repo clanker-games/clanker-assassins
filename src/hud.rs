@@ -355,6 +355,8 @@ fn eyes(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
 /// out and what is asked.
 fn marks(world: &World, seat: usize, player: &Player, camera: &Camera3, d: &mut DrawList) {
     let far = |at: Vec2| format!("{}m", at.distance(player.pos).round());
+    // What is written so far, so that no name is written over another.
+    let mut written: Vec<Rect> = Vec::new();
     let mut pin = |at: Vec3, text: &str, color: Color, small: bool| {
         // At the edge of the picture when it is out of it.
         let on = on_canvas(camera, at).filter(|on| on.x > 24.0 && on.x < 616.0 && on.y > 46.0 && on.y < 330.0);
@@ -367,7 +369,17 @@ fn marks(world: &World, seat: usize, player: &Player, camera: &Camera3, d: &mut 
         d.triangle(on + vec2(-s, 0.0), on + vec2(0.0, -s), on + vec2(s, 0.0), color).tag("mark", 0);
         d.triangle(on + vec2(-s, 0.0), on + vec2(s, 0.0), on + vec2(0.0, s), color).tag("mark", 0);
         if !text.is_empty() {
-            say_mid(d, on.x, on.y - 13.0, text, color);
+            let wide = text.len() as f32 * 8.0;
+            // A long name near a side stays on the screen.
+            let x = (on.x - wide / 2.0).min(638.0 - wide).max(2.0);
+            let mut line = Rect::new(x, on.y - 13.0, wide, 8.0);
+            while let Some(other) = written.iter().find(|other| {
+                line.x < other.right() && other.x < line.right() && line.y < other.bottom() + 1.0 && other.y < line.bottom() + 1.0
+            }) {
+                line.y = other.y - 10.0;
+            }
+            written.push(line);
+            say(d, vec2(line.x, line.y), text, color);
         }
     };
     for (other, them) in world.left().filter(|(other, _)| *other != seat) {
@@ -384,9 +396,9 @@ fn marks(world: &World, seat: usize, player: &Player, camera: &Camera3, d: &mut 
         }
     }
     let pointed = |k: usize| world.pings.iter().flatten().any(|ping| ping.person == Some(k as u8));
-    for (_, person) in world.people.iter().enumerate().filter(|(k, person)| person.is_up() && person.marked > 0 && !pointed(*k)) {
+    for (k, person) in world.people.iter().enumerate().filter(|(k, person)| person.is_up() && person.marked > 0 && !pointed(*k)) {
         if person.kind == Kind::Mark {
-            pin(person.pos.at_height(2.1), &format!("{} {}", world.page().mark, far(person.pos)), RED, false);
+            pin(person.pos.at_height(2.1), &format!("{} {}", world.mark_name(k), far(person.pos)), RED, false);
         } else {
             let color = if person.kind.is_armed() { AMBER } else { INK };
             pin(person.pos.at_height(2.0), "", color, true);
@@ -424,7 +436,17 @@ fn asked(world: &World, player: &Player, d: &mut DrawList) {
     let mut lines: Vec<(String, bool)> = Vec::new();
     match page.way {
         Way::Quiet => {
-            lines.push((format!("{}, and no one else", page.mark), world.tally.mark));
+            if let Some(names) = page.twins {
+                for (k, name) in names.into_iter().enumerate() {
+                    lines.push((name.to_string(), !world.marks_left().any(|(left, _)| left == k)));
+                }
+                if let (Some(hears), Some((k, _)), false) = (world.hears, world.marks_left().next(), world.tally.mark) {
+                    let text = if hears == 0 { format!("{} has heard, and runs", names[k]) } else { format!("{} hears of it in {}", names[k], hears.div_ceil(60)) };
+                    lines.push((text, false));
+                }
+            } else {
+                lines.push((format!("{}, and no one else", page.mark), world.tally.mark));
+            }
             if let Some(sails) = page.sails.filter(|_| !world.tally.mark) {
                 let left = sails.saturating_sub(world.tally.steps) / 60;
                 let text = if left == 0 { "He goes aboard".to_string() } else { format!("The ferry sails in {}:{:02}", left / 60, left % 60) };
@@ -521,7 +543,7 @@ fn hand(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
     };
     let person = |id: u8| {
         world.people.get(id as usize).map_or("them", |person| match person.kind {
-            Kind::Mark => world.page().mark,
+            Kind::Mark => world.mark_name(id as usize),
             Kind::Guard | Kind::Heavy | Kind::Shield => "the guard",
             Kind::Guest | Kind::Clerk => "them",
         })

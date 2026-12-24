@@ -192,7 +192,7 @@ impl World {
         person.mishap = true;
         match person.kind {
             Kind::Mark => {
-                self.tally.mark = true;
+                self.count_marks();
                 self.tally.mishap = true;
             }
             Kind::Guard | Kind::Heavy | Kind::Shield => self.tally.guards += 1,

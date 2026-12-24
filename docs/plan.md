@@ -151,6 +151,10 @@ A loud page is a fight with people who mean to win it (`minds.rs`):
 - **Private View**, quiet. An evening showing. Augustin Vale sells pictures that were taken from people who can no longer ask for them. He goes round his guests, takes a glass at the bar and goes to his office to be alone.
 - **Closing Time**, loud. The same house, shut. Dario Brandt has bought the back rooms and what is in the safe, and brought his own men. Kill him, open the safe, take the case, and get to the van.
 
+A third page came with the second place:
+
+- **Double Entry**, quiet, and the one page that asks for two people. Ilse and Anton Marr keep two sets of books. She goes to the garden for air and he behind the van in the yard to smoke, at about the same time and sixty meters apart. Once one is dead the other hears of it in twenty seconds and runs; for one who plays alone it takes two and a half minutes.
+
 ## The second place
 
 **Pier Nine**, the ferry terminal of the same city, at first light: the road, a ticket hall, a waiting hall with a buffet, a baggage room and the harbormaster's office, the quay with the ferry at it, and behind a fence the berth with its crane, a yard of steel boxes and the customs shed. A fence stops whoever walks and not who looks or shoots. This plan made it up, with its names, in the night of 2026-12-24, when the owner asked for "anything you can think of". Two pages:
