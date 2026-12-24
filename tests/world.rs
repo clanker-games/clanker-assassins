@@ -6,7 +6,9 @@ use std::path::Path;
 use engine::assets::check_folder;
 use engine::parts::check_gpu;
 use engine::prelude::*;
+use assassins::bot::{Style, play_out};
 use assassins::look::PLAYERS;
+use assassins::pages::PAGES;
 use assassins::{Phase, RELOAD, SWAP, Tuning, World};
 
 #[test]
@@ -44,5 +46,21 @@ fn every_frame_with_a_scene_is_drawn_on_the_gpu() {
         if let Err(why) = check_gpu::<World>(&list) {
             panic!("frame {frame}: {why}");
         }
+    }
+}
+
+/// The same of every kind of moment the two bots come to on both pages.
+#[test]
+fn a_page_played_through_is_drawn_on_the_gpu() {
+    for page in 0..PAGES.len() as u8 {
+        play_out(page, 1, [Style::Asked; 2], 60 * 600, |world, _| {
+            if world.tick.is_multiple_of(90) || matches!(world.phase, Phase::Over { .. }) {
+                let mut list = DrawList::new();
+                world.draw_seat(world.tick / 90 % 2, &mut list);
+                if let Err(why) = check_gpu::<World>(&list) {
+                    panic!("page {page}, step {}: {why}", world.tick);
+                }
+            }
+        });
     }
 }
