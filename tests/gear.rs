@@ -223,6 +223,19 @@ fn one_in_armor_is_only_put_off_and_not_twice_in_a_row() {
 }
 
 #[test]
+fn the_wheel_goes_round_what_there_is_on_the_belt() {
+    let mut scene = Scene::new(QUIET, vec2(4.2, 22.0), NORTH, &[]);
+    let player = scene.world.players[0].as_mut().expect("one plays");
+    player.belt = [Pouch::full(Gear::Rock), Pouch::full(Gear::Smoke), Pouch::full(Gear::Medkit)];
+    player.belt[1].left = 0;
+    let down = Input { wheel: 1, ..Input::NONE };
+    scene.hold(down, 1);
+    assert_eq!(scene.player().pick, 2, "past what is empty");
+    scene.hold(Input { wheel: -1, ..Input::NONE }, 1);
+    assert_eq!(scene.player().pick, 0);
+}
+
+#[test]
 fn a_window_is_forced_without_a_sound_and_climbed_through() {
     let mut scene = Scene::new(QUIET, vec2(7.1, 19.0), EAST, &[]);
     assert!(matches!(scene.world.task(0), Some(Task::Force { .. })));

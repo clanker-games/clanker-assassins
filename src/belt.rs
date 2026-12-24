@@ -108,6 +108,12 @@ impl World {
             let next = (1..=3).map(|k| (usize::from(player.pick) + k) % 3).find(|&k| player.belt[k].left > 0);
             player.pick = suggests.filter(|&k| k != usize::from(player.pick)).or(next).unwrap_or(0) as u8;
         }
+        if input.wheel != 0 {
+            // The next place there is anything in, the way the wheel went.
+            let by = if input.wheel > 0 { 1 } else { 2 };
+            let next = (1..=2).map(|k| (usize::from(player.pick) + k * by) % 3).find(|&k| player.belt[k].is_ready());
+            player.pick = next.map_or(player.pick, |k| k as u8);
+        }
         for (k, slot) in SLOTS[2..].iter().enumerate() {
             if pressed.held(*slot) {
                 player.pick = k as u8;

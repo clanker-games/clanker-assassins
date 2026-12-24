@@ -566,8 +566,9 @@ impl World {
         };
         let mut turned = false;
         for (seat, pressed) in pressed.iter().enumerate().filter(|(seat, _)| self.players[*seat].is_some()) {
-            if pressed.up || pressed.down {
-                self.rows[seat] = self.rows[seat].next(if pressed.up { -1 } else { 1 });
+            let by = i32::from(pressed.down) - i32::from(pressed.up) + pressed.wheel.signum();
+            if by != 0 {
+                self.rows[seat] = self.rows[seat].next(by);
             }
             // At the row of the one who comes along, their things are chosen there.
             let whose = if self.rows[seat] == Row::Mate && self.mate.is_some() { 1 } else { seat };
@@ -1820,6 +1821,8 @@ impl Game for World {
     const WINDOW_DRAW_MAX: (u32, u32) = (1920, 1080);
     const GPU_SCENE: bool = true;
     const LOOK: bool = true;
+    /// For the wheel.
+    const KEYS: bool = true;
 
     const PLAYERS: u32 = SEATS as u32;
     const NETCODE: Netcode = Netcode::Rollback;
@@ -1833,7 +1836,11 @@ impl Game for World {
         Action::new("aim", "Aim").key(Bind::MouseRight).pad(Bind::PadLT),
         Action::new("use", "Use, subdue, pick up").key(Bind::E).pad(Bind::PadWest),
         Action::new("run", "Run").key(Bind::Shift).pad(Bind::PadLeftStick),
-        Action::new("crouch", "Crouch").key(Bind::C).key(Bind::Ctrl).pad(Bind::PadEast),
+        // In a browser Ctrl and W together shut the tab, and no page can keep that.
+        Action::new("crouch", "Crouch")
+            .key(Bind::C)
+            .key(if cfg!(target_arch = "wasm32") { Bind::X } else { Bind::Ctrl })
+            .pad(Bind::PadEast),
         Action::new("reload", "Reload, change your color").key(Bind::R).pad(Bind::PadRB),
         Action::new("draw", "Draw or put away the gun").key(Bind::Q).pad(Bind::PadNorth),
         Action::new("swap", "Other gun, change your outfit").key(Bind::F).pad(Bind::PadLB),

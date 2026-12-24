@@ -32,6 +32,7 @@ v0.3, dated today, and commits nothing. -->
 - One in plates comes later on: draw him while your friend shoots the bright pack on his back. And a marksman shows up on a balcony over a loud page: when the red line is on you, run, get under a roof, or shoot back.
 - A guard who has you is not the end: up close, E shoves them, and one who staggers can be put out from any side. One in armor only gives you a second, and drops the shield for it.
 - Guards duck behind crates, desks and counters, and come up to fire.
+- The mouse wheel goes round your belt.
 - Set how fast your view turns, from 1 to 10, in the book or with - and = on a page, and flip up and down if you like. It is kept.
 - Music for the loud pages, and drums on any page once the bell has gone.
 
