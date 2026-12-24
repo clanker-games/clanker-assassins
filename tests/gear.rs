@@ -196,6 +196,33 @@ fn a_rock_breaks_a_window_and_that_is_heard_farther() {
 }
 
 #[test]
+fn a_guard_who_knows_one_is_shoved_and_then_taken_from_the_front() {
+    let mut scene = Scene::new(QUIET, vec2(4.2, 22.0), NORTH, &[(vec2(4.2, 20.8), -NORTH)]);
+    scene.world.people[1].mind = Mind::Fight { seen: vec2(4.2, 22.0), ago: 0 };
+    assert_eq!(scene.world.task(0), Some(Task::Shove { person: 1 }));
+    scene.hold(Input::NONE.holding(USE), 10);
+    assert!(scene.world.people[1].is_dazed());
+    assert_eq!(scene.count(|event| matches!(event, Event::Shoved { .. })), 1);
+    scene.hold(Input::NONE, 2);
+    assert_eq!(scene.world.task(0), Some(Task::Subdue { person: 1 }));
+    scene.hold(Input::NONE.holding(USE), steps(1.3));
+    assert!(scene.world.people[1].is_down());
+}
+
+#[test]
+fn one_in_armor_is_only_put_off_and_not_twice_in_a_row() {
+    let mut scene = Scene::new(LOUD, vec2(4.2, 22.0), NORTH, &[(vec2(4.2, 20.8), -NORTH)]);
+    scene.world.people[1].kind = Kind::Shield;
+    scene.world.people[1].shield = 100.0;
+    scene.world.people[1].mind = Mind::Fight { seen: vec2(4.2, 22.0), ago: 0 };
+    assert!(scene.world.people[1].shielded(vec2(4.2, 22.0)));
+    scene.hold(Input::NONE.holding(USE), 10);
+    assert!(!scene.world.people[1].shielded(vec2(4.2, 22.0)));
+    scene.hold(Input::NONE, steps(1.2));
+    assert!(!matches!(scene.world.task(0), Some(Task::Shove { .. })));
+}
+
+#[test]
 fn a_window_is_forced_without_a_sound_and_climbed_through() {
     let mut scene = Scene::new(QUIET, vec2(7.1, 19.0), EAST, &[]);
     assert!(matches!(scene.world.task(0), Some(Task::Force { .. })));
@@ -604,7 +631,7 @@ fn a_shield_stops_what_comes_from_ahead_until_it_goes_to_pieces() {
     assert!(scene.world.people[k].health < whole, "{}", scene.world.people[k].health);
     let mut scene = Scene::new(LOUD, vec2(20.0, 44.0), EAST, &[]);
     let k = comes(&mut scene, Kind::Shield, vec2(21.1, 44.0));
-    assert!(scene.world.task(0).is_none(), "{:?}", scene.world.task(0));
+    assert_eq!(scene.world.task(0), Some(Task::Shove { person: k as u8 }));
     scene.world.people[k].heading = EAST;
     assert_eq!(scene.world.task(0), Some(Task::Subdue { person: k as u8 }));
 }
@@ -789,7 +816,7 @@ fn plates_stop_most_from_ahead_and_nothing_from_behind() {
     let mut scene = Scene::new(LOUD, vec2(20.0, 44.0), EAST, &[]);
     let k = comes(&mut scene, Kind::Plated, vec2(21.1, 44.0));
     scene.world.people[k].heading = EAST;
-    assert!(scene.world.task(0).is_none(), "{:?}", scene.world.task(0));
+    assert_eq!(scene.world.task(0), Some(Task::Shove { person: k as u8 }));
 }
 
 #[test]

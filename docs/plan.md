@@ -115,6 +115,10 @@ A sheet each of the two holds up while a button is held, in the book as well (`p
 
 A guard's clothes, or the staff's, come off one who lies there (hold the button that changes guns). A guard's pass everywhere, a pistol in the hand and all; the staff's pass in the corridor, the store and the yard, and at the bar a hand over a glass is only work. They hold until someone is sure of the face. A guard who has a stranger within four and a half meters grows doubtful and looks, but only one within two or so makes them out, so a guard can be walked past but not stood beside. In a house that is hunting it is eight meters. A docker's clothes, at the pier, pass wherever dockers work. Clothes changed where no guard sees make a known face a new one. On the loud page they are a way in: until the bell goes, a man in a guard's clothes is a guard.
 
+## Up close
+
+One who knows a player and stands within arm's reach before them is shoved with `use`. A guard staggers for under two seconds, in which he can be taken from any side; one in armor for one, with his shield down. Four seconds go by before the next. So a slip in a quiet page can still be mended by who is quick and near, and a shield can be opened alone, at the price of standing in front of it.
+
 ## Windows
 
 A window is a way in that no guard uses. Its latch is forced with `use` held for as long as a lock takes, which no one hears but one who stands by; shot or thrown out, it is heard far. Open or broken, one climbs through in under a second, with both hands on the sill: no shot, no throw, and whoever sees it knows it for what it is. A body does not go through. Who comes along climbs after the player where that is the only way or saves a long one.

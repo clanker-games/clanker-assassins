@@ -677,6 +677,7 @@ fn hand(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
             let dead = world.people.get(id as usize).is_some_and(|person| person.kind == Kind::Mark);
             format!("{} {}", if dead { "kill" } else { "put out" }, person(id))
         }
+        Task::Shove { person: id } => format!("shove {}", person(id)),
         Task::Pick { .. } => "pick the lock".to_string(),
         Task::Drill => "set the drill".to_string(),
         Task::Fix => "free the drill".to_string(),

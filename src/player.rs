@@ -24,6 +24,8 @@ pub const LADEN: f32 = 0.72;
 /// How long one who is down has before it is over, and how long alone.
 pub const BLEED: u32 = steps(40.0);
 pub const ALONE: u32 = steps(6.0);
+/// Between one shove and the next.
+pub const WINDED: u32 = steps(4.0);
 
 /// What a hand held on `use` works at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -31,6 +33,8 @@ pub const ALONE: u32 = steps(6.0);
 pub enum Task {
     Revive { seat: u8 },
     Subdue { person: u8 },
+    /// One who faces them and knows them: a shove, which puts them off for a moment.
+    Shove { person: u8 },
     Pick { door: u8 },
     Drill,
     Fix,
@@ -67,6 +71,7 @@ impl Task {
         steps(match self {
             Task::Revive { .. } => 3.0,
             Task::Subdue { .. } => 1.1,
+            Task::Shove { .. } => 0.1,
             Task::Pick { .. } => 2.6,
             Task::Drill => 1.2,
             Task::Fix => 1.6,
@@ -161,6 +166,8 @@ pub struct Player {
     /// rock, and until they see again after a flash.
     pub mend: u32,
     pub stoops: u32,
+    /// Steps until they have the breath for another shove.
+    pub winded: u32,
     pub blind: u32,
     /// How many shoot at them now.
     pub drawn_foes: u8,
@@ -218,6 +225,7 @@ impl Player {
             threw: 9999,
             mend: 0,
             stoops: 0,
+            winded: 0,
             blind: 0,
             drawn_foes: 0,
             wanted: false,
@@ -398,7 +406,7 @@ impl Player {
             hold: if ready { gun.hold } else { Hold::Nothing },
             fall: self.fall,
             onto: 1.0,
-            reach: if self.doing.is_some() || self.climb.is_some() || self.dragging.is_some() || self.mend > 0 { 1.0 } else { 0.0 },
+            reach: if self.doing.is_some() || self.climb.is_some() || self.winded > WINDED - 14 || self.dragging.is_some() || self.mend > 0 { 1.0 } else { 0.0 },
             toss: if self.wind > 0 { (self.wind as f32 / 10.0).min(1.0) } else { 1.0 - (self.threw as f32 / 22.0).min(1.0) },
             flung: if self.wind > 0 { 0.0 } else { (self.threw as f32 / 6.0).min(1.0) },
             look: wrapped(self.heading - self.facing).clamp(-1.0, 1.0) * (1.0 - self.aim),

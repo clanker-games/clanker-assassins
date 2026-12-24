@@ -18,7 +18,7 @@ use minds::{Around, BEHIND, Noise};
 use pages::{DRILL, HASTE, JAMS, MOST_HEAVIES, Odds, PAGES, Page, Tally, STOPS, WAVE_EVERY, WAVES, Way, void};
 use people::{Kind, Mind, Person, Role, STEP, steps, stop, struck, wrapped};
 use place::{BODY, Ground, Leaf, Place, place};
-use player::{ALONE, BLEED, Doing, Felt, Player, Task};
+use player::{ALONE, BLEED, Doing, Felt, Player, Task, WINDED};
 use cameras::Lens;
 use nests::Marksman;
 use pings::Ping;
@@ -145,6 +145,8 @@ pub enum Event {
     Landed { gear: Gear, x: f32, y: f32 },
     /// A rock met someone.
     Bonked { person: u8, by: u8, x: f32, y: f32 },
+    /// One of the two shoved someone.
+    Shoved { by: u8, x: f32, y: f32 },
     Darted { person: u8, by: u8, x: f32, y: f32 },
     Asleep { person: u8, x: f32, y: f32 },
     /// A shield took it.
@@ -665,6 +667,13 @@ impl World {
         if let Some(person) = nearest(&taken, 1.45) {
             return Some(Task::Subdue { person });
         }
+        // And one who stands before them and knows them is shoved.
+        let armed = |person: &Person| person.kind.is_armed() && matches!(person.mind, Mind::Fight { .. });
+        if player.winded == 0
+            && let Some(person) = nearest(&armed, 1.3)
+        {
+            return Some(Task::Shove { person });
+        }
         if let Some(person) = nearest(&|person| person.kind == Kind::Mark && person.sleeps() && !self.tally.mark, 1.6) {
             return Some(Task::Finish { person });
         }
@@ -836,6 +845,16 @@ impl World {
                 events.push(Event::Subdued { person: id, by, x: at.x, y: at.y });
                 noises.push(Noise::soft(at, 2.5));
                 self.drop_gun(id as usize);
+            }
+            Task::Shove { person: id } => {
+                let person = &mut self.people[id as usize];
+                player.winded = WINDED;
+                // In armor they stand faster, but long enough for a shot or two.
+                person.daze(steps(if person.kind.is_heavy() { 1.0 } else { 1.8 }), at);
+                let way = (person.pos - at).normalized() * 0.15;
+                person.pos = ground.pushed(person.pos + way, 0.3, &self.leaves, false);
+                events.push(Event::Shoved { by, x: at.x, y: at.y });
+                noises.push(Noise::soft(at, 5.0));
             }
             Task::Finish { person: id } => {
                 self.people[id as usize].mind = Mind::Down { dead: true };
@@ -1291,6 +1310,7 @@ impl World {
             return;
         };
         player.hurt = player.hurt.saturating_add(1);
+        player.winded = player.winded.saturating_sub(1);
         player.felt = player.felt.map(|(felt, ago)| (felt, ago + 1)).filter(|(_, ago)| *ago < 24);
         let climbs = player.step_climb();
         if let Some(left) = player.down {
@@ -2008,7 +2028,7 @@ impl Game for World {
             Event::Threw { .. } => "threw",
             Event::Landed { gear: Gear::Rock, .. } => "rock",
             Event::Landed { .. } => "landed",
-            Event::Bonked { .. } => "bonked",
+            Event::Bonked { .. } | Event::Shoved { .. } => "bonked",
             Event::Darted { .. } => "darted",
             Event::Asleep { .. } => "asleep",
             Event::Glass { .. } => "glass",
@@ -2076,6 +2096,7 @@ impl Game for World {
             | Event::Threw { x, y, .. }
             | Event::Landed { x, y, .. }
             | Event::Bonked { x, y, .. }
+            | Event::Shoved { x, y, .. }
             | Event::Darted { x, y, .. }
             | Event::Asleep { x, y, .. }
             | Event::Glass { x, y }

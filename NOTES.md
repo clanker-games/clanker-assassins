@@ -30,6 +30,7 @@ v0.3, dated today, and commits nothing. -->
 - A loud page pays more when neither of you goes down.
 - Those who come fight smarter. Some carry a shield: go round it, shoot over or under it, or wear it down. Some throw flashes: look away. One who gets to your drill stops it.
 - One in plates comes later on: draw him while your friend shoots the bright pack on his back. And a marksman shows up on a balcony over a loud page: when the red line is on you, run, get under a roof, or shoot back.
+- A guard who has you is not the end: up close, E shoves them, and one who staggers can be put out from any side. One in armor only gives you a second, and drops the shield for it.
 - Guards duck behind crates, desks and counters, and come up to fire.
 - Music for the loud pages, and drums on any page once the bell has gone.
 
