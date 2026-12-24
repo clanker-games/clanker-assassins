@@ -96,18 +96,26 @@ fn block(d: &mut DrawList, low: Vec3, high: Vec3, color: Color) {
 
 /// The sea from `shore` on to the south, a little under the quay, with swells that go
 /// by, and beyond it the other side of the harbor.
-fn sea(d: &mut DrawList, shore: f32, tick: u32) {
-    block(d, vec3(-60.0, shore, -1.6), vec3(126.0, shore + 130.0, -0.95), Color::hex(0x2c_4c_68));
+fn sea(d: &mut DrawList, shore: f32, tick: u32, night: bool) {
+    let under = |color: u32| Color::hex(if night { moonlit(color) } else { color });
+    block(d, vec3(-60.0, shore, -1.6), vec3(126.0, shore + 130.0, -0.95), under(0x2c_4c_68));
     for k in 0..46 {
         let (sin, _) = trig::sin_cos(tick as f32 * 0.012 + k as f32 * 1.7);
         let at = vec3((k * 37 % 97) as f32 * 0.95 - 14.0 + sin * 1.2, shore + 0.9 + (k * 13 % 46) as f32 * 0.75, -0.94 + sin * 0.02);
         let long = 1.2 + (k % 5) as f32 * 0.7;
-        d.block(at * M, vec3(long, 0.12, 0.05) * M, Color::hex(0x7a_8a_98)).no_shadow();
+        d.block(at * M, vec3(long, 0.12, 0.05) * M, under(0x7a_8a_98)).no_shadow();
     }
     for k in 0..16 {
         let x = -40.0 + k as f32 * 9.4;
         let tall = 3.0 + (k * 7 % 5) as f32 * 1.6;
-        block(d, vec3(x, shore + 62.0, -1.0), vec3(x + 7.6, shore + 66.0, tall), Color::hex(0x50_4c_68));
+        block(d, vec3(x, shore + 62.0, -1.0), vec3(x + 7.6, shore + 66.0, tall), under(0x50_4c_68));
+        // Someone is up over there.
+        for lamp in 0..if night { 3 } else { 0 } {
+            let at = vec3(x + 1.4 + lamp as f32 * 2.3, shore + 61.9, 0.6 + (k * 5 + lamp * 3) as f32 % 4.0 * 0.8);
+            if at.z < tall - 0.6 {
+                d.block(at * M, vec3(0.5, 0.1, 0.6) * M, Color::hex(0xff_c8_70)).no_shadow().shine(0.6);
+            }
+        }
     }
 }
 
@@ -223,7 +231,7 @@ fn draw_place(d: &mut DrawList, ground: &Place, panes: &[Pane], eye: Vec3, tick:
                     d.block(on(0.0, size.z * (k as f32 / 5.0 - 0.49)), bar(long, wide), color).no_shadow();
                 }
             }
-            Stuff::Water => sea(d, solid.low.y, tick),
+            Stuff::Water => sea(d, solid.low.y, tick, night),
             Stuff::Drop => {}
             // The seams between the logs.
             Stuff::Log if size.z > 1.0 * M && size.x.max(size.y) > 0.8 * M => {
@@ -517,14 +525,16 @@ fn draw_by(world: &World, seat: usize, camera: Camera3, d: &mut DrawList) {
     let (horizon, above) = match ground.spots.ground {
         Ground::Halden => (world.tuning.bg_color, mood.above),
         _ if storm => (Color::hex(0xb8_c0_ce), Color::hex(0x8c_98_ac)),
+        Ground::Pier if night => (Color::hex(0x1e_28_4a), Color::hex(0x08_0c_22)),
         _ if night => (Color::hex(0x2c_3a_66), Color::hex(0x0c_12_30)),
+        _ if world.page().sky == Sky::Dusk => (Color::hex(0xa0_50_58), Color::hex(0x2c_26_54)),
         _ => (mood.horizon, mood.above),
     };
     let eye = camera.from * (1.0 / M);
     // Far over the valley on a clear day, and not across the yard in a storm.
     let (near, far) = match ground.spots.ground {
         _ if storm => (8.0, 46.0),
-        _ if night => (24.0, 130.0),
+        Ground::Lodge if night => (24.0, 130.0),
         Ground::Lodge => (40.0, 190.0),
         _ => (26.0, 70.0),
     };
@@ -533,6 +543,8 @@ fn draw_by(world: &World, seat: usize, camera: Camera3, d: &mut DrawList) {
     let (warm, shade) = if gloom { (Color::rgba(22, 40, 92, 168), Color::rgba(8, 12, 38, 205)) } else if night {
         // The moon out there, and the lamps within.
         if ground.room(eye.ground()).is_inside() { (Color::rgba(255, 190, 120, 60), Color::rgba(40, 34, 74, 120)) } else { (Color::rgba(80, 104, 190, 78), Color::rgba(12, 18, 56, 140)) }
+    } else if world.page().sky == Sky::Dusk {
+        (Color::rgba(255, 138, 96, 74), Color::rgba(44, 34, 96, 118))
     } else {
         (mood.warm, mood.shade)
     };

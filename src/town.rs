@@ -187,6 +187,9 @@ fn sky(d: &mut DrawList, eye: Vec3, dawn: bool) {
 fn heights(d: &mut DrawList, eye: Vec3, tick: u32, over: Sky) {
     let (storm, night) = (over == Sky::Storm, over == Sky::Night);
     let under = |color: u32| if night { crate::view::moonlit(color) } else { color };
+    if night {
+        sky(d, eye, false);
+    }
     let snow = Color::hex(under(0xd4_dc_ea));
     let mut block = |low: Vec3, high: Vec3, color: Color| {
         d.block((low + high) * (0.5 * M), (high - low) * M, color).no_shadow();
@@ -317,10 +320,11 @@ pub fn draw(d: &mut DrawList, ground: &Place, eye: Vec3, tick: u32, over: Sky) {
         }
         Ground::Lodge => heights(d, eye, tick, over),
         Ground::Pier => {
-            sky(d, eye, true);
-            row(d, vec2(-6.0, -1.2), east, 78.0, south, 6, 2);
-            row(d, vec2(-1.2, -4.0), south, 38.0, east, 7, 2);
-            row(d, vec2(67.2, -4.0), south, 38.0, -east, 8, 2);
+            sky(d, eye, over != Sky::Night);
+            let lit = if over == Sky::Own { 2 } else { 5 };
+            row(d, vec2(-6.0, -1.2), east, 78.0, south, 6, lit);
+            row(d, vec2(-1.2, -4.0), south, 38.0, east, 7, lit);
+            row(d, vec2(67.2, -4.0), south, 38.0, -east, 8, lit);
             upper(d, [3.85, 12.85, 32.15, 29.15], 3.6, 5.4, [0xb0_a0_84, 0xc8_70_3c, 0x58_5c_68], 2, 0.0);
             sign(d, "PIER NINE", vec3(18.0, 29.4, 5.8), 1.3, false);
             sign(d, "PIER NINE", vec3(18.0, 12.6, 5.8), 1.3, true);

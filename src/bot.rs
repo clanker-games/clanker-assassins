@@ -200,7 +200,15 @@ impl Bot {
             Phase::On => {}
         }
         let Some(player) = world.player(self.seat).filter(|player| player.is_up()) else {
-            return Input::NONE;
+            // On their knees they still shoot.
+            let Some(player) = world.player(self.seat).filter(|player| player.fights_on()) else {
+                return Input::NONE;
+            };
+            let foe = self.foe(world, player);
+            self.seen = if foe.is_some() && foe == self.target { self.seen + 1 } else { 0 };
+            self.target = foe;
+            let input = foe.map_or(Input::NONE, |foe| self.shoot(world, player, foe));
+            return Input { left: false, right: false, up: false, down: false, ..input };
         };
         self.stuck = if player.pos.distance(self.was) < 0.004 { self.stuck + 1 } else { 0 };
         self.was = player.pos;

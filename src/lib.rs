@@ -1223,9 +1223,11 @@ impl World {
         let by = seat as u8;
         let ground = self.ground();
         let changes = self.clothes(seat).is_some();
-        let Some(player) = self.players[seat].as_mut().filter(|player| player.is_up()) else {
+        let Some(player) = self.players[seat].as_mut().filter(|player| player.is_up() || player.fights_on()) else {
             return;
         };
+        // On their knees they have the one gun, and are glad of it.
+        let down = player.down.is_some();
         player.until = player.until.saturating_sub(1);
         player.fired = player.fired.saturating_add(1);
         player.threw = player.threw.saturating_add(1);
@@ -1250,7 +1252,7 @@ impl World {
         if player.dragging.is_some() || player.doing.is_some() || player.mend > 0 || player.wind > 0 {
             return;
         }
-        if pressed.held(DRAW) {
+        if pressed.held(DRAW) && !down {
             player.drawn = !player.drawn;
             player.reload = 0;
             events.push(Event::Drew { by });
@@ -1259,7 +1261,9 @@ impl World {
         let last = player.arms.len() - 1;
         let other = (usize::from(player.arm) + 1) % player.arms.len();
         let long = player.arms.iter().position(|arm| arm.gun().is_long());
-        let wanted = if pressed.held(SWAP) && last > 0 && !changes {
+        let wanted = if down {
+            None
+        } else if pressed.held(SWAP) && last > 0 && !changes {
             Some(other)
         } else if pressed.held(SLOTS[0]) {
             long
@@ -1299,7 +1303,7 @@ impl World {
             player.until = 14;
             if player.arms[k].spare > 0 {
                 player.reload = gun.reload;
-            } else if last > 0 && !is_spent(&player.arms[other]) {
+            } else if last > 0 && !down && !is_spent(&player.arms[other]) {
                 // Nothing left for it: the other comes to hand by itself.
                 player.change_to(other);
                 events.push(Event::Drew { by });
@@ -1315,6 +1319,7 @@ impl World {
         let (eye, looks) = player.camera(ground, &self.leaves);
         let muzzle = player.muzzle();
         let steady = player.aim * (1.0 - 0.3 * (player.speed() / player::WALK).min(1.0)) + 0.12 * player.crouch;
+        let steady = if down { steady * 0.5 } else { steady };
         let strays = gun.strays.1 + (gun.strays.0 - gun.strays.1) * steady.min(1.0);
         player.tilt = (player.tilt + gun.kick * (1.0 - 0.4 * player.crouch)).min(0.9);
         let kick = gun.kick * self.rng.range_f32(-0.35, 0.35);
@@ -1355,6 +1360,7 @@ impl World {
         let ground = self.ground();
         let alone = self.left().count() == 1;
         let laden = self.page().loot.count > 1 && self.carries(seat).is_some();
+        let tended = self.left().any(|(_, them)| them.doing.is_some_and(|doing| doing.task == Task::Revive { seat: seat as u8 }));
         let Some(player) = self.players[seat].as_mut().filter(|player| !player.lost) else {
             return;
         };
@@ -1363,10 +1369,8 @@ impl World {
         player.felt = player.felt.map(|(felt, ago)| (felt, ago + 1)).filter(|(_, ago)| *ago < 24);
         let climbs = player.step_climb();
         if let Some(left) = player.down {
-            player.fall = (player.fall + 0.03).min(1.0);
-            player.vel = Vec2::ZERO;
-            // They may still look about.
-            player.look(input, turns);
+            player.step_down(input, turns, tended);
+            player.pos = ground.pushed(player.pos + player.vel * STEP, BODY, &self.leaves, true);
             if left > 0 {
                 player.down = Some(left - 1);
             } else if alone && !player.second {
@@ -1376,7 +1380,7 @@ impl World {
                 player.hurt = 0;
                 events.push(Event::Revived { seat: seat as u8 });
             } else {
-                player.lost = true;
+                (player.lost, player.fall, player.vel) = (true, 1.0, Vec2::ZERO);
                 events.push(Event::Lost { seat: seat as u8 });
             }
             return;

@@ -79,6 +79,7 @@ pub enum Sky {
     Own,
     Storm,
     Night,
+    Dusk,
 }
 
 /// How long that takes, and how long where one plays alone.
@@ -440,7 +441,7 @@ pub const PAGES: [Page; 9] = [
         ground: Ground::Pier,
         way: Way::Loud,
         mark: "Viktor Hale",
-        hour: "Pier Nine, with the gates shut",
+        hour: "Pier Nine at night, with the gates shut",
         asks: [
             "A year of his takings goes out tonight.",
             "Kill him, drill the safe in the customs",
@@ -463,7 +464,7 @@ pub const PAGES: [Page; 9] = [
         twins: None,
         alive: false,
         papers: &[],
-        sky: Sky::Own,
+        sky: Sky::Night,
     },
     Page {
         name: "DOUBLE ENTRY",
@@ -560,7 +561,7 @@ pub const PAGES: [Page; 9] = [
         ground: Ground::Pier,
         way: Way::Quiet,
         mark: "Livia Sorn",
-        hour: "Pier Nine, a month after the ferry",
+        hour: "Pier Nine at dusk, a month after the ferry",
         asks: [
             "She kept the books of the man who shipped",
             "the boxes, and can say who paid. Put her",
@@ -583,7 +584,7 @@ pub const PAGES: [Page; 9] = [
         twins: None,
         alive: true,
         papers: &[],
-        sky: Sky::Own,
+        sky: Sky::Dusk,
     },
     Page {
         name: "OPEN FIRE",

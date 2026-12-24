@@ -238,10 +238,18 @@ fn on(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
         return;
     }
     if let Some(left) = player.down {
-        say_big(d, 320.0, 120.0, "DOWN", 3, RED);
+        // Out of the way of what they still shoot at.
+        let high = if player.fights_on() { 64.0 } else { 120.0 };
+        say_big(d, 320.0, high, "DOWN", 3, RED);
         let alone = world.left().count() == 1;
         let what = if alone { "getting up".to_string() } else { format!("{} can bring you back", NAMES[1 - seat]) };
-        say_mid(d, 320.0, 148.0, &format!("{what}: {}", left / 60 + 1), INK);
+        say_mid(d, 320.0, high + 28.0, &format!("{what}: {}", left / 60 + 1), INK);
+        if player.fights_on() {
+            sights(player, d);
+            let arm = player.held();
+            say_mid(d, 320.0, 226.0, &format!("You can still crawl and shoot: {} {}/{}", arm.gun().name, arm.clip, arm.spare), INK);
+            BAR.draw(&BAR.fit(vec![Hint::key("{aim}", "aim"), Hint::key("{fire}", "fire"), Hint::key("{reload}", "reload")]), d);
+        }
         asked(world, player, d);
         return;
     }

@@ -21,6 +21,8 @@ Low poly, simple shapes and flat colors, the people and the place alike, in the 
 - Guests each have their own outfit and color.
 - The two who play choose one of five outfits (suit, knit, coat, hood, dress) in one of eight colors while the book is open, and a player's name shows in their color. What they wear changes nothing else.
 
+A page can have a sky of its own (`Page::sky`): the pier is seen at first light, at dusk and at night, and the lodge by day, in a storm and at night. What lies outdoors is then darker and bluer (`view::moonlit`), so that a window shows the night from a lit room too. Nothing in the rules knows of it: how far a guard sees does not change with it.
+
 ## A page
 
 | | A quiet page | A loud page |
@@ -45,7 +47,7 @@ A page can be filled alone, but two have what one has not:
 
 - One watches a guard, or draws him off with a rock or a phone, while the other goes by. One puts him off with a rock to the head, and the other takes him from in front.
 - A mark, once seen by one, is seen by the other through the walls for a while.
-- A player who goes down is brought back by the other. Alone there is one second wind, and no more.
+- A player who goes down is brought back by the other. Alone there is one second wind, and no more. After a moment flat on the floor one is on one's knees: too slow to flee and with no hand for anything else, but with the sidearm out, so there is something to do in those forty seconds. Those who come leave one who is down be.
 - In the loud page one keeps the drill going and the other keeps the door.
 
 Both are paid the same, and what one does the other answers for: the page counts deaths, not whose.

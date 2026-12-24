@@ -33,6 +33,7 @@ v0.3, dated today, and commits nothing. -->
 - Those who come fight smarter. Some carry a shield: go round it, shoot over or under it, or wear it down. Some throw flashes: look away. One who gets to your drill stops it.
 - One in plates comes later on: draw him while your friend shoots the bright pack on his back. And a marksman shows up on a balcony over a loud page: when the red line is on you, run, get under a roof, or shoot back.
 - A guard who has you is not the end: up close, E shoves them, and one who staggers can be put out from any side. One in armor only gives you a second, and drops the shield for it.
+- Going down is not the end of it: after a moment you are on your knees, and crawl and fire your sidearm until your friend reaches you or your time is up.
 - Guards duck behind crates, desks and counters, and come up to fire.
 - The mouse wheel goes round your belt.
 - Set how fast your view turns, from 1 to 10, in the book or with - and = on a page, and flip up and down if you like. It is kept.
@@ -51,6 +52,7 @@ v0.3, dated today, and commits nothing. -->
 - Words over the picture have a dark edge and read on snow. No name stands over a friend beside you.
 - The cross says what your shot did: white for a hit, amber for the head, dim where a shield or plates took it, red for the last one. A red bow shows where a shot at you came from.
 - When the last of a thing on your belt is gone, your hand goes to what there still is. In a fight the button for the other gun is only that, bodies about or not.
+- Each page has its own hour: the pier at first light, at dusk and by night, the lodge by day, in a storm and under the stars.
 - A city stands round both places, with lit windows, trees and a moon, and the gallery has an upper floor and its name over the door.
 - Hold Tab or M for the plan of the place, in the book as well: where you may be, which doors are locked, the cameras, where a body can go, and the guards that either of you sees.
 - The belt at the foot of the picture lights what would help, and one button takes it out.

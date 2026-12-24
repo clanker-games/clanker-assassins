@@ -2,12 +2,13 @@
 //! hears a thing, and a helicopter that has to come.
 
 use assassins::fires::BURNS;
+use assassins::gear::{Arm, PISTOL, RIFLE};
 use assassins::lodge::{CAR, LEDGE, PAD, PAPERS};
 use assassins::pages::{PAGES, ROLLS};
 use assassins::people::{Kind, Mind, Person, Role, steps};
 use assassins::pings::{Ping, STAYS};
-use assassins::player::Task;
-use assassins::{AIM, Case, Event, FIRE, Phase, Tuning, USE, World};
+use assassins::player::{BLEED, Task};
+use assassins::{AIM, Case, DRAW, Event, FIRE, Phase, SWAP, Tuning, USE, World};
 use engine::prelude::*;
 
 const PARTY: u8 = 5;
@@ -173,4 +174,61 @@ fn who_comes_along_lights_the_box_they_are_shown() {
         }
     }
     panic!("{:?} {:?}", world.fires, world.mate);
+}
+
+/// Down is not out: after a moment one is on one's knees with the sidearm.
+#[test]
+fn who_is_down_still_crawls_and_shoots() {
+    let begin_down = |arms: Vec<Arm>| {
+        let mut world = by_box(0);
+        world.fires.clear();
+        world.step_players(&[Input::NONE, Input { look: (1, 0), ..Input::NONE }], &mut Vec::new());
+        // The other is far off, and stays.
+        world.players[1].as_mut().expect("two play").pos = vec2(28.0, 40.0);
+        let player = world.players[0].as_mut().expect("one plays");
+        (player.pos, player.heading, player.facing) = (vec2(16.0, 36.0), 0.0, 0.0);
+        (player.arms, player.arm, player.drawn) = (arms, 0, true);
+        (player.health, player.down, player.hurt) = (0.0, Some(BLEED), 0);
+        world.people.push(heavy(vec2(24.0, 36.0)));
+        world.people[1].wait = u32::MAX;
+        world
+    };
+    let step = |world: &mut World, input: Input, count: u32| {
+        let mut events = Vec::new();
+        for _ in 0..count {
+            world.step_players(&[input, Input::NONE], &mut events);
+            world.check_invariants().expect("all is as it may be");
+        }
+        events
+    };
+    let shots = |events: &[Event]| events.iter().filter(|event| matches!(event, Event::Shot { by: Some(0), .. })).count();
+    let mut world = begin_down(vec![Arm::new(RIFLE), Arm::new(PISTOL)]);
+    assert_eq!(shots(&step(&mut world, Input::NONE.holding(FIRE), 40)), 0, "flat at first");
+    step(&mut world, Input::NONE, 100);
+    let player = world.player(0).expect("one plays");
+    assert!(player.fights_on() && !player.is_up() && usize::from(player.arm) == 1);
+    // The rifle stays where it is.
+    step(&mut world, Input::NONE.holding(SWAP), 2);
+    step(&mut world, Input::NONE.holding(DRAW), 2);
+    assert!(world.player(0).is_some_and(|player| player.fights_on() && player.arm == 1));
+    assert_eq!(world.task(0), None, "no hand free for anything else");
+    let from = world.player(0).expect("one plays").pos;
+    step(&mut world, Input { up: true, ..Input::NONE }, 60);
+    let far = world.player(0).expect("one plays").pos.distance(from);
+    assert!((0.4..0.9).contains(&far), "{far}");
+    assert_eq!(shots(&step(&mut world, Input::NONE.holding(FIRE), 2)), 1);
+    // Back on their feet, and then out of it for good.
+    let player = world.players[0].as_mut().expect("one plays");
+    (player.down, player.health) = (None, 60.0);
+    step(&mut world, Input::NONE, 30);
+    assert!(world.player(0).is_some_and(|player| player.is_up() && player.fall == 0.0));
+    world.players[0].as_mut().expect("one plays").down = Some(1);
+    step(&mut world, Input::NONE, 4);
+    assert!(world.player(0).is_some_and(|player| player.lost && player.fall == 1.0 && !player.fights_on()));
+
+    // With a long gun alone there is nothing to do but wait.
+    let mut world = begin_down(vec![Arm::new(RIFLE)]);
+    step(&mut world, Input::NONE, 150);
+    assert_eq!(shots(&step(&mut world, Input::NONE.holding(FIRE), 10)), 0);
+    assert_eq!(world.player(0).map(|player| player.fall), Some(1.0));
 }

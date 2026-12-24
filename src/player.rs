@@ -24,6 +24,9 @@ pub const LADEN: f32 = 0.72;
 /// How long one who is down has before it is over, and how long alone.
 pub const BLEED: u32 = steps(40.0);
 pub const ALONE: u32 = steps(6.0);
+/// How long one who goes down lies flat, and how fast they get along on their knees.
+const KNEELS: u32 = steps(1.4);
+const CRAWL: f32 = 0.7;
 /// Between one shove and the next.
 pub const WINDED: u32 = steps(4.0);
 
@@ -275,6 +278,33 @@ impl Player {
         self.down.is_none() && !self.lost
     }
 
+    /// Whether they are down, and up on their knees with a sidearm in hand.
+    pub fn fights_on(&self) -> bool {
+        self.down.is_some() && !self.lost && self.fall == 0.0 && self.drawn && !self.held().gun().is_long()
+    }
+
+    /// Someone who went down: flat for a moment, and then on their knees if they have
+    /// a sidearm with a round in it. `still` while they are being seen to.
+    pub(crate) fn step_down(&mut self, input: &Input, turns: Vec2, still: bool) {
+        let short = self.arms.iter().position(|arm| !arm.gun().is_long() && arm.clip + arm.spare > 0);
+        let Some(short) = short.filter(|_| self.hurt > KNEELS) else {
+            self.fall = (self.fall + 0.03).min(1.0);
+            self.crouch = 1.0;
+            self.vel = Vec2::ZERO;
+            self.aim = 0.0;
+            self.look(input, turns);
+            return;
+        };
+        if usize::from(self.arm) != short || !self.drawn {
+            self.change_to(short);
+        }
+        self.fall = (self.fall - 0.04).max(0.0);
+        self.crouched = true;
+        self.step_moves(input, false, input.held(crate::AIM), turns, false);
+        let most = if still || self.fall > 0.0 { 0.0 } else { CRAWL };
+        self.vel = self.vel.normalized() * self.speed().min(most);
+    }
+
     pub fn held(&self) -> &Arm {
         &self.arms[self.arm as usize % self.arms.len()]
     }
@@ -341,7 +371,7 @@ impl Player {
 
     /// The top of their head.
     pub fn tall(&self) -> f32 {
-        if self.down.is_some() { 0.45 } else { 1.8 - 0.62 * self.crouch }
+        if self.down.is_some() { 0.45 + 0.73 * (1.0 - self.fall) } else { 1.8 - 0.62 * self.crouch }
     }
 
     pub fn eye(&self) -> Vec3 {
