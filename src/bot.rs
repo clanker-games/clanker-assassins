@@ -73,6 +73,10 @@ impl Bot {
             return Input::AWAY;
         }
         let press_a = Input { a: !world.prev_inputs[self.seat].a, ..Input::NONE };
+        if world.player(self.seat).is_none() {
+            // The first thing they press brings them in.
+            return press_a;
+        }
         match world.phase {
             Phase::Book { ready } => return if ready[self.seat] { Input::NONE } else { press_a },
             Phase::Over { .. } => return Input::NONE,
@@ -157,11 +161,11 @@ impl Bot {
         let near = world.player(1).filter(|_| self.seat == 0).map_or(player.pos, |sable| sable.pos);
         let spot = if near.distance(PRIVATE) < 1.8 { near } else { PRIVATE };
         let looks = |person: &Person| {
-            person.is_up() && person.kind != Kind::Mark && shows(ground, &world.leaves, person.eye(), spot, 1.7)
+            person.is_up() && shows(ground, &world.leaves, person.eye(), spot, 1.7)
                 && person.pos.distance(spot) < if person.kind.is_armed() { 22.0 } else { HEEDS }
                 && wrapped((spot - person.pos).angle() - person.heading).abs() < 1.7
         };
-        let watched = world.people.iter().any(looks);
+        let watched = world.people.iter().any(|person| looks(person) && !(alone && person.kind == Kind::Mark));
         if self.seat == 0 && world.left().count() == 2 {
             // Wren looks at the pictures, and draws off a guard who stands about.
             let guard = world.people.iter().find(|person| person.kind == Kind::Guard && person.mind == Mind::Calm && looks(person));

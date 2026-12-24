@@ -166,6 +166,9 @@ pub struct World {
     pub phase: Phase,
     pub players: Vec<Option<Player>>,
     pub prev_inputs: Vec<Input>,
+    /// Who has touched anything yet. One who plays alone has a second seat that holds
+    /// nothing and is not away, so a seat is taken only once a hand is on it.
+    pub woken: [bool; SEATS],
     /// What each of the two wears, which is theirs to choose while the book is open.
     pub looks: [Look; SEATS],
     pub people: Vec<Person>,
@@ -249,6 +252,7 @@ impl World {
 
     fn comings_and_goings(&mut self, inputs: &[Input; SEATS], events: &mut Vec<Event>) {
         for (seat, input) in inputs.iter().enumerate() {
+            self.woken[seat] |= !input.away && *input != Input::NONE;
             let id = seat as u32;
             if input.away && self.players[seat].is_some() {
                 self.players[seat] = None;
@@ -263,7 +267,7 @@ impl World {
                     person.mind = Mind::Calm;
                 }
                 events.push(Event::Left { seat: id });
-            } else if !input.away && self.players[seat].is_none() {
+            } else if !input.away && self.woken[seat] && self.players[seat].is_none() {
                 self.players[seat] = Some(self.fresh(seat));
                 // What they hold as they come is not pressed anew.
                 self.prev_inputs[seat] = *input;
@@ -1046,6 +1050,7 @@ impl Game for World {
             phase: Phase::Book { ready: [false; SEATS] },
             players: vec![None; SEATS],
             prev_inputs: vec![Input::NONE; SEATS],
+            woken: [true, false],
             looks: PLAYERS,
             people: Vec::new(),
             leaves: place().leaves(),
@@ -1059,9 +1064,7 @@ impl Game for World {
             leaving: 0,
             tuning,
         };
-        for seat in 0..SEATS {
-            world.players[seat] = Some(world.fresh(seat));
-        }
+        world.players[0] = Some(world.fresh(0));
         if world.tuning.begin {
             world.open_page();
         }

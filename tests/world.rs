@@ -24,12 +24,32 @@ fn a_player_dresses_while_the_book_is_open_and_wears_it_on_the_page() {
     let (none, ready) = (Input::NONE, Input { a: true, ..Input::NONE });
     let (swap, reload) = (none.holding(SWAP), none.holding(RELOAD));
     let mut world = World::new(1, Tuning::default());
+    // The second has moved, so both are waited for.
+    world.step_players(&[none, reload], &mut Vec::new());
+    world.step_players(&[none, none], &mut Vec::new());
     for inputs in [[swap, none], [none, none], [reload, none], [none, none], [reload, none], [none, none], [ready, ready]] {
         world.step_players(&inputs, &mut Vec::new());
     }
     assert_eq!(world.phase, Phase::On);
     assert_eq!(world.looks[0], PLAYERS[0].next_outfit().next_paint(2));
-    assert_eq!(world.looks[1], PLAYERS[1]);
+    assert_eq!(world.looks[1], PLAYERS[1], "what brings one in is not pressed anew");
+}
+
+/// Alone, the window gives the second seat an input that holds nothing and is not
+/// away: the page must begin all the same.
+#[test]
+fn one_who_plays_alone_begins_a_page_and_the_other_may_come_later() {
+    let script = Script::parse_inline("wait:10 a:4 wait:20").expect("a valid script");
+    let run = Run::<World>::new(1, Tuning::default(), script);
+    let mut runner = run.runner();
+    runner.run_to(run.end());
+    let mut world = runner.into_state();
+    assert_eq!(world.phase, Phase::On);
+    assert!(world.players[0].is_some() && world.players[1].is_none());
+    // The first thing the other does brings them in.
+    world.step_players(&[Input::NONE, Input { look: (3, 0), ..Input::NONE }], &mut Vec::new());
+    assert!(world.players[1].is_some());
+    world.check_invariants().expect("both are well");
 }
 
 /// A game in 3D is drawn by the GPU in its window. Once the game has scenes,

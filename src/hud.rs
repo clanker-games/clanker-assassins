@@ -115,6 +115,7 @@ fn book(world: &World, seat: usize, ready: [bool; 2], d: &mut DrawList) {
     for k in 0..2 {
         let here = world.players[k].is_some();
         let (what, color) = match (here, ready[k]) {
+            (false, _) if k == seat => ("move to join", INK),
             (false, _) => ("not here", DIM),
             (true, true) => ("ready", GREEN),
             (true, false) => ("reading", INK),
