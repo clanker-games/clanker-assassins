@@ -658,6 +658,19 @@ impl World {
         }
     }
 
+    /// Lets go of whoever a seat holds, who turns on them, or runs.
+    fn let_go(&mut self, seat: usize) {
+        let at = self.players[seat].as_ref().map_or(Vec2::ZERO, |player| player.pos);
+        let page = &PAGES[self.page as usize % PAGES.len()];
+        for person in self.people.iter_mut().filter(|person| person.mind == (Mind::Held { by: seat as u8 })) {
+            person.mind = match person.kind {
+                Kind::Mark => minds::run_off(page),
+                kind if kind.is_armed() => Mind::Fight { seen: at, ago: 0 },
+                _ => Mind::Cower,
+            };
+        }
+    }
+
     /// Steps a hand held on `use`, or on what changes clothes.
     fn step_hands(&mut self, seat: usize, input: &Input, noises: &mut Vec<Noise>, events: &mut Vec<Event>) {
         let by = seat as u8;
@@ -693,12 +706,7 @@ impl World {
             && self.people[person as usize].mind == (Mind::Held { by })
         {
             // Let go of too soon: they turn on the one who held them.
-            let at = self.players[seat].as_ref().map_or(Vec2::ZERO, |player| player.pos);
-            let person = &mut self.people[person as usize];
-            person.mind = if person.kind.is_armed() { Mind::Fight { seen: at, ago: 0 } } else { Mind::Cower };
-            if person.kind == Kind::Mark {
-                person.mind = minds::run_off(&PAGES[self.page as usize % PAGES.len()]);
-            }
+            self.let_go(seat);
         }
         let Some(doing) = doing else {
             return;
@@ -1022,6 +1030,7 @@ impl World {
             player.down = Some(if alone { ALONE } else { BLEED });
         }
         let lost = player.lost;
+        self.let_go(seat);
         if let Some(person) = dragged {
             self.people[person as usize].dragged = None;
         }

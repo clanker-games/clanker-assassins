@@ -814,3 +814,20 @@ fn a_shot_from_below_ends_the_marksman_for_a_while() {
     scene.hold(Input::NONE, steps(20.0));
     assert_eq!(scene.count(|event| matches!(event, Event::Marksman { .. })), 1);
 }
+
+#[test]
+fn a_guard_gets_free_when_the_one_who_holds_him_is_shot_down() {
+    let mut scene = Scene::new(QUIET, vec2(10.0, 40.0), NORTH, &[(vec2(10.0, 39.1), NORTH), (vec2(16.0, 40.0), WEST)]);
+    scene.hold(Input::NONE.holding(USE), 10);
+    assert_eq!(scene.mind(1), Mind::Held { by: 0 });
+    scene.world.players[0].as_mut().expect("one plays").health = 1.0;
+    scene.world.people[2].mind = Mind::Fight { seen: vec2(10.0, 40.0), ago: 0 };
+    for _ in 0..90 {
+        scene.hold(Input::NONE.holding(USE), 1);
+        if !scene.player().is_up() {
+            assert!(!matches!(scene.mind(1), Mind::Held { .. }), "he is held by one who lies there");
+            return;
+        }
+    }
+    panic!("no one shot");
+}
