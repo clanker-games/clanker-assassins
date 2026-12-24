@@ -1,5 +1,5 @@
 //! Moments of a page that the two bots play, as the window draws them: `cargo run -q
-//! --release --example film -- PAGE[:lamp|:poison] SEED OUT SECOND[:SEAT] ...` writes `OUT_1.png` on.
+//! --release --example film -- PAGE[:lamp|:poison] SEED OUT SECOND[:SEAT[:plan]] ...` writes `OUT_1.png` on.
 
 use assassins::bot::{Style, play_out};
 use assassins::hud::name_buttons;
@@ -21,17 +21,22 @@ fn main() {
     let assets = Assets::of::<World>().expect("the assets load");
     let (device, queue) = headless().expect("a GPU, or one made of software");
     let mut gpu = Renderer::new(&device, &queue, gpu::FORMAT, assets);
-    let mut shots: Vec<(u32, u32)> = (args[3..].iter())
+    let mut shots: Vec<(u32, u32, bool)> = (args[3..].iter())
         .map(|at| {
             let (second, seat) = at.split_once(':').unwrap_or((at, "0"));
-            ((second.parse::<f32>().expect("a second") * 60.0) as u32, seat.parse().expect("a seat"))
+            let (seat, plan) = seat.split_once(':').unwrap_or((seat, ""));
+            ((second.parse::<f32>().expect("a second") * 60.0) as u32, seat.parse().expect("a seat"), plan == "plan")
         })
         .collect();
     let mut number = 0;
     play_out(page, seed, styles, 60 * 600, |world, _| {
         let over = matches!(world.phase, Phase::Over { .. });
-        while shots.first().is_some_and(|(at, _)| world.tick == *at || over) {
-            let (_, seat) = shots.remove(0);
+        while shots.first().is_some_and(|(at, ..)| world.tick == *at || over) {
+            let (_, seat, plan) = shots.remove(0);
+            let mut world = world.clone();
+            if plan {
+                world.plans[seat as usize] = assassins::plan::HELD;
+            }
             number += 1;
             let mut d = DrawList::new();
             world.draw_seat(seat, &mut d);

@@ -73,6 +73,9 @@ pub fn draw(world: &World, seat: usize, d: &mut DrawList) {
         }
         Phase::Over { why, pay, .. } => over(world, why.as_deref(), *pay, d),
     }
+    if world.plans[seat] >= crate::plan::HELD && !matches!(world.phase, Phase::Over { .. }) {
+        crate::plan::draw(world, seat, d);
+    }
 }
 
 /// A sheet of the book, at the left of the picture.
@@ -158,6 +161,7 @@ fn book(world: &World, seat: usize, ready: [bool; 2], d: &mut DrawList) {
         Hint::key("<>", if at_page { "turn the page" } else { "change it" }),
         Hint::key("{swap}", "outfit"),
         Hint::key("{reload}", "color"),
+        Hint::key("{plan}", "the plan"),
         Hint::key(buttons::A, if ready[seat] { "wait" } else { "ready" }),
     ];
     BAR.draw(&BAR.fit(hints), d);

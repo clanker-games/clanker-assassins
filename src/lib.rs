@@ -38,6 +38,7 @@ pub mod pages;
 pub mod panel;
 pub mod people;
 pub mod place;
+pub mod plan;
 pub mod pier;
 pub mod pings;
 pub mod player;
@@ -62,6 +63,7 @@ pub const DRAW: Act = Act::of(World::ACTIONS, "draw");
 pub const SWAP: Act = Act::of(World::ACTIONS, "swap");
 pub const GEAR: Act = Act::of(World::ACTIONS, "gear");
 pub const POINT: Act = Act::of(World::ACTIONS, "point");
+pub const PLAN: Act = Act::of(World::ACTIONS, "plan");
 /// The places of the inventory: two guns, then the belt.
 pub const SLOTS: [Act; 5] = [
     Act::of(World::ACTIONS, "slot_1"),
@@ -273,6 +275,8 @@ pub struct World {
     pub lenses: Vec<Lens>,
     /// What each of the two points out.
     pub pings: [Option<Ping>; SEATS],
+    /// Steps each has held the button of the plan: it is up from `plan::HELD` on.
+    pub plans: [u8; SEATS],
     /// Steps the lamps indoors are still out.
     pub dark: u32,
     /// What each of the two has been told.
@@ -1535,6 +1539,8 @@ impl Game for World {
         Action::new("gear", "Throw or use what is in hand on the belt").key(Bind::G).key(Bind::MouseMiddle).pad(Bind::PadRightStick),
         // On a pad: `use` while one aims.
         Action::new("point", "Point something out").key(Bind::V),
+        // On a pad: `reload`, held.
+        Action::new("plan", "Hold up the plan").key(Bind::Tab).key(Bind::M),
         Action::new("slot_1", "Long gun").key(Bind::Digit1),
         Action::new("slot_2", "Sidearm").key(Bind::Digit2),
         Action::new("slot_3", "Belt: rocks").key(Bind::Digit3),
@@ -1587,6 +1593,7 @@ impl Game for World {
             hears: None,
             lenses: vec![Lens::default(); start.spots.cameras.len()],
             pings: [None; SEATS],
+            plans: [0; SEATS],
             dark: 0,
             lessons: Default::default(),
             leaving: 0,
@@ -1610,6 +1617,13 @@ impl Game for World {
         self.comings_and_goings(&inputs, events);
         let pressed: [Input; SEATS] = std::array::from_fn(|seat| inputs[seat].newly_pressed(&self.prev_inputs[seat]));
         self.prev_inputs = inputs.to_vec();
+        for (held, input) in self.plans.iter_mut().zip(&inputs) {
+            *held = match (input.held(PLAN), input.held(RELOAD)) {
+                (true, _) => plan::HELD,
+                (_, true) => (*held + 1).min(plan::HELD),
+                _ => 0,
+            };
+        }
         match &mut self.phase {
             Phase::Book { .. } => self.step_book(&pressed, events),
             Phase::On => self.step_on(&inputs, &pressed, events),

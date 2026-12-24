@@ -712,3 +712,24 @@ fn a_camera_sends_a_guard_until_it_is_dark_or_broken() {
     shot.hold(Input::NONE.holding(AIM).holding(FIRE), 2);
     assert!(shot.world.lenses[0].broken, "{:?}", shot.world.lenses);
 }
+
+#[test]
+fn the_plan_is_up_while_it_is_held() {
+    let mut world = World::new(5, Tuning { begin: true, ..Tuning::default() });
+    let rows = |world: &World| {
+        let mut d = DrawList::new();
+        world.draw_seat(0, &mut d);
+        d.commands().iter().filter(|command| command.tag.as_ref().is_some_and(|tag| tag.kind == "plan")).count()
+    };
+    world.step_players(&[Input::NONE; 2], &mut Vec::new());
+    assert_eq!(rows(&world), 0);
+    world.step_players(&[Input::NONE.holding(assassins::PLAN), Input::NONE], &mut Vec::new());
+    assert!(rows(&world) > 100);
+    // A pad has no button for it: there `reload` brings it up once held for a while.
+    world.step_players(&[Input::NONE; 2], &mut Vec::new());
+    assert_eq!(rows(&world), 0);
+    for step in 1..=30u8 {
+        world.step_players(&[Input::NONE.holding(assassins::RELOAD), Input::NONE], &mut Vec::new());
+        assert_eq!(rows(&world) > 0, step >= assassins::plan::HELD, "{step}");
+    }
+}

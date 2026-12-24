@@ -107,6 +107,10 @@ The two choose easy, fair or hard in the book, and see what it does to the pay (
 
 No one has to talk. What one looks at and points out, both see through walls for eight seconds, in the color of the one who did it, and a person pointed out stays marked for a while longer. A shot down the sights marks as well.
 
+## The plan
+
+A sheet each of the two holds up while a button is held, in the book as well (`plan.rs`). It shows the rooms, tinted by where one may be as one is dressed now, the doors that are locked, windows, cameras, the fuse box, what hides a body and the way out. Of the people it shows whom either of the two sees or has marked, and no one else, so it is worth having one look while the other reads. The game does not wait meanwhile.
+
 ## Clothes
 
 A guard's clothes, or the staff's, come off one who lies there (hold the button that changes guns). A guard's pass everywhere, a pistol in the hand and all; the staff's pass in the corridor, the store and the yard, and at the bar a hand over a glass is only work. They hold until someone is sure of the face. A guard who has a stranger within four and a half meters grows doubtful and looks, but only one within two or so makes them out, so a guard can be walked past but not stood beside. In a house that is hunting it is eight meters. A docker's clothes, at the pier, pass wherever dockers work. Clothes changed where no guard sees make a known face a new one. On the loud page they are a way in: until the bell goes, a man in a guard's clothes is a guard.
