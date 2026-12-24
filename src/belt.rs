@@ -9,7 +9,6 @@ use crate::gear::{Arm, Gear, thrown};
 use crate::minds::Noise;
 use crate::pages::Way;
 use crate::people::{Kind, Mind, steps, wrapped};
-use crate::place::{SAFE, place};
 use crate::player::Task;
 use crate::things::{FILLS, ROCK_HEARD, Thing};
 use crate::{Event, GEAR, SLOTS, World};
@@ -43,7 +42,7 @@ impl World {
             return Some(k);
         }
         // Those who shoot at them, near enough to see them.
-        let ground = place();
+        let ground = self.ground();
         let eye = player.eye();
         let foes = up().filter(|person| {
             fights(&person.mind) && person.pos.distance(at) < 20.0 && ground.sees(eye, person.chest(), &self.leaves)
@@ -63,7 +62,7 @@ impl World {
         if let Some(k) = has(Gear::Charge) {
             let loud = self.page().way == Way::Loud;
             let set = self.things.iter().any(|thing| thing.gear == Gear::Charge);
-            let by_safe = at.distance(SAFE) < 2.0 && self.drill.on && !self.drill.open && !self.drill.blown;
+            let by_safe = at.distance(ground.spots.safe) < 2.0 && self.drill.on && !self.drill.open && !self.drill.blown;
             let by_door = matches!(self.task(seat), Some(Task::Pick { .. }));
             if loud && !set && (by_safe || by_door) {
                 return Some(k);
@@ -134,6 +133,7 @@ impl World {
             self.blast(charge.at, by, noises, events);
             return;
         }
+        let ground = self.ground();
         let Some(player) = self.players[seat].as_mut() else {
             return;
         };
@@ -174,7 +174,7 @@ impl World {
                 // On what is before the hand, or on the floor there.
                 let (eye, ahead) = (player.eye() - vec3(0.0, 0.0, 0.35), Vec2::from_angle(player.heading));
                 let to = eye + ahead.at_height(0.0) * 1.5;
-                let at = match place().ray(eye, to, &self.leaves) {
+                let at = match ground.ray(eye, to, &self.leaves) {
                     Some(met) => eye + (to - eye) * met.share + met.out * 0.05,
                     None => (player.pos + ahead * 0.8).at_height(0.06),
                 };
@@ -184,7 +184,7 @@ impl World {
             }
             Gear::Rounds => {
                 let at = player.pos + Vec2::from_angle(player.heading) * 0.7;
-                let at = place().pushed(at, 0.3, &self.leaves, true);
+                let at = ground.pushed(at, 0.3, &self.leaves, true);
                 player.belt[k].left -= 1;
                 events.push(Event::SetDown { by, x: at.x, y: at.y });
                 self.put_thing(Thing { gear, by, at: at.at_height(0.0), vel: Vec3::ZERO, age: 0, still: Some(0), left: FILLS });

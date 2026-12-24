@@ -1,7 +1,7 @@
 # The game's numbers a person tunes while watching. What the pages ask and pay is in
 # src/pages.rs, and the guns and gear are in src/gear.rs, since tests hold them level.
-bg_color = "#1b2436"    # the sky low over the city, and what is far fades to it
-page = 0                # the page the book opens on: 0 Private View, 1 Closing Time
+bg_color = "#1b2436"    # the sky low over the gallery's street; the pier has its own in src/pier.rs
+page = 0                # the page the book opens on: 0 Private View, 1 Closing Time, 2 Night Ferry, 3 Dead Freight
 begin = false           # true begins that page at once, with no book: for trying things
 look_speed = 0.0024     # radians the view turns a count of the mouse
 view_angle = 0.95       # radians the view sees from top to bottom

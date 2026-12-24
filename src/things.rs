@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::gear::{Arm, Gear, MOST_ROCKS, PISTOL, REVOLVER, RIFLE, Rounds, thrown};
 use crate::minds::{Noise, unit};
 use crate::people::{Kind, Mind, STEP, steps, struck, wrapped};
-use crate::place::{DOOR, Leaf, Place, SAFE, STONES, place};
+use crate::place::{DOOR, Leaf, Place, Room};
 use crate::{Event, World};
 
 /// How far a rock on the floor is heard, a pane that breaks, a phone, and a charge.
@@ -143,7 +143,7 @@ impl World {
         let (mut at, mut vel) = (player.throws_from(), thrown(player.looks()));
         let mut places = vec![at];
         for k in 1..150 {
-            let flown = fly(place(), &self.leaves, at, vel);
+            let flown = fly(self.ground(), &self.leaves, at, vel);
             (at, vel) = (flown.at, flown.vel);
             if flown.knocks || vel == Vec3::ZERO {
                 places.push(at);
@@ -203,7 +203,7 @@ impl World {
         if self.drops.len() >= MOST_DROPS {
             self.drops.remove(0);
         }
-        let at = place().pushed(at, 0.15, &self.leaves, true);
+        let at = self.ground().pushed(at, 0.15, &self.leaves, true);
         self.drops.push(Drop { arm, at, turn });
     }
 
@@ -211,7 +211,7 @@ impl World {
     /// the first was.
     pub fn break_panes(&mut self, from: Vec3, to: Vec3, noises: &mut Vec<Noise>, events: &mut Vec<Event>) -> Option<Vec3> {
         let mut first: Option<(f32, Vec3)> = None;
-        for (k, (low, high)) in place().panes.iter().enumerate() {
+        for (k, (low, high)) in self.ground().panes.iter().enumerate() {
             if self.panes[k] {
                 continue;
             }
@@ -247,7 +247,7 @@ impl World {
 
     /// Steps one thing; false once it is no more.
     fn step_thing(&mut self, k: usize, noises: &mut Vec<Noise>, events: &mut Vec<Event>) -> bool {
-        let ground = place();
+        let ground = self.ground();
         let mut thing = self.things[k];
         thing.age += 1;
         thing.still = thing.still.map(|since| since + 1);
@@ -259,7 +259,7 @@ impl World {
                 // It goes on, slower.
                 thing.vel = thing.vel * 0.7;
             }
-            if hard && self.traps.meets_lamp(from, flown.at).is_some() {
+            if hard && self.traps.meets_lamp(&ground.spots, from, flown.at).is_some() {
                 self.loose_lamp(events);
             }
             if hard && thing.gear == Gear::Rock && self.strike(&thing, flown.at, events) {
@@ -270,6 +270,12 @@ impl World {
             }
             (thing.at, thing.vel) = (flown.at, flown.vel);
             let at = thing.at.ground();
+            if thing.at.z < 0.6 && ground.room(at) == Room::Sea {
+                // Gone, with a splash that is heard.
+                noises.push(Noise { at, reach: ROCK_HEARD, alarming: false, lure: true });
+                events.push(Event::Splash { x: at.x, y: at.y });
+                return false;
+            }
             if flown.knocks && thing.left > 0 {
                 // It is heard once: where it first comes down.
                 thing.left -= 1;
@@ -348,7 +354,7 @@ impl World {
 
     /// A flash goes off at `at`. Those who threw it know to look away.
     fn flash(&mut self, at: Vec3, theirs: bool, noises: &mut Vec<Noise>, events: &mut Vec<Event>) {
-        let ground = place();
+        let ground = self.ground();
         let here = at.ground();
         for person in self.people.iter_mut().filter(|person| person.is_up() && !theirs) {
             let far = person.pos.distance(here);
@@ -370,7 +376,7 @@ impl World {
 
     /// A charge goes off at `at`.
     pub fn blast(&mut self, at: Vec3, by: u8, noises: &mut Vec<Noise>, events: &mut Vec<Event>) {
-        let ground = place();
+        let ground = self.ground();
         let here = at.ground();
         // First the doors, so what is behind one is not spared by it.
         for (door, leaf) in ground.doors.iter().zip(&mut self.leaves) {
@@ -379,7 +385,7 @@ impl World {
                 *leaf = Leaf { open: 1.0, locked: false, gone: true };
             }
         }
-        if here.distance(SAFE) < 1.9 && !self.drill.blown && !self.drill.open {
+        if here.distance(ground.spots.safe) < 1.9 && !self.drill.blown && !self.drill.open {
             self.drill.blown = true;
             self.drill.turned += BLOWS;
         }
@@ -421,6 +427,7 @@ impl World {
 
     /// Rocks and rounds go into pockets as one walks over them.
     fn pick_up(&mut self, events: &mut Vec<Event>) {
+        let ground = self.ground();
         for seat in 0..self.players.len() {
             let Some(player) = self.players[seat].as_mut().filter(|player| player.is_up()) else {
                 continue;
@@ -434,7 +441,7 @@ impl World {
                 if let Some(k) = lies {
                     self.things.remove(k);
                 }
-                if lies.is_some() || STONES.iter().any(|heap| heap.distance(at) < 1.2) {
+                if lies.is_some() || ground.spots.stones.iter().any(|heap| heap.distance(at) < 1.2) {
                     player.belt[0].left += 1;
                     player.stoops = steps(0.5);
                     events.push(Event::Took { by: seat as u8, x: at.x, y: at.y });

@@ -14,9 +14,9 @@ use belt::is_spent;
 use gear::{DROWSY, Gear, Kit, Row};
 use look::{Look, PLAYERS};
 use minds::{Around, BEHIND, Noise};
-use pages::{COME_IN, DRILL, HASTE, JAMS, MOST_HEAVIES, PAGES, Page, Tally, STOPS, WAVE_EVERY, WAVES, Way, void};
+use pages::{DRILL, HASTE, JAMS, MOST_HEAVIES, PAGES, Page, Tally, STOPS, WAVE_EVERY, WAVES, Way, void};
 use people::{Kind, Mind, Person, Role, STEP, steps, stop, struck, wrapped};
-use place::{BINS, BODY, Leaf, SAFE, place};
+use place::{BODY, Leaf, Place, place};
 use player::{ALONE, BLEED, Doing, Player, Task};
 use things::{Blast, Cloud, Drop, Thing};
 use traps::{Trap, Traps};
@@ -24,6 +24,7 @@ use traps::{Trap, Traps};
 pub mod belt;
 pub mod bot;
 pub mod figure;
+pub mod gallery;
 pub mod gear;
 pub mod hud;
 pub mod look;
@@ -32,6 +33,7 @@ pub mod pages;
 pub mod panel;
 pub mod people;
 pub mod place;
+pub mod pier;
 pub mod player;
 pub mod things;
 pub mod traps;
@@ -149,6 +151,10 @@ pub enum Event {
     DrillJammed,
     SafeOpen,
     CaseTaken { by: u8 },
+    /// A bag is in the boat.
+    BagAway { by: u8 },
+    /// Someone went into the sea.
+    Splash { x: f32, y: f32 },
     Wave { number: u8 },
     Filled { pay: i32 },
     Void,
@@ -183,13 +189,14 @@ pub struct Drill {
     pub open: bool,
 }
 
-/// The case: nowhere yet, on the floor, with a player, or in the van.
+/// A case or a bag from the safe: nowhere yet, on the floor, with a player, or away.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "is", rename_all = "snake_case")]
 pub enum Case {
     InSafe,
     Floor { at: Vec2 },
     With { seat: u8 },
+    Away,
 }
 
 /// The line of a shot, seen for a moment.
@@ -228,7 +235,7 @@ pub struct World {
     pub waves: u8,
     pub tally: Tally,
     pub drill: Drill,
-    pub case: Case,
+    pub cases: Vec<Case>,
     pub traces: Vec<Trace>,
     pub things: Vec<Thing>,
     pub clouds: Vec<Cloud>,
@@ -263,6 +270,11 @@ impl World {
         &PAGES[self.page as usize % PAGES.len()]
     }
 
+    /// The place of the page the book is open at.
+    pub fn ground(&self) -> &'static Place {
+        place(self.page().ground)
+    }
+
     pub fn player(&self, seat: usize) -> Option<&Player> {
         self.players.get(seat)?.as_ref()
     }
@@ -279,6 +291,11 @@ impl World {
         &self.kits[seat % SEATS][self.page().way as usize]
     }
 
+    /// Which of what was in the safe a seat carries.
+    pub fn carries(&self, seat: usize) -> Option<usize> {
+        self.cases.iter().position(|case| *case == Case::With { seat: seat as u8 })
+    }
+
     fn mark(&self) -> Option<&Person> {
         self.people.first()
     }
@@ -288,7 +305,7 @@ impl World {
         self.tally.mark
             && match self.page().way {
                 Way::Quiet => true,
-                Way::Loud => matches!(self.case, Case::With { .. }),
+                Way::Loud => self.tally.loot >= self.page().loot.least,
             }
     }
 
@@ -301,26 +318,31 @@ impl World {
         for person in &mut self.people {
             person.wait = (person.wait as f32 * self.rng.range_f32(0.3, 1.0)) as u32;
         }
-        self.leaves = place().leaves();
+        self.clear_place();
         self.alarm = None;
         self.waves = 0;
         self.tally = Tally::default();
         self.drill = Drill::default();
-        self.case = Case::InSafe;
+        self.cases = vec![Case::InSafe; page.loot.count.into()];
         self.traces.clear();
-        self.things.clear();
-        self.clouds.clear();
-        self.blasts.clear();
-        self.drops.clear();
-        self.panes = vec![false; place().panes.len()];
         self.jam = 0;
-        self.traps = Traps::SET;
         self.leaving = 0;
         for seat in 0..SEATS {
             if self.players[seat].is_some() {
                 self.players[seat] = Some(self.fresh(seat));
             }
         }
+    }
+
+    /// The page's place as it is before anyone has been there.
+    fn clear_place(&mut self) {
+        self.leaves = self.ground().leaves();
+        self.panes = vec![false; self.ground().panes.len()];
+        self.things.clear();
+        self.clouds.clear();
+        self.blasts.clear();
+        self.drops.clear();
+        self.traps = Traps::SET;
     }
 
     fn fresh(&self, seat: usize) -> Player {
@@ -335,9 +357,9 @@ impl World {
             let id = seat as u32;
             if input.away && self.players[seat].is_some() {
                 self.players[seat] = None;
-                if self.case == (Case::With { seat: seat as u8 }) {
-                    self.case = Case::InSafe;
-                    self.drill.open = true;
+                if let Some(k) = self.carries(seat) {
+                    let at = self.ground().spots.safe + vec2(0.0, 0.8);
+                    self.cases[k] = Case::Floor { at };
                 }
                 for person in self.people.iter_mut().filter(|person| person.dragged == Some(seat as u8)) {
                     person.dragged = None;
@@ -394,6 +416,13 @@ impl World {
         }
         if turned {
             ready = [false; SEATS];
+            // The picture behind the book is of the page's own place.
+            self.clear_place();
+            for seat in 0..SEATS {
+                if self.players[seat].is_some() {
+                    self.players[seat] = Some(self.fresh(seat));
+                }
+            }
         }
         self.phase = Phase::Book { ready };
         let here = (0..SEATS).filter(|&seat| self.players[seat].is_some());
@@ -414,7 +443,7 @@ impl World {
             way.length() < reach && (way.length() < 0.7 || way.normalized().dot(ahead) > 0.25)
         };
         if player.dragging.is_some() {
-            let bin = BINS.iter().position(|bin| bin.at.distance(at) < 2.1);
+            let bin = self.ground().spots.bins.iter().position(|bin| bin.at.distance(at) < 2.1);
             return Some(bin.map_or(Task::Drop, |bin| Task::Hide { bin: bin as u8 }));
         }
         if let Some((other, _)) = self.left().find(|(other, them)| *other != seat && them.down.is_some() && near(them.pos, 1.7)) {
@@ -432,20 +461,25 @@ impl World {
         // One who sees nothing is taken from any side.
         let taken = |person: &Person| from_behind(person) || person.is_dazed() && person.kind != Kind::Heavy
             || person.kind == Kind::Shield && person.is_up() && wrapped((at - person.pos).angle() - person.heading).abs() > BEHIND;
+        if self.page().way == Way::Quiet
+            && let Some(person) = self.to_push(seat)
+        {
+            return Some(Task::Push { person });
+        }
         if let Some(person) = nearest(&taken, 1.45) {
             return Some(Task::Subdue { person });
         }
         if let Some(person) = nearest(&|person| person.kind == Kind::Mark && person.sleeps() && !self.tally.mark, 1.6) {
             return Some(Task::Finish { person });
         }
-        let ground = place();
+        let ground = self.ground();
         let door = (ground.doors.iter().zip(&self.leaves))
             .position(|(door, leaf)| leaf.locked && near(door.middle(), 1.5 + (door.high - door.low).length() * 0.3));
         if let Some(door) = door {
             return Some(Task::Pick { door: door as u8 });
         }
         if self.page().way == Way::Loud {
-            if near(SAFE, 1.7) && self.case == Case::InSafe {
+            if near(self.ground().spots.safe, 1.7) && self.cases.contains(&Case::InSafe) && self.carries(seat).is_none() {
                 if self.drill.open {
                     return Some(Task::Take);
                 }
@@ -456,14 +490,14 @@ impl World {
                     return Some(Task::Drill);
                 }
             }
-            if let Case::Floor { at: case } = self.case
-                && near(case, 1.6)
+            if self.carries(seat).is_none()
+                && self.cases.iter().any(|case| matches!(case, Case::Floor { at } if near(*at, 1.6)))
             {
                 return Some(Task::Lift);
             }
         }
         for (trap, task) in [(Trap::Tin, Task::Tin), (Trap::Glass, Task::Pour), (Trap::Winch, Task::Winch)] {
-            if self.is_set(seat, trap) && near(trap.at(), 1.45) {
+            if self.is_set(seat, trap) && trap.at(&ground.spots).is_some_and(|at| near(at, 1.45)) {
                 return Some(task);
             }
         }
@@ -529,6 +563,8 @@ impl World {
             Some(Task::Subdue { person }) if self.people[person as usize].mind == (Mind::Held { by }) => {
                 Some(Task::Subdue { person })
             }
+            // Nor does one who turns to go get away from a hand on his back.
+            Some(Task::Push { person }) if self.people[person as usize].is_unaware() => Some(Task::Push { person }),
             _ => task,
         };
         let doing = match (held && !player.spent && player.is_up(), task) {
@@ -562,6 +598,7 @@ impl World {
         if doing.held < self.takes(seat, doing.task) {
             return;
         }
+        let ground = self.ground();
         let Some(player) = self.players[seat].as_mut() else {
             return;
         };
@@ -606,7 +643,7 @@ impl World {
                 let seen = self.people.iter().any(|person| {
                     person.kind.is_armed() && person.is_up() && !person.is_dazed() && person.pos.distance(at) < 24.0
                         && wrapped((at - person.pos).angle() - person.heading).abs() < 1.4
-                        && place().sees(person.eye(), eye, &self.leaves)
+                        && ground.sees(person.eye(), eye, &self.leaves)
                 });
                 if !seen {
                     player.wanted = false;
@@ -627,6 +664,7 @@ impl World {
                 events.push(Event::SetDown { by, x: at.x, y: at.y });
             }
             Task::Winch => self.loose_lamp(events),
+            Task::Push { person } => self.push(person as usize, noises, events),
             Task::Arm { drop } => self.take_gun(seat, drop as usize, events),
             Task::Fill { thing } => self.fill_from(seat, thing as usize, events),
             Task::Pick { door } => {
@@ -642,8 +680,14 @@ impl World {
                 events.push(Event::DrillStarted);
             }
             Task::Take | Task::Lift => {
-                self.case = Case::With { seat: by };
-                self.tally.case = true;
+                let wanted = |case: &Case| match (doing.task, case) {
+                    (Task::Take, Case::InSafe) => true,
+                    (_, Case::Floor { at: lies }) => doing.task == Task::Lift && lies.distance(at) < 1.7,
+                    _ => false,
+                };
+                if let Some(case) = self.cases.iter_mut().find(|case| wanted(case)) {
+                    *case = Case::With { seat: by };
+                }
                 events.push(Event::CaseTaken { by });
             }
             Task::Grab { person } => {
@@ -661,7 +705,7 @@ impl World {
                     let person = &mut self.people[id as usize];
                     person.dragged = None;
                     person.hidden = true;
-                    person.pos = BINS[bin as usize].at;
+                    person.pos = ground.spots.bins[bin as usize].at;
                     events.push(Event::Hid { person: id, x: at.x, y: at.y });
                 }
             }
@@ -671,7 +715,7 @@ impl World {
     /// A shot from `from` along `toward`: the first person, player or wall it meets,
     /// and what is behind a person when it goes through.
     fn shoot(&mut self, by: Option<u8>, shot: Shot, noises: &mut Vec<Noise>, events: &mut Vec<Event>) {
-        let ground = place();
+        let ground = self.ground();
         let Shot { person, from, toward, damage, gun } = shot;
         let gun = &gear::GUNS[gun as usize];
         let reach = 70.0;
@@ -718,7 +762,7 @@ impl World {
                 self.traces.push(Trace { from, to, left: 7, red });
             }
             self.break_panes(from, to, noises, events);
-            if by.is_some() && self.traps.meets_lamp(from, to).is_some() {
+            if by.is_some() && self.traps.meets_lamp(&ground.spots, from, to).is_some() {
                 self.loose_lamp(events);
             }
             match met {
@@ -845,8 +889,8 @@ impl World {
         if let Some(person) = dragged {
             self.people[person as usize].dragged = None;
         }
-        if self.case == (Case::With { seat: seat as u8 }) {
-            self.case = Case::Floor { at };
+        if let Some(k) = self.carries(seat) {
+            self.cases[k] = Case::Floor { at };
         }
         events.push(if lost { Event::Lost { seat: seat as u8 } } else { Event::Downed { seat: seat as u8 } });
     }
@@ -854,7 +898,7 @@ impl World {
     /// A seat's guns: drawn, changed, loaded and fired.
     fn step_arms(&mut self, seat: usize, input: &Input, pressed: &Input, noises: &mut Vec<Noise>, events: &mut Vec<Event>) {
         let by = seat as u8;
-        let ground = place();
+        let ground = self.ground();
         let changes = self.clothes(seat).is_some();
         let Some(player) = self.players[seat].as_mut().filter(|player| player.is_up()) else {
             return;
@@ -956,7 +1000,7 @@ impl World {
         let start = eye + looks * (muzzle - eye).dot(looks).max(0.0);
         let far = start + looks * 70.0;
         let mut share = ground.ray(start, far, &self.leaves).map_or(1.0, |met| met.share);
-        share = share.min(self.traps.meets_lamp(start, far).unwrap_or(1.0));
+        share = share.min(self.traps.meets_lamp(&ground.spots, start, far).unwrap_or(1.0));
         for person in self.people.iter().filter(|person| person.is_up()) {
             if let Some((met, _)) = struck(start, far, person.pos, person.tall()) {
                 share = share.min(met);
@@ -979,8 +1023,9 @@ impl World {
 
     fn step_player(&mut self, seat: usize, input: &Input, pressed: &Input, noises: &mut Vec<Noise>, events: &mut Vec<Event>) {
         let look_speed = self.tuning.look_speed;
-        let ground = place();
+        let ground = self.ground();
         let alone = self.left().count() == 1;
+        let laden = self.page().loot.count > 1 && self.carries(seat).is_some();
         let Some(player) = self.players[seat].as_mut().filter(|player| !player.lost) else {
             return;
         };
@@ -1012,16 +1057,20 @@ impl World {
         if pressed.held(CROUCH) {
             player.crouched = !player.crouched;
         }
+        let laden = laden && !player.crouched;
         let run = input.held(RUN) && !input.held(AIM);
         if run && player.speed() > 1.0 {
             player.crouched = false;
         }
         let stride = player.stride;
-        player.step_moves(input, run, input.held(AIM), look_speed);
+        player.step_moves(input, run, input.held(AIM), look_speed, laden);
         let to = player.pos + player.vel * STEP;
         let pushed = ground.pushed(to, BODY, &self.leaves, true);
         if pushed.distance(to) > 1e-4 {
-            player.vel = (pushed - player.pos) * 60.0;
+            // Along the wall, and never faster than they came: a wall throws no one back.
+            let vel = (pushed - player.pos) * 60.0;
+            let most = player.speed();
+            player.vel = if vel.length() > most { vel.normalized() * most } else { vel };
         }
         player.pos = pushed;
         // A foot comes down twice a stride.
@@ -1069,7 +1118,7 @@ impl World {
             player.wanted = true;
         }
         let page = self.page();
-        let near = self.left().next().map_or(vec2(30.0, 18.0), |(_, player)| player.pos);
+        let near = self.left().next().map_or(self.ground().spots.front, |(_, player)| player.pos);
         for person in self.people.iter_mut().filter(|person| person.is_unaware()) {
             person.way.clear();
             person.mind = match person.kind {
@@ -1085,7 +1134,7 @@ impl World {
         if self.drill.on && !self.drill.open && !self.drill.jammed {
             self.drill.turned += 1;
             if self.drill.turned.is_multiple_of(60) {
-                noises.push(Noise::shot(SAFE, 16.0));
+                noises.push(Noise::shot(self.ground().spots.safe, 16.0));
             }
             if JAMS.get(self.drill.jams as usize).is_some_and(|&at| self.drill.turned >= at) {
                 self.drill.jams += 1;
@@ -1098,7 +1147,7 @@ impl World {
             }
             // One of those who come who gets a hand to it stops it.
             let hand = self.people.iter().any(|person| {
-                person.kind.is_heavy() && person.is_up() && !person.is_dazed() && person.pos.distance(SAFE) < 1.5
+                person.kind.is_heavy() && person.is_up() && !person.is_dazed() && person.pos.distance(self.ground().spots.safe) < 1.5
             });
             self.drill.meddled = if hand { self.drill.meddled + 1 } else { 0 };
             if self.drill.meddled > STOPS && !self.drill.open && !self.drill.jammed {
@@ -1121,7 +1170,8 @@ impl World {
         self.waves += 1;
         events.push(Event::Wave { number: self.waves });
         // By the way in farthest from either player.
-        let mut ways: Vec<(f32, Vec2)> = (COME_IN.iter())
+        let place = self.ground();
+        let mut ways: Vec<(f32, Vec2)> = (place.spots.come_in.iter())
             .map(|&at| (self.left().map(|(_, player)| player.pos.distance(at)).fold(999.0, f32::min), at))
             .collect();
         ways.sort_by(|a, b| b.0.total_cmp(&a.0));
@@ -1135,8 +1185,8 @@ impl World {
             // And one of the others has flashes to throw.
             heavy.flashes = if k == shields && self.waves > 2 { 2 } else { 0 };
             let at = ways[k % 2].1;
-            heavy.pos = place().pushed(at + vec2(0.0, k as f32 * 0.8 - 1.0), 0.3, &self.leaves, false);
-            let seen = self.left().next().map_or(vec2(48.0, 11.0), |(_, player)| player.pos);
+            heavy.pos = self.ground().pushed(at + vec2(0.0, k as f32 * 0.8 - 1.0), 0.3, &self.leaves, false);
+            let seen = self.left().next().map_or(place.spots.safe, |(_, player)| player.pos);
             heavy.mind = Mind::Fight { seen, ago: 400 };
             heavy.heading = (seen - at).angle();
             // In the place of one long down and out of sight, so there are never many.
@@ -1149,13 +1199,24 @@ impl World {
     }
 
     fn end(&mut self, why: Option<&str>, events: &mut Vec<Event>) {
-        let pay = if why.is_some() { 0 } else { pages::total(&pages::pay(self.page().way, &self.tally)) };
+        let pay = if why.is_some() { 0 } else { pages::total(&pages::pay(self.page(), &self.tally)) };
         events.push(if why.is_some() { Event::Void } else { Event::Filled { pay } });
         self.phase = Phase::Over { why: why.map(str::to_string), pay, since: 0 };
     }
 
     fn judge(&mut self, escaped: bool, events: &mut Vec<Event>) {
         let page = self.page();
+        // A bag brought to the way out is away, and a hand free for the next.
+        for (seat, player) in self.players.iter().enumerate().filter_map(|(seat, player)| Some((seat, player.as_ref()?))) {
+            if page.loot.count > 1 && player.is_up() && within(page.exit, player.pos)
+                && let Some(case) = self.cases.iter_mut().find(|case| **case == Case::With { seat: seat as u8 })
+            {
+                *case = Case::Away;
+                events.push(Event::BagAway { by: seat as u8 });
+            }
+        }
+        let away = |case: &&Case| matches!(case, Case::Away) || page.loot.count == 1 && matches!(case, Case::With { .. });
+        self.tally.loot = self.cases.iter().filter(away).count() as u8;
         if let Some(why) = void(page.way, &self.tally) {
             return self.end(Some(why), events);
         }
@@ -1169,8 +1230,54 @@ impl World {
         }
         let all_out = self.left().all(|(_, player)| player.is_up() && within(page.exit, player.pos));
         self.leaving = if self.done() && all_out { self.leaving + 1 } else { 0 };
-        if self.leaving >= steps(1.5) {
+        // Longer where there is more to go back for.
+        let more = self.cases.iter().any(|case| *case != Case::Away) && page.loot.count > 1;
+        if self.leaving >= if more { steps(5.0) } else { steps(1.5) } {
             self.end(None, events);
+        }
+    }
+
+    /// Neither the two nor those who fight stand in one another: each gives way, a little at each step, so
+    /// that no one is ever stopped by someone in a door.
+    fn keep_apart(&mut self) {
+        const ROOM: f32 = 0.56;
+        const GIVES: f32 = 0.03;
+        let ground = self.ground();
+        // The way from one to the other, and how much of it each gives.
+        let gives = |a: Vec2, b: Vec2| {
+            let way = b - a;
+            let far = way.length();
+            let out = if far > 0.01 { way * (1.0 / far) } else { vec2(1.0, 0.0) };
+            (far < ROOM).then(|| out * ((ROOM - far) * 0.5).min(GIVES))
+        };
+        let stands = |player: &Player| player.is_up() && player.doing.is_none() && player.dragging.is_none();
+        if let [Some(one), Some(two)] = &mut self.players[..]
+            && one.is_up() && two.is_up()
+            && let Some(give) = gives(one.pos, two.pos)
+        {
+            for (player, give) in [(one, give * -1.0), (two, give)] {
+                if stands(player) {
+                    player.pos = ground.pushed(player.pos + give, crate::place::BODY, &self.leaves, true);
+                }
+            }
+        }
+        for k in 1..self.people.len() {
+            let (before, after) = self.people.split_at_mut(k);
+            let person = &mut after[0];
+            if !person.is_up() {
+                continue;
+            }
+            for other in before.iter_mut().filter(|other| other.is_up()) {
+                let Some(give) = gives(other.pos, person.pos) else {
+                    continue;
+                };
+                for (person, give) in [(&mut *other, give * -1.0), (&mut *person, give)] {
+                    // Who is calm has places to be, and would never get to one that is taken.
+                    if matches!(person.mind, Mind::Fight { .. }) {
+                        person.pos = ground.pushed(person.pos + give, 0.24, &self.leaves, false);
+                    }
+                }
+            }
         }
     }
 
@@ -1192,6 +1299,7 @@ impl World {
         for seat in 0..SEATS {
             self.step_player(seat, &inputs[seat], &pressed[seat], &mut noises, events);
         }
+        self.keep_apart();
         for seat in 0..SEATS {
             self.step_hands(seat, &inputs[seat], &mut noises, events);
             self.step_belt(seat, &inputs[seat], &pressed[seat], &mut noises, events);
@@ -1204,29 +1312,31 @@ impl World {
         }
 
         // The doors: anyone who may opens one.
-        let near: Vec<(Vec2, bool)> = (self.people.iter().filter(|person| person.is_up()).map(|person| (person.pos, true)))
-            .chain(self.left().map(|(_, player)| (player.pos, false)))
+        let next = |person: &Person| person.way.first().copied().unwrap_or(person.pos);
+        let near: Vec<(Vec2, Option<Vec2>)> = (self.people.iter().filter(|person| person.is_up()).map(|person| (person.pos, Some(next(person)))))
+            .chain(self.left().map(|(_, player)| (player.pos, None)))
             .collect();
         let shut: Vec<bool> = self.leaves.iter().map(|leaf| leaf.open == 0.0).collect();
-        place().step_doors(&mut self.leaves, &near);
+        self.ground().step_doors(&mut self.leaves, &near);
         for (k, shut) in shut.into_iter().enumerate() {
             if shut && self.leaves[k].open > 0.0 {
-                let at = place().doors[k].middle();
+                let at = self.ground().doors[k].middle();
                 events.push(Event::DoorOpened { x: at.x, y: at.y });
             }
         }
 
         let around = Around {
-            place: place(),
+            place: self.ground(),
             leaves: &self.leaves,
             players: &self.players,
             page: self.page(),
             tick: self.tick,
+            since: self.tally.steps,
             alarm: self.alarm,
             noises: &noises,
             clouds: &self.clouds,
             jammed: self.jam > 0,
-            drill: (self.drill.on && !self.drill.open && !self.drill.jammed).then_some(SAFE + vec2(0.0, 0.7)),
+            drill: (self.drill.on && !self.drill.open && !self.drill.jammed).then_some(self.ground().spots.safe + vec2(0.0, 0.7)),
         };
         let came = minds::step(&mut self.people, &around, &mut self.rng);
         for id in came.asleep {
@@ -1340,6 +1450,7 @@ impl Game for World {
     type Frame = DrawList;
 
     fn new(seed: u64, tuning: Tuning) -> Self {
+        let start = place(PAGES[tuning.page as usize % PAGES.len()].ground);
         let mut world = World {
             rng: Rng::new(seed),
             tick: 0,
@@ -1352,18 +1463,18 @@ impl Game for World {
             kits: [0, 1].map(|seat| [Way::Quiet, Way::Loud].map(|way| Kit::first(way, seat))),
             rows: [Row::Page; SEATS],
             people: Vec::new(),
-            leaves: place().leaves(),
+            leaves: start.leaves(),
             alarm: None,
             waves: 0,
             tally: Tally::default(),
             drill: Drill::default(),
-            case: Case::InSafe,
+            cases: Vec::new(),
             traces: Vec::new(),
             things: Vec::new(),
             clouds: Vec::new(),
             blasts: Vec::new(),
             drops: Vec::new(),
-            panes: vec![false; place().panes.len()],
+            panes: vec![false; start.panes.len()],
             jam: 0,
             traps: Traps::SET,
             leaving: 0,
@@ -1472,6 +1583,8 @@ impl Game for World {
             Event::DrillJammed => "drill_jam",
             Event::SafeOpen => "safe_open",
             Event::CaseTaken { .. } => "case",
+            Event::BagAway { .. } => "bag_away",
+            Event::Splash { .. } => "splash",
             Event::Wave { .. } => "wave",
             Event::Filled { .. } => "filled",
             Event::Void => "void",
@@ -1496,6 +1609,7 @@ impl Game for World {
             | Event::Darted { x, y, .. }
             | Event::Asleep { x, y, .. }
             | Event::Glass { x, y }
+            | Event::Splash { x, y }
             | Event::Blocked { x, y }
             | Event::ShieldBroke { x, y }
             | Event::Tossed { x, y }
@@ -1524,7 +1638,7 @@ impl Game for World {
             return;
         }
         if self.drill.on && !self.drill.open && !self.drill.jammed {
-            voices.play("drill").level(0.9).place((SAFE.at_height(1.0) * place::M).into());
+            voices.play("drill").level(0.9).place((self.ground().spots.safe.at_height(1.0) * place::M).into());
         }
         if self.alarm.is_some_and(|since| since < steps(12.0)) {
             voices.play("bell").level(0.5);
@@ -1545,13 +1659,12 @@ impl Game for World {
     }
 
     fn check_invariants(&self) -> Result<(), String> {
-        let ground = place();
-        let inside = |at: Vec2| at.x > 0.0 && at.y > 0.0 && at.x < place::WIDE && at.y < place::DEEP;
+        let ground = self.ground();
         for (seat, player) in self.players.iter().enumerate() {
             let Some(player) = player else {
                 continue;
             };
-            if !(player.pos.x.is_finite() && player.pos.y.is_finite()) || !inside(player.pos) {
+            if !(player.pos.x.is_finite() && player.pos.y.is_finite()) || !ground.holds(player.pos) {
                 return Err(format!("player {seat} is at {:?}", player.pos));
             }
             if !ground.fits(player.pos, BODY - 0.08) {
@@ -1562,7 +1675,7 @@ impl Game for World {
             }
         }
         for (k, person) in self.people.iter().enumerate() {
-            if !(person.pos.x.is_finite() && person.pos.y.is_finite()) || !inside(person.pos) {
+            if !(person.pos.x.is_finite() && person.pos.y.is_finite()) || !ground.holds(person.pos) {
                 return Err(format!("person {k} is at {:?}", person.pos));
             }
             if person.is_up() && !ground.fits(person.pos, 0.12) {

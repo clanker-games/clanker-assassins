@@ -69,7 +69,7 @@ fn every_frame_with_a_scene_is_drawn_on_the_gpu() {
     }
 }
 
-/// The same of every kind of moment the two bots come to on both pages.
+/// The same of every kind of moment the two bots come to on every page.
 #[test]
 fn a_page_played_through_is_drawn_on_the_gpu() {
     for page in 0..PAGES.len() as u8 {

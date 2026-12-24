@@ -78,6 +78,8 @@ pub enum Mind {
     Fight { seen: Vec2, ago: u32 },
     /// They run for a way out, `to`.
     Flee { to: Vec2 },
+    /// Their hour has come: they walk to what takes them away.
+    Board { to: Vec2 },
     /// They cower where they are.
     Cower,
     /// They see and hear nothing for `left` steps, for what came from `from`. One
@@ -240,7 +242,7 @@ impl Person {
 
     /// Whether they know nothing yet of what is going on.
     pub fn is_unaware(&self) -> bool {
-        matches!(self.mind, Mind::Calm | Mind::Look { .. } | Mind::Check { .. } | Mind::Answer { .. })
+        matches!(self.mind, Mind::Calm | Mind::Look { .. } | Mind::Check { .. } | Mind::Answer { .. } | Mind::Board { .. })
     }
 
     pub fn is_dazed(&self) -> bool {
@@ -296,7 +298,7 @@ impl Person {
     /// What they have on that lets another pass, if any.
     pub fn clothes(&self) -> Option<Outfit> {
         let outfit = self.dressed().outfit;
-        (matches!(outfit, Outfit::Guard | Outfit::Staff) && !self.stripped).then_some(outfit)
+        (matches!(outfit, Outfit::Guard | Outfit::Staff | Outfit::Docker) && !self.stripped).then_some(outfit)
     }
 
     pub fn dressed(&self) -> Look {

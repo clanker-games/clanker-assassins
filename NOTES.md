@@ -11,6 +11,8 @@ v0.3, dated today, and commits nothing. -->
 
 ## Gameplay
 
+- A second place, Pier Nine at first light, with two pages. Night Ferry is quiet, with a clock: Casimir Roth sails in seven minutes. Dead Freight is loud: drill the safe in the customs shed and carry the bags to the boat, one each at a time. Two will do, four pay best.
+- Roth can have bad luck too: he leans on a rail over the sea, and he stands under a crane.
 - Eight guns, each good at something: the dart pistol puts people out and kills no one, the shotgun clears a doorway, the long rifle goes through one into the next.
 - Throw a rock and the nearest guard goes to see what fell. It breaks windows, and to a head it leaves him open from any side.
 - Gear for the belt: phones that ring, smoke, flashes, charges, medkits, a bag of rounds, a jammer and a lock gun.
@@ -31,6 +33,9 @@ v0.3, dated today, and commits nothing. -->
 - A throw shows where it will land and which guard will go.
 
 ## Fixes
+
+- The two of you no longer stand inside one another.
+- A wall you are pressed into no longer throws you back.
 
 # v0.1 · 2026-12-24
 

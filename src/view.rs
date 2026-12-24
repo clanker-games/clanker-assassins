@@ -8,15 +8,9 @@ use crate::gear::Gear;
 use crate::look::{draw as draw_person, draw_in_hand, draw_slung, held};
 use crate::minds::unit;
 use crate::people::{Kind, Mind, Person, wrapped};
-use crate::place::{DOOR, GLASS_AT, LAMP_AT, M, TIN, WINCH, Place, SAFE, STONES, Stuff, Trim, WALL, place, room, rooms};
+use crate::place::{DOOR, Ground, M, Place, Room, Stuff, Trim, WALL};
 use crate::player::Player;
 use crate::{CANVAS_SIZE, Case, Phase, World};
-
-/// The way toward the light, its length the steps it lifts what faces it: from
-/// high in the south west, as if every room had a lamp there.
-pub const LIGHT: Vec3 = vec3(-0.46, 0.62, 1.12);
-/// The color of the light and of the shade.
-pub const TINT: (Color, Color) = (Color::rgba(255, 214, 158, 46), Color::rgba(34, 48, 104, 96));
 
 /// A seat's camera, in the scene's units.
 pub fn camera(world: &World, seat: usize) -> Camera3 {
@@ -24,7 +18,7 @@ pub fn camera(world: &World, seat: usize) -> Camera3 {
     if let (Phase::On, Some(player)) = (&world.phase, world.player(seat)) {
         // One who is out of it watches the other.
         let player = if player.lost { world.left().next().map_or(player, |(_, other)| other) } else { player };
-        let (from, looks) = player.camera(place(), &world.leaves);
+        let (from, looks) = player.camera(world.ground(), &world.leaves);
         // A charge near by shakes the view.
         let shakes = world.blasts.iter().map(|blast| {
             let near = (1.0 - (blast.at - from).length() / 24.0).max(0.0);
@@ -37,9 +31,10 @@ pub fn camera(world: &World, seat: usize) -> Camera3 {
         let zoom = player.held().gun().zoom;
         return Camera3::look(from * M, (from + looks * 10.0) * M).angle(angle - zoom * player.aim).near(0.3);
     }
-    // The two before the gallery's door, for the book and for the pay.
+    // The two before the place's door, for the book and for the pay.
     let (sway, _) = trig::sin_cos(world.tick as f32 * 0.004);
-    Camera3::look(vec3(29.75 + sway * 0.12, 40.5, 1.4) * M, vec3(29.75, 34.0, 1.06) * M).angle(0.62).near(0.3)
+    let stage = &world.ground().spots.stage;
+    Camera3::look((stage.from + vec3(sway * 0.12, 0.0, 0.0)) * M, stage.to * M).angle(0.62).near(0.3)
 }
 
 fn color(stuff: Stuff, tall: f32) -> Color {
@@ -60,6 +55,17 @@ fn color(stuff: Stuff, tall: f32) -> Color {
         Stuff::Rubber => 0x16_16_18,
         Stuff::Safe => 0x2c_38_36,
         Stuff::Glass => 0x3a_50_60,
+        Stuff::Panel => 0xc0_b0_90,
+        Stuff::Tile => 0x4a_78_70,
+        Stuff::Rust => 0x8c_44_34,
+        Stuff::Steel => 0x74_80_88,
+        Stuff::Orange => 0xc8_6a_30,
+        Stuff::Yellow => 0xd0_a0_34,
+        Stuff::Boat => 0x34_4c_70,
+        Stuff::Curb => 0x9a_90_84,
+        Stuff::Container(k) => [0xb0_48_38, 0x34_70_88, 0xc8_88_38, 0x4c_7c_54, 0x8a_90_98][k as usize % 5],
+        Stuff::Fence => 0x6a_74_7c,
+        Stuff::Water => 0x2c_4c_68,
     })
 }
 
@@ -83,17 +89,41 @@ fn block(d: &mut DrawList, low: Vec3, high: Vec3, color: Color) {
     d.block((low + high) * (0.5 * M), (high - low) * M, color);
 }
 
+/// The sea from `shore` on to the south, a little under the quay, with swells that go
+/// by, and beyond it the other side of the harbor.
+fn sea(d: &mut DrawList, shore: f32, tick: u32) {
+    block(d, vec3(-60.0, shore, -1.6), vec3(126.0, shore + 130.0, -0.95), Color::hex(0x2c_4c_68));
+    for k in 0..46 {
+        let (sin, _) = trig::sin_cos(tick as f32 * 0.012 + k as f32 * 1.7);
+        let at = vec3((k * 37 % 97) as f32 * 0.95 - 14.0 + sin * 1.2, shore + 0.9 + (k * 13 % 46) as f32 * 0.75, -0.94 + sin * 0.02);
+        let long = 1.2 + (k % 5) as f32 * 0.7;
+        d.block(at * M, vec3(long, 0.12, 0.05) * M, Color::hex(0x7a_8a_98)).no_shadow();
+    }
+    for k in 0..16 {
+        let x = -40.0 + k as f32 * 9.4;
+        let tall = 3.0 + (k * 7 % 5) as f32 * 1.6;
+        block(d, vec3(x, shore + 62.0, -1.0), vec3(x + 7.6, shore + 66.0, tall), Color::hex(0x50_4c_68));
+    }
+}
+
 /// Everything of the place that stands still.
-fn draw_place(d: &mut DrawList, ground: &Place, broken: &[bool], eye: Vec3) {
+fn draw_place(d: &mut DrawList, ground: &Place, broken: &[bool], eye: Vec3, tick: u32) {
     let mut pane = 0;
-    for (which, on) in rooms() {
+    for (which, on) in ground.rooms() {
         let floor = Color::hex(match which {
-            crate::place::Room::Street => 0x44_4a_54,
-            crate::place::Room::Garden => 0x44_68_40,
-            crate::place::Room::Lane | crate::place::Room::Yard => 0x50_50_54,
-            crate::place::Room::Foyer | crate::place::Room::Hall => 0x9a_90_80,
-            crate::place::Room::West | crate::place::Room::East => 0x84_5c_3a,
-            crate::place::Room::Office => 0x5a_30_38,
+            Room::Street => 0x44_4a_54,
+            Room::Garden => 0x44_68_40,
+            Room::Lane | Room::Yard => 0x50_50_54,
+            Room::Foyer | Room::Hall => 0x9a_90_80,
+            Room::West | Room::East => 0x84_5c_3a,
+            Room::Office => 0x5a_30_38,
+            Room::Road => 0x4c_4a_50,
+            Room::Tickets | Room::Waiting => 0xa8_9c_84,
+            Room::Harbormaster => 0x40_54_6c,
+            Room::Baggage | Room::Shed => 0x6c_6a_68,
+            Room::Quay | Room::Point => 0x90_84_74,
+            Room::Service | Room::Boxes | Room::Berth => 0x5c_60_66,
+            Room::Sea => continue,
             _ => 0x60_6a_6c,
         });
         block(d, vec3(on.x, on.y, -0.25), vec3(on.right(), on.bottom(), 0.0), floor);
@@ -103,8 +133,6 @@ fn draw_place(d: &mut DrawList, ground: &Place, broken: &[bool], eye: Vec3) {
             d.block((ceiling.0 + ceiling.1) * (0.5 * M), (ceiling.1 - ceiling.0) * M, Color::hex(0x6e_6c_66)).no_shadow();
         }
     }
-    // The pavement before the house, a little up.
-    block(d, vec3(0.2, 32.2, 0.0), vec3(59.8, 38.4, 0.03), Color::hex(0x74_70_6c));
     for solid in &ground.solids {
         let color = color(solid.stuff, solid.high.z);
         let (at, size) = ((solid.low + solid.high) * (0.5 * M), (solid.high - solid.low) * M);
@@ -155,13 +183,41 @@ fn draw_place(d: &mut DrawList, ground: &Place, broken: &[bool], eye: Vec3) {
             Stuff::Bronze => {
                 d.block(at, size, color).turn(0.6 + solid.low.z);
             }
+            // Posts, a rail and strands of wire.
+            Stuff::Fence => {
+                let along = size.x > size.y;
+                let long = if along { size.x } else { size.y };
+                let on = |x: f32, z: f32| at + if along { vec3(x, 0.0, z) } else { vec3(0.0, x, z) };
+                let bar = |wide: f32, tall: f32| if along { vec3(wide, 0.35, tall) } else { vec3(0.35, wide, tall) };
+                let posts = (long / (2.4 * M)).ceil().max(1.0) as i32;
+                for k in 0..=posts {
+                    d.block(on(long * (k as f32 / posts as f32 - 0.5), 0.0), vec3(0.6, 0.6, size.z), color);
+                }
+                for k in 0..=5 {
+                    let wide = if k % 5 == 0 { 0.4 } else { 0.14 };
+                    d.block(on(0.0, size.z * (k as f32 / 5.0 - 0.49)), bar(long, wide), color).no_shadow();
+                }
+            }
+            Stuff::Water => sea(d, solid.low.y, tick),
+            // Ribs down its sides, and doors at its end.
+            Stuff::Container(paint) => {
+                d.block(at, size, color);
+                let along = size.x > size.y;
+                let long = if along { size.x } else { size.y };
+                let count = (long / (1.0 * M)) as i32;
+                for k in 0..=count {
+                    let x = long * (k as f32 / count as f32 - 0.5) * 0.985;
+                    let (off, rib) = if along { (vec3(x, 0.0, 0.0), vec3(1.0, size.y + 0.7, size.z)) } else { (vec3(0.0, x, 0.0), vec3(size.x + 0.7, 1.0, size.z)) };
+                    d.block(at + off, rib, Color::hex([0x94_3a_30, 0x2a_5c_72, 0xa8_72_2e, 0x3e_68_46, 0x74_7a_82][paint as usize % 5]));
+                }
+            }
             _ => {
                 d.block(at, size, color);
             }
         }
     }
     for hung in &ground.hung {
-        if (hung.at - eye).length() > 34.0 && !matches!(hung.kind, Trim::Lamp | Trim::Line) {
+        if (hung.at - eye).length() > 34.0 && !matches!(hung.kind, Trim::Lamp | Trim::Line | Trim::Slab(_) | Trim::Paint(_)) {
             continue;
         }
         let (at, size) = (hung.at * M, hung.size * M);
@@ -193,12 +249,18 @@ fn draw_place(d: &mut DrawList, ground: &Place, broken: &[bool], eye: Vec3) {
             Trim::Carpet => {
                 d.block(at, size, Color::hex(0x8c_28_34)).no_shadow();
             }
+            Trim::Slab(color) => {
+                d.block(at, size, Color::hex(color));
+            }
+            Trim::Paint(color) => {
+                d.block(at, size, Color::hex(color)).no_shadow();
+            }
             Trim::Skirting | Trim::Line => {
                 d.block(at, size, Color::hex(0x8a_88_7c)).no_shadow();
             }
         }
     }
-    for (k, heap) in STONES.iter().enumerate() {
+    for (k, heap) in ground.spots.stones.iter().enumerate() {
         for j in 0..7 {
             let (sin, cos) = trig::sin_cos(j as f32 * 2.4 + k as f32);
             let out = 0.09 * j as f32;
@@ -207,14 +269,14 @@ fn draw_place(d: &mut DrawList, ground: &Place, broken: &[bool], eye: Vec3) {
         }
     }
     // Street lamps.
-    for x in [4.0, 20.0, 40.0, 56.0] {
-        block(d, vec3(x - 0.06, 38.1, 0.0), vec3(x + 0.06, 38.22, 4.4), Color::hex(0x20_24_28));
-        d.block(vec3(x, 38.5, 4.4) * M, vec3(0.3, 0.9, 0.14) * M, Color::hex(0xff_d8_90)).no_shadow().shine(1.0);
+    for at in ground.spots.lights {
+        block(d, vec3(at.x - 0.06, at.y - 0.4, 0.0), vec3(at.x + 0.06, at.y - 0.28, 4.4), Color::hex(0x20_24_28));
+        d.block(at.at_height(4.4) * M, vec3(0.3, 0.9, 0.14) * M, Color::hex(0xff_d8_90)).no_shadow().shine(1.0);
     }
 }
 
 fn draw_doors(d: &mut DrawList, world: &World) {
-    for (door, leaf) in place().doors.iter().zip(&world.leaves) {
+    for (door, leaf) in world.ground().doors.iter().zip(&world.leaves) {
         let size = door.high - door.low;
         let long = size.x.max(size.y);
         let along = if door.across { vec2(1.0, 0.0) } else { vec2(0.0, 1.0) };
@@ -245,53 +307,119 @@ fn draw_doors(d: &mut DrawList, world: &World) {
 
 /// The great lamp and its winch, the glass and the tin.
 fn draw_traps(d: &mut DrawList, world: &World) {
-    use crate::traps::{LAMP_HANGS, LAMP_WIDE, Lamp};
+    use crate::traps::Lamp;
+    let spots = &world.ground().spots;
+    let lamp = spots.lamp;
     let (foot, hangs) = match world.traps.lamp {
-        Lamp::Up => (LAMP_HANGS, true),
+        Lamp::Up => (spots.hangs, true),
         Lamp::Falls { at, .. } => (at.max(0.0), false),
         Lamp::Down => (0.0, false),
     };
+    if spots.ground == Ground::Pier {
+        draw_load(d, world, foot, hangs);
+        draw_winch(d, world, hangs);
+        return;
+    }
     let brass = Color::hex(0xb0_84_34);
-    let at = |x: f32, y: f32, z: f32| vec3(LAMP_AT.x + x, LAMP_AT.y + y, foot + z) * M;
+    let wide = spots.wide_lamp;
+    let at = |x: f32, y: f32, z: f32| vec3(lamp.x + x, lamp.y + y, foot + z) * M;
     if hangs {
         let long = WALL - foot - 0.3;
-        d.block(vec3(LAMP_AT.x, LAMP_AT.y, WALL - long / 2.0) * M, vec3(0.05, 0.05, long) * M, Color::hex(0x3a_36_30)).no_shadow();
+        d.block(vec3(lamp.x, lamp.y, WALL - long / 2.0) * M, vec3(0.05, 0.05, long) * M, Color::hex(0x3a_36_30)).no_shadow();
     }
     let lies = if world.traps.lamp == Lamp::Down { 0.22 } else { 0.0 };
     let tipped = Turn3::about(vec3(1.0, 0.0, 0.0), lies);
     d.block(at(0.0, 0.0, 0.2), vec3(0.16, 0.16, 0.42) * M, brass).orient(tipped).tag("lamp", 0);
     for k in 0..6 {
         let (sin, cos) = trig::sin_cos(k as f32 * std::f32::consts::TAU / 6.0);
-        let (x, y) = (cos * LAMP_WIDE * 0.5, sin * LAMP_WIDE * 0.5);
+        let (x, y) = (cos * wide * 0.5, sin * wide * 0.5);
         let angle = k as f32 * std::f32::consts::TAU / 6.0;
-        d.block(at(x, y, 0.1), vec3(LAMP_WIDE, 0.07, 0.07) * M, brass).turn(angle).tag("lamp", 0);
-        let tip = at(cos * LAMP_WIDE * 0.95, sin * LAMP_WIDE * 0.95, 0.24);
+        d.block(at(x, y, 0.1), vec3(wide, 0.07, 0.07) * M, brass).turn(angle).tag("lamp", 0);
+        let tip = at(cos * wide * 0.95, sin * wide * 0.95, 0.24);
         let glass = d.block(tip, vec3(0.13, 0.13, 0.2) * M, Color::hex(if lies == 0.0 { 0xff_ea_c0 } else { 0x9a_94_84 }));
         glass.turn(angle).no_shadow().shine(if lies == 0.0 { 1.0 } else { 0.0 });
     }
-    // The winch, on the corridor's side of the wall.
-    d.block(WINCH.at_height(1.25) * M, vec3(0.42, 0.22, 0.5) * M, Color::hex(0x5a_60_66)).tag("winch", 0);
-    let spin = if hangs { 0.4 } else { world.tick as f32 * if matches!(world.traps.lamp, Lamp::Falls { .. }) { 0.6 } else { 0.0 } };
-    let crank = Turn3::about(vec3(0.0, 1.0, 0.0), spin);
-    d.block((WINCH + vec2(0.0, -0.16)).at_height(1.25) * M, vec3(0.42, 0.05, 0.07) * M, Color::hex(0xc0_40_30)).orient(crank);
-    if world.page().way == crate::pages::Way::Quiet {
-        d.block((GLASS_AT + vec3(0.0, 0.0, 0.11)) * M, vec3(0.07, 0.07, 0.2) * M, Color::hex(if world.traps.glass { 0x9a_b0_40 } else { 0xc8_a0_50 }))
+    draw_winch(d, world, hangs);
+    if world.page().way == crate::pages::Way::Quiet
+        && let (Some(tin), Some(glass)) = (spots.tin, spots.glass)
+    {
+        d.block((glass + vec3(0.0, 0.0, 0.11)) * M, vec3(0.07, 0.07, 0.2) * M, Color::hex(if world.traps.glass { 0x9a_b0_40 } else { 0xc8_a0_50 }))
             .no_shadow().shine(0.35).tag("glass", 0);
         if !world.traps.tin_taken {
-            d.block(vec3(TIN.x, TIN.y + 0.02, 1.35) * M, vec3(0.2, 0.16, 0.26) * M, Color::hex(0xc8_b0_30)).tag("tin", 0);
-            d.block(vec3(TIN.x, TIN.y + 0.11, 1.35) * M, vec3(0.12, 0.02, 0.12) * M, Color::hex(0x20_20_20)).no_shadow();
+            d.block(vec3(tin.x, tin.y + 0.02, 1.35) * M, vec3(0.2, 0.16, 0.26) * M, Color::hex(0xc8_b0_30)).tag("tin", 0);
+            d.block(vec3(tin.x, tin.y + 0.11, 1.35) * M, vec3(0.12, 0.02, 0.12) * M, Color::hex(0x20_20_20)).no_shadow();
         }
     }
 }
 
-/// A thing in a player's or a scene's hands.
-fn draw_case(d: &mut DrawList, at: Vec3, turn: f32) {
-    d.block(at * M, vec3(0.46, 0.12, 0.32) * M, Color::hex(0x7a_7c_80)).turn(turn).tag("case", 0);
+/// The load that hangs from the crane: a pallet of crates in slings, or what is left
+/// of it on the ground.
+fn draw_load(d: &mut DrawList, world: &World, foot: f32, hangs: bool) {
+    let at = world.ground().spots.lamp;
+    if world.traps.lamp == crate::traps::Lamp::Down {
+        for k in 0..13 {
+            let (sin, cos) = trig::sin_cos(k as f32 * 2.4);
+            let out = 0.25 + (k % 5) as f32 * 0.32;
+            let on = vec3(at.x + cos * out, at.y + sin * out, 0.08 + (k % 3) as f32 * 0.09);
+            let size = if k % 3 == 0 { vec3(0.5, 0.42, 0.34) } else { vec3(1.1, 0.16, 0.05) };
+            d.block(on * M, size * M, Color::hex(if k % 2 == 0 { 0xa8_7c_44 } else { 0x86_5e_34 })).turn(k as f32 * 1.3).tag("lamp", 0);
+        }
+        return;
+    }
+    let wide = world.ground().spots.wide_lamp;
+    let block = |d: &mut DrawList, x: f32, y: f32, z: f32, size: Vec3, color: u32| {
+        d.block(vec3(at.x + x, at.y + y, foot + z) * M, size * M, Color::hex(color)).tag("lamp", 0);
+    };
+    block(d, 0.0, 0.0, 0.06, vec3(wide * 2.0, wide * 2.0, 0.12), 0x86_5e_34);
+    for (x, y, z, size, color) in [
+        (-0.5, -0.45, 0.56, vec3(0.95, 1.0, 0.88), 0xb0_48_38), (0.52, -0.4, 0.5, vec3(0.9, 0.9, 0.76), 0xa8_7c_44),
+        (0.1, 0.56, 0.44, vec3(1.7, 0.8, 0.64), 0x34_70_88),
+    ] {
+        block(d, x, y, z, size, color);
+    }
+    if hangs {
+        // Four slings to a hook, and the cable up to the beam.
+        for k in 0..4 {
+            let (x, y) = (if k % 2 == 0 { -wide } else { wide }, if k < 2 { -wide } else { wide });
+            let (from, to) = (vec3(at.x + x * 0.95, at.y + y * 0.95, foot + 0.1), vec3(at.x, at.y, foot + 2.0));
+            let way = to - from;
+            let turn = Turn3::about_z(way.ground().angle()) * Turn3::about(vec3(0.0, 1.0, 0.0), -trig::atan2(way.z, way.ground().length()));
+            d.block((from + to) * (0.5 * M), vec3(way.length(), 0.05, 0.05) * M, Color::hex(0x30_34_3a)).orient(turn).no_shadow();
+        }
+        d.block(vec3(at.x, at.y, (foot + 2.0 + 8.7) / 2.0) * M, vec3(0.08, 0.08, 6.7 - foot) * M, Color::hex(0x30_34_3a)).no_shadow();
+        d.block(vec3(at.x, at.y, foot + 2.05) * M, vec3(0.26, 0.26, 0.3) * M, Color::hex(0xd0_a0_34)).no_shadow();
+    }
+}
+
+/// The box that holds what hangs, with a crank on it.
+fn draw_winch(d: &mut DrawList, world: &World, hangs: bool) {
+    use crate::traps::Lamp;
+    let winch = world.ground().spots.winch;
+    let front = if world.ground().spots.ground == Ground::Pier { 0.16 } else { -0.16 };
+    d.block(winch.at_height(1.25) * M, vec3(0.42, 0.22, 0.5) * M, Color::hex(0x5a_60_66)).tag("winch", 0);
+    let spin = if hangs { 0.4 } else { world.tick as f32 * if matches!(world.traps.lamp, Lamp::Falls { .. }) { 0.6 } else { 0.0 } };
+    let crank = Turn3::about(vec3(0.0, 1.0, 0.0), spin);
+    d.block((winch + vec2(0.0, front)).at_height(1.25) * M, vec3(0.42, 0.05, 0.07) * M, Color::hex(0xc0_40_30)).orient(crank);
+}
+
+/// What was in the safe: the case, or a bag stuffed full.
+fn draw_case(d: &mut DrawList, world: &World, at: Vec3, turn: f32) {
+    if world.page().loot.count == 1 {
+        d.block(at * M, vec3(0.46, 0.12, 0.32) * M, Color::hex(0x7a_7c_80)).turn(turn).tag("case", 0);
+        return;
+    }
+    d.block(at * M, vec3(0.62, 0.3, 0.28) * M, Color::hex(0x3c_4a_34)).turn(turn).tag("case", 0);
+    for side in [-0.18f32, 0.18] {
+        let off = Vec2::from_angle(turn) * side;
+        d.block((at + off.at_height(0.0)) * M, vec3(0.06, 0.32, 0.3) * M, Color::hex(0xc8_b0_50)).turn(turn).no_shadow();
+    }
 }
 
 /// Where the two wait before the door while the book is open.
-pub fn waiting(seat: usize) -> Vec3 {
-    vec3(if seat == 0 { 29.63 } else { 30.42 }, 36.3, 0.03)
+pub fn waiting(world: &World, seat: usize) -> Vec3 {
+    let stage = &world.ground().spots.stage;
+    let right = (stage.to - stage.from).ground().normalized().perpendicular();
+    stage.stand + (right * if seat == 0 { -0.395 } else { 0.395 }).at_height(0.0)
 }
 
 /// The scene of a seat, opened and closed.
@@ -305,18 +433,19 @@ pub fn draw_from(world: &World, from: Vec3, to: Vec3, angle: f32, d: &mut DrawLi
 }
 
 fn draw_by(world: &World, seat: usize, camera: Camera3, d: &mut DrawList) {
-    let ground = place();
-    let horizon = world.tuning.bg_color;
+    let ground = world.ground();
+    let mood = &ground.spots.mood;
+    let horizon = if ground.spots.ground == Ground::Halden { world.tuning.bg_color } else { mood.horizon };
     let eye = camera.from * (1.0 / M);
     d.clear(horizon);
     d.scene(camera)
-        .light(LIGHT)
+        .light(mood.light)
         .soft()
-        .tint(TINT.0, TINT.1)
+        .tint(mood.warm, mood.shade)
         .haze(horizon, 26.0 * M, 70.0 * M)
-        .sky(Color::hex(0x0a_10_20), horizon)
+        .sky(mood.above, horizon)
         .shadows(13.0 * M);
-    draw_place(d, ground, &world.panes, eye);
+    draw_place(d, ground, &world.panes, eye, world.tick);
     draw_doors(d, world);
     draw_traps(d, world);
 
@@ -324,17 +453,18 @@ fn draw_by(world: &World, seat: usize, camera: Camera3, d: &mut DrawList) {
         draw_all(world, seat, d, eye);
     } else {
         // The two, before the door.
+        let stage = &ground.spots.stage;
         for (k, look) in world.looks.iter().enumerate().filter(|(k, _)| world.players[*k].is_some()) {
             let side = if k == 0 { -1.0 } else { 1.0 };
             let ready = matches!(world.phase, Phase::Book { ready } if ready[k]);
             let stance = Stance {
-                heading: std::f32::consts::FRAC_PI_2 + side * 0.22,
+                heading: (stage.from - stage.to).ground().angle() + side * 0.22,
                 look: side * -0.12,
                 hold: if ready { Hold::Pistol } else { Hold::Nothing },
                 clock: world.tick as f32 / 60.0 + k as f32,
                 ..Stance::STILL
             };
-            let at = waiting(k) * M;
+            let at = waiting(world, k) * M;
             // As they would go: the short gun in hand once ready, the long one slung.
             let (kit, pose) = (world.kit(k), pose(&stance));
             let gun = if ready { Some(crate::gear::GUNS[kit.side as usize].solid) } else { None };
@@ -349,7 +479,7 @@ fn draw_by(world: &World, seat: usize, camera: Camera3, d: &mut DrawList) {
 }
 
 fn draw_all(world: &World, seat: usize, d: &mut DrawList, eye: Vec3) {
-    let ground = place();
+    let ground = world.ground();
     let clock = world.tick as f32 / 60.0;
     // Who cannot be seen from here at all is left out.
     let seen = |at: Vec2, tall: f32| {
@@ -410,22 +540,31 @@ fn draw_all(world: &World, seat: usize, d: &mut DrawList, eye: Vec3) {
         }
     }
     draw_things(d, world, seat, eye);
+    let safe = ground.spots.safe;
     if world.drill.on && !world.drill.open {
         let shake = if world.drill.jammed { 0.0 } else { (world.tick % 3) as f32 * 0.006 };
-        let at = vec3(SAFE.x, SAFE.y - 0.32 + shake, 1.02);
+        let at = vec3(safe.x, safe.y - 0.32 + shake, 1.02);
         d.block(at * M, vec3(0.22, 0.42, 0.26) * M, Color::hex(0xb8_8a_20)).tag("drill", 0);
         let lamp = Color::hex(if world.drill.jammed { 0xff_40_30 } else { 0x60_ff_80 });
         d.block((at + vec3(0.0, 0.1, 0.17)) * M, vec3(0.07, 0.07, 0.07) * M, lamp).no_shadow().shine(1.0);
     }
     if world.drill.open {
         // The safe's door, swung aside, and what is in it.
-        d.block(vec3(51.35, 9.75, 0.78) * M, vec3(0.1, 1.1, 1.3) * M, Color::hex(0x3c_4a_48)).turn(0.35);
-        if world.case == Case::InSafe {
-            draw_case(d, vec3(SAFE.x, SAFE.y - 0.3, 0.9), 0.0);
+        d.block(vec3(safe.x + 0.95, safe.y + 0.05, 0.78) * M, vec3(0.1, 1.1, 1.3) * M, Color::hex(0x3c_4a_48)).turn(0.35);
+        let inside = world.cases.iter().filter(|case| **case == Case::InSafe).count();
+        for k in 0..inside {
+            draw_case(d, world, vec3(safe.x + 0.3 * (k % 2) as f32 - 0.12, safe.y - 0.3, 0.62 + 0.5 * (k / 2) as f32), 0.0);
         }
     }
-    if let Case::Floor { at } = world.case {
-        draw_case(d, at.at_height(0.17), 0.7);
+    for (k, case) in world.cases.iter().enumerate() {
+        if let Case::Floor { at } = case {
+            draw_case(d, world, at.at_height(0.17), 0.7 + k as f32);
+        }
+    }
+    // Those that are away lie in the boat.
+    for k in 0..world.cases.iter().filter(|case| **case == Case::Away).count() {
+        let out = world.page().exit.center();
+        draw_case(d, world, vec3(out.x + 2.0 - 0.5 * k as f32, out.y + 3.6, 0.9), 0.3 * k as f32);
     }
 }
 
@@ -447,10 +586,18 @@ fn draw_player(d: &mut DrawList, world: &World, seat: usize, player: &Player, cl
     let stance = player.stance(clock + seat as f32 * 2.3);
     let pose = pose(&stance);
     let at = player.pos.at_height(0.0) * M;
-    if (world.case == Case::With { seat: seat as u8 }) {
-        // The case hangs at the left hand's side.
-        let left = Vec2::from_angle(player.facing).perpendicular() * -0.42;
-        draw_case(d, (player.pos + left).at_height(0.66 - 0.3 * player.crouch), player.facing);
+    if world.carries(seat).is_some() {
+        let ahead = Vec2::from_angle(player.facing);
+        if world.page().loot.count == 1 {
+            // The case hangs at the left hand's side.
+            let left = ahead.perpendicular() * -0.42;
+            draw_case(d, world, (player.pos + left).at_height(0.66 - 0.3 * player.crouch), player.facing);
+        } else {
+            // A bag goes across the back.
+            let (bob, _) = trig::sin_cos(player.stride * std::f32::consts::TAU * 2.0);
+            let up = 1.2 - 0.38 * player.crouch + bob * 0.02 * (player.speed() / 3.0).min(1.0);
+            draw_case(d, world, (player.pos - ahead * 0.31).at_height(up), player.facing + std::f32::consts::FRAC_PI_2);
+        }
     }
     let gun = player.held().gun();
     let in_hand = stance.hold != Hold::Nothing;
@@ -459,6 +606,7 @@ fn draw_player(d: &mut DrawList, world: &World, seat: usize, player: &Player, cl
     draw_person(d, &look, at, &pose, in_hand.then_some(gun.solid), seat as u32);
     if let Some(long) = player.arms.iter().map(|arm| arm.gun()).find(|other| other.is_long())
         && !(in_hand && long.solid == gun.solid)
+        && !(world.page().loot.count > 1 && world.carries(seat).is_some())
     {
         draw_slung(d, long.solid, at, &pose, seat as u32);
     }
@@ -568,5 +716,5 @@ pub fn bearing(player: &Player, at: Vec2) -> f32 {
 
 /// Whether a player is where they may not be.
 pub fn trespasses(world: &World, player: &Player) -> bool {
-    player.trespasses(world.page(), room(player.pos))
+    player.trespasses(world.page(), world.ground().room(player.pos))
 }

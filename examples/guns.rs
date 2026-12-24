@@ -13,7 +13,8 @@ fn main() {
     let mut d = DrawList::new();
     d.clear(Color::hex(0x8a_90_98));
     let camera = Camera3::look(vec3(2.0, 60.0, 14.0), vec3(2.0, 0.0, 0.0)).angle(0.5).near(0.3);
-    d.scene(camera).light(assassins::view::LIGHT).soft().tint(assassins::view::TINT.0, assassins::view::TINT.1);
+    let mood = &assassins::gallery::SPOTS.mood;
+    d.scene(camera).light(mood.light).soft().tint(mood.warm, mood.shade);
     for (k, gun) in GUNS.iter().enumerate() {
         let at = vec3((k % 3) as f32 * 15.0 - 15.0, 0.0, 9.0 - (k / 3) as f32 * 5.0);
         d.solid(gun.solid, at).scale(1.4);

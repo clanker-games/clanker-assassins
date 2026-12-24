@@ -17,6 +17,8 @@ pub const RUN: f32 = 5.2;
 pub const CREEP: f32 = 1.5;
 pub const AIMING: f32 = 1.5;
 pub const DRAG: f32 = 1.2;
+/// What a bag over the shoulder leaves of any pace.
+pub const LADEN: f32 = 0.72;
 
 /// How long one who is down has before it is over, and how long alone.
 pub const BLEED: u32 = steps(40.0);
@@ -49,6 +51,8 @@ pub enum Task {
     Pour,
     /// The great lamp's winch.
     Winch,
+    /// One who looks at the sea from the edge of a quay.
+    Push { person: u8 },
 }
 
 impl Task {
@@ -72,6 +76,7 @@ impl Task {
             Task::Tin => 0.8,
             Task::Pour => 0.7,
             Task::Winch => 0.7,
+            Task::Push { .. } => 0.4,
         })
     }
 
@@ -135,7 +140,6 @@ pub struct Player {
     pub blind: u32,
     /// How many shoot at them now.
     pub drawn_foes: u8,
-    pub case: bool,
     /// Whether a guard knows them, in what they have on now.
     pub wanted: bool,
     /// The clothes they took from someone, and pass in.
@@ -182,7 +186,6 @@ impl Player {
             stoops: 0,
             blind: 0,
             drawn_foes: 0,
-            case: false,
             wanted: false,
             wears: None,
             poison: false,
@@ -223,12 +226,17 @@ impl Player {
         self.wears == Some(outfit) && !self.wanted
     }
 
+    /// Whether they pass for one of those who work there.
+    pub fn passes_as_staff(&self) -> bool {
+        self.passes_for(Outfit::Staff) || self.passes_for(Outfit::Docker)
+    }
+
     /// Whether they are where they may not be, on `page`.
     pub fn trespasses(&self, page: &Page, room: Room) -> bool {
-        let shut = if page.shut { room != Room::Street } else { !room.is_public() };
+        let shut = if page.shut { !room.is_street() } else { !room.is_public() };
         shut && !match self.wears {
             Some(Outfit::Guard) => true,
-            Some(Outfit::Staff) => !matches!(room, Room::Office | Room::Guards),
+            Some(Outfit::Staff | Outfit::Docker) => !room.is_private(),
             _ => false,
         }
     }
@@ -283,7 +291,7 @@ impl Player {
     }
 
     /// Moves them as `input` says; the walls are the caller's.
-    pub fn step_moves(&mut self, input: &Input, run: bool, aim: bool, look_speed: f32) {
+    pub fn step_moves(&mut self, input: &Input, run: bool, aim: bool, look_speed: f32, laden: bool) {
         let slow = 1.0 - 0.45 * self.aim;
         self.heading = wrapped(self.heading + f32::from(input.look.0) * look_speed * slow);
         self.tilt = (self.tilt - f32::from(input.look.1) * look_speed * slow).clamp(-1.1, 0.9);
@@ -306,6 +314,7 @@ impl Player {
         } else {
             WALK
         };
+        let pace = if laden { pace * LADEN } else { pace };
         let change = go * pace - self.vel;
         let most = 0.42;
         self.vel += if change.length() > most { change.normalized() * most } else { change };

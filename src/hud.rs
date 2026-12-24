@@ -6,7 +6,6 @@ use engine::prelude::*;
 use crate::minds::{GOES, TURNS};
 use crate::pages::{DRILL, PAGES, Way, pay, total};
 use crate::people::{Kind, Mind, steps};
-use crate::place::{SAFE, room};
 use crate::player::{Player, Task};
 use crate::view::{bearing, camera, on_canvas, trespasses};
 use crate::gear::Row;
@@ -122,8 +121,8 @@ fn book(world: &World, seat: usize, ready: [bool; 2], d: &mut DrawList) {
         line(d, at, &text, FADED);
         at += 10.0;
     }
-    let best = crate::pages::Tally::best(page.way);
-    line(d, 276.0, &format!("Pays up to {}", dollars(total(&pay(page.way, &best)))), PRINT);
+    let best = crate::pages::Tally::best(page);
+    line(d, 276.0, &format!("Pays up to {}", dollars(total(&pay(page, &best)))), PRINT);
     for k in 0..2 {
         let here = world.players[k].is_some();
         let (what, color) = match (here, ready[k]) {
@@ -134,7 +133,7 @@ fn book(world: &World, seat: usize, ready: [bool; 2], d: &mut DrawList) {
         };
         // Under their feet: who, in what, and whether they are ready.
         let camera = camera(world, seat);
-        let x = on_canvas(&camera, crate::view::waiting(k)).map_or(320.0, |on| on.x);
+        let x = on_canvas(&camera, crate::view::waiting(world, k)).map_or(320.0, |on| on.x);
         let look = world.looks[k];
         say_mid(d, x, 306.0, &if k == seat { format!("{}*", NAMES[k]) } else { NAMES[k].to_string() }, look.paint.color());
         if here {
@@ -184,7 +183,7 @@ fn over(world: &World, why: Option<&str>, paid: i32, d: &mut DrawList) {
         }
         y += 6.0;
     }
-    for (what, much) in pay(page.way, &world.tally) {
+    for (what, much) in pay(page, &world.tally) {
         d.text(vec2(28.0, y), what, if much == 0 { FADED } else { PRINT }).tag("hud", 0);
         let much = dollars(much);
         d.text(vec2(28.0, y + 10.0), much, if why.is_some() { FADED } else { STAMP }).tag("hud", 0);
@@ -370,17 +369,27 @@ fn marks(world: &World, seat: usize, player: &Player, camera: &Camera3, d: &mut 
         }
     }
     for trap in crate::traps::Trap::ALL.into_iter().filter(|trap| world.knows_of(seat, *trap)) {
-        pin(trap.at().at_height(1.5), trap.name(), DIM, true);
+        if let Some(at) = trap.at(&world.ground().spots) {
+            pin(at.at_height(1.5), trap.name(), DIM, true);
+        }
     }
     let page = world.page();
     if world.done() {
         let out = page.exit.center();
         pin(out.at_height(1.2), &format!("{} {}", page.exit_name, far(out)), GREEN, false);
     } else if page.way == Way::Loud {
-        match world.case {
-            Case::InSafe => pin(SAFE.at_height(1.7), &format!("safe {}", far(SAFE)), GREEN, false),
-            Case::Floor { at } => pin(at.at_height(0.6), &format!("case {}", far(at)), GREEN, false),
-            Case::With { .. } => {}
+        let safe = world.ground().spots.safe;
+        if world.cases.contains(&Case::InSafe) {
+            pin(safe.at_height(1.7), &format!("safe {}", far(safe)), GREEN, false);
+        }
+        for case in &world.cases {
+            if let Case::Floor { at } = case {
+                pin(at.at_height(0.6), &format!("{} {}", page.loot.name, far(*at)), GREEN, false);
+            }
+        }
+        if page.loot.count > 1 && world.carries(seat).is_some() {
+            let out = page.exit.center();
+            pin(out.at_height(1.2), &format!("{} {}", page.exit_name, far(out)), GREEN, false);
         }
     }
 }
@@ -392,6 +401,11 @@ fn asked(world: &World, player: &Player, d: &mut DrawList) {
     match page.way {
         Way::Quiet => {
             lines.push((format!("{}, and no one else", page.mark), world.tally.mark));
+            if let Some(sails) = page.sails.filter(|_| !world.tally.mark) {
+                let left = sails.saturating_sub(world.tally.steps) / 60;
+                let text = if left == 0 { "He goes aboard".to_string() } else { format!("The ferry sails in {}:{:02}", left / 60, left % 60) };
+                lines.push((text, false));
+            }
             if world.tally.mark {
                 lines.push((format!("Leave by {}", page.exit_name), false));
             }
@@ -399,15 +413,15 @@ fn asked(world: &World, player: &Player, d: &mut DrawList) {
         Way::Loud => {
             lines.push((format!("Kill {}", page.mark), world.tally.mark));
             let safe = if world.drill.open {
-                "Take the case".to_string()
+                if page.loot.count == 1 { "Take the case".to_string() } else { format!("Bags to {}: {} of {}", page.exit_name, world.tally.loot, page.loot.count) }
             } else if world.drill.jammed {
                 "The drill has jammed".to_string()
             } else if world.drill.on {
                 format!("Hold while it drills: {}", (DRILL - world.drill.turned.min(DRILL)) / 60)
             } else {
-                "Drill the safe in the store".to_string()
+                format!("Drill the safe in {}", world.ground().room(world.ground().spots.safe).name())
             };
-            lines.push((safe, matches!(world.case, Case::With { .. })));
+            lines.push((safe, world.tally.loot >= page.loot.least));
             if world.done() {
                 lines.push((format!("Get to {}", page.exit_name), false));
             }
@@ -432,7 +446,7 @@ fn asked(world: &World, player: &Player, d: &mut DrawList) {
             say_mid(d, 320.0, 21.0, &format!("wave {}", world.waves), DIM);
         }
     } else if world.people.iter().any(|person| person.calling.is_some() && person.is_up()) {
-        say_mid(d, 320.0, 10.0, "A guard is calling it in", AMBER);
+        say_mid(d, 320.0, 44.0, "A guard is calling it in", AMBER);
     }
     if world.leaving > 0 {
         say_mid(d, 320.0, 60.0, "GOING", GREEN);
@@ -443,13 +457,14 @@ fn asked(world: &World, player: &Player, d: &mut DrawList) {
 
 fn gauges(world: &World, player: &Player, d: &mut DrawList) {
     // Where they are, and whether they may be.
-    let here = room(player.pos).name();
+    let here = world.ground().room(player.pos).name();
     let shut = trespasses(world, player);
     say(d, vec2(10.0, 312.0), here, if shut { AMBER } else { DIM });
     let after = 10.0 + here.len() as f32 * 8.0 + 8.0;
     let passes = match player.wears {
         Some(Outfit::Guard) => "you pass for a guard",
         Some(Outfit::Staff) => "you pass for staff",
+        Some(Outfit::Docker) => "you pass for a docker",
         _ => "",
     };
     if !passes.is_empty() && !player.wanted && !shut {
@@ -496,16 +511,17 @@ fn hand(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
         Task::Pick { .. } => "pick the lock".to_string(),
         Task::Drill => "set the drill".to_string(),
         Task::Fix => "free the drill".to_string(),
-        Task::Take | Task::Lift => "take the case".to_string(),
+        Task::Take | Task::Lift => format!("take {} {}", if world.page().loot.count == 1 { "the" } else { "a" }, world.page().loot.name),
         Task::Grab { person: id } => format!("drag {}", person(id)),
         Task::Drop => "let go".to_string(),
-        Task::Hide { bin } => format!("hide them in the {}", crate::place::BINS[bin as usize].name),
+        Task::Hide { bin } => format!("hide them in the {}", world.ground().spots.bins[bin as usize].name),
         Task::Arm { drop } => format!("take the {}", world.drops.get(drop as usize).map_or("gun", |lies| lies.arm.gun().name)),
         Task::Fill { .. } => "fill up on rounds".to_string(),
         Task::Dress { .. } => "change".to_string(),
         Task::Tin => "take the rat poison".to_string(),
         Task::Pour => "pour it in his glass".to_string(),
-        Task::Winch => "let the lamp down".to_string(),
+        Task::Winch => "let it down".to_string(),
+        Task::Push { person: id } => format!("push {} in the sea", person(id)),
         Task::Finish { person: id } => format!("kill {}", person(id)),
     };
     let hold = if matches!(task, Task::Dress { .. }) { "{swap}" } else { "{use}" };

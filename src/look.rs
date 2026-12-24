@@ -28,10 +28,14 @@ pub enum Body {
     Four,
     Five,
     Six,
+    Roth,
+    Hale,
+    Dock0,
+    Dock1,
 }
 
 impl Body {
-    pub const ALL: [(Body, &'static str); 15] = [
+    pub const ALL: [(Body, &'static str); 19] = [
         (Body::Wren, "wren"),
         (Body::Sable, "sable"),
         (Body::Guard0, "guard_0"),
@@ -47,6 +51,10 @@ impl Body {
         (Body::Four, "four"),
         (Body::Five, "five"),
         (Body::Six, "six"),
+        (Body::Roth, "roth"),
+        (Body::Hale, "hale"),
+        (Body::Dock0, "dock_0"),
+        (Body::Dock1, "dock_1"),
     ];
 }
 
@@ -63,10 +71,12 @@ pub enum Outfit {
     Guard,
     Armor,
     Staff,
+    /// One who loads ships: a bright vest and a helmet's color.
+    Docker,
 }
 
 impl Outfit {
-    pub const ALL: [(Outfit, &'static str); 8] = [
+    pub const ALL: [(Outfit, &'static str); 9] = [
         (Outfit::Suit, "suit"),
         (Outfit::Knit, "knit"),
         (Outfit::Coat, "coat"),
@@ -75,6 +85,7 @@ impl Outfit {
         (Outfit::Guard, "guard"),
         (Outfit::Armor, "armor"),
         (Outfit::Staff, "staff"),
+        (Outfit::Docker, "docker"),
     ];
     /// How many of them come in every paint, and are a player's to wear.
     pub const PAINTED: usize = 5;
@@ -161,9 +172,14 @@ pub const GUARDS: [Look; 3] = [
 ];
 pub const HEAVIES: [Look; 2] =
     [look(Body::Heavy0, Outfit::Armor, Paint::Olive), look(Body::Heavy1, Outfit::Armor, Paint::Olive)];
-/// The names on the pages: Vale in a wine suit, Brandt in a long cream coat.
-pub const MARKS: [Look; 2] =
-    [look(Body::Vale, Outfit::Suit, Paint::Wine), look(Body::Brandt, Outfit::Coat, Paint::Cream)];
+/// The names on the pages: Vale in a wine suit, Brandt in a long cream coat, Roth in a
+/// teal one and Hale in orange.
+pub const MARKS: [Look; 4] = [
+    look(Body::Vale, Outfit::Suit, Paint::Wine),
+    look(Body::Brandt, Outfit::Coat, Paint::Cream),
+    look(Body::Roth, Outfit::Coat, Paint::Teal),
+    look(Body::Hale, Outfit::Hood, Paint::Orange),
+];
 /// Those who are only there.
 pub const GUESTS: [Look; 6] = [
     look(Body::One, Outfit::Dress, Paint::Orange),
@@ -173,8 +189,12 @@ pub const GUESTS: [Look; 6] = [
     look(Body::Five, Outfit::Hood, Paint::Wine),
     look(Body::Six, Outfit::Suit, Paint::Blue),
 ];
-pub const STAFF: [Look; 2] =
-    [look(Body::Five, Outfit::Staff, Paint::Charcoal), look(Body::Six, Outfit::Staff, Paint::Charcoal)];
+pub const STAFF: [Look; 4] = [
+    look(Body::Five, Outfit::Staff, Paint::Charcoal),
+    look(Body::Six, Outfit::Staff, Paint::Charcoal),
+    look(Body::Dock0, Outfit::Docker, Paint::Orange),
+    look(Body::Dock1, Outfit::Docker, Paint::Orange),
+];
 
 /// The bones whose parts are a body's own; the others' are the outfit's. The spine
 /// has none: the trunk hangs from the chest.

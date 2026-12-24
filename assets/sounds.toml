@@ -50,6 +50,8 @@ case = { preset = "chop", pitch = 0.9, energy = -29 }                           
 wave = { preset = "thunder_far", pitch = 0.9, energy = -24 }                           # more have come
 filled = { preset = "hand_bell", pitch = 0.8, energy = -25 }                           # a page is filled
 void = { preset = "bell", pitch = 0.45, energy = -23 }                                 # and one that is not
+bag_away = { preset = "thud", pitch = 1.1, energy = -27 }                             # a bag comes down in the boat
+splash = { preset = "splat", pitch = 0.6, stretch = 1.6, energy = -27 }               # someone goes into the sea
 page = { preset = "whoosh", pitch = 1.8, stretch = 0.6, energy = -31 }                 # a page turns
 
 [shot_quiet]          # a quiet pistol: a cough of gas, and the slide

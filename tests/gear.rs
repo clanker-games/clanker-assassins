@@ -5,7 +5,8 @@ use assassins::gear::{Arm, Armor, GEAR as ALL_GEAR, GUNS, Gear, HIDES, KITS, Kit
 use assassins::look::Outfit;
 use assassins::minds::SIGHT;
 use assassins::people::{Kind, Mind, steps};
-use assassins::place::{LAMP_AT, SAFE, WINCH, place};
+use assassins::gallery::{LAMP_AT, SAFE, WINCH};
+use assassins::place::{Ground, Place};
 use assassins::player::Task;
 use assassins::things::{CLOUD_FOR, RINGS, Thing};
 use assassins::traps::Lamp;
@@ -18,6 +19,10 @@ const LOUD: u8 = 1;
 const NORTH: f32 = -std::f32::consts::FRAC_PI_2;
 const EAST: f32 = 0.0;
 const WEST: f32 = std::f32::consts::PI;
+
+fn place() -> &'static Place {
+    assassins::place::place(Ground::Halden)
+}
 
 /// A page begun with the first of the two alone in it, at `at`, and the mark and
 /// `guards` of the page's guards, stood where they are told and calm for good.
@@ -302,7 +307,7 @@ fn a_charge_saves_the_drill_some_of_its_work_but_only_once() {
         let more = scene.world.drill.turned - before;
         assert_eq!(more > steps(10.0), first, "{more}");
     }
-    assert_eq!(scene.world.case, Case::InSafe);
+    assert_eq!(scene.world.cases, [Case::InSafe]);
 }
 
 #[test]

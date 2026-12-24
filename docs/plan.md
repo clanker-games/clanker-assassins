@@ -101,7 +101,7 @@ The owner's words of 2026-12-24 for this: "add guns, mechanics like throwing a r
 
 ## Clothes
 
-A guard's clothes, or the staff's, come off one who lies there (hold the button that changes guns). A guard's pass everywhere, a pistol in the hand and all; the staff's pass in the corridor, the store and the yard, and at the bar a hand over a glass is only work. They hold until someone is sure of the face: a guard within four and a half meters makes it out slowly, and in a house that is hunting, within eight. Clothes changed where no guard sees make a known face a new one. On the loud page they are a way in: until the bell goes, a man in a guard's clothes is a guard.
+A guard's clothes, or the staff's, come off one who lies there (hold the button that changes guns). A guard's pass everywhere, a pistol in the hand and all; the staff's pass in the corridor, the store and the yard, and at the bar a hand over a glass is only work. They hold until someone is sure of the face. A guard who has a stranger within four and a half meters grows doubtful and looks, but only one within two or so makes them out, so a guard can be walked past but not stood beside. In a house that is hunting it is eight meters. A docker's clothes, at the pier, pass wherever dockers work. Clothes changed where no guard sees make a known face a new one. On the loud page they are a way in: until the bell goes, a man in a guard's clothes is a guard.
 
 ## Bad luck
 
@@ -110,7 +110,12 @@ Every quiet page should have a death in it that looks like none. Whoever finds h
 - **His glass.** Rat poison stands on the cupboard in the staff corridor. Vale comes back to one glass at the bar, and the man behind it looks at it all evening, but turns his head for a noise. One throws, the other pours.
 - **The lamp.** It hangs over where he stops in the great hall, on one chain, from a winch on the other side of the wall. From the winch one cannot see him: the other says when. A shot or a rock at the chain does it too.
 
-Both are open to a loud page's guards as well.
+At Night Ferry there are two more:
+
+- **The rail.** He walks to the end of the quay to look at the sea, with his back to all. A hand between his shoulders, and there is no one there at all.
+- **The load.** He takes a last look at his cargo under the crane, inside a fence where a suit has no business. A docker has, and one works alone in the baggage room.
+
+What hangs, falls on a loud page too, on whoever is under it.
 
 A loud page has the same tenth more for a pair of whom neither went down.
 
@@ -130,6 +135,13 @@ A loud page is a fight with people who mean to win it (`minds.rs`):
 - **Private View**, quiet. An evening showing. Augustin Vale sells pictures that were taken from people who can no longer ask for them. He goes round his guests, takes a glass at the bar and goes to his office to be alone.
 - **Closing Time**, loud. The same house, shut. Dario Brandt has bought the back rooms and what is in the safe, and brought his own men. Kill him, open the safe, take the case, and get to the van.
 
+## The second place
+
+**Pier Nine**, the ferry terminal of the same city, at first light: the road, a ticket hall, a waiting hall with a buffet, a baggage room and the harbormaster's office, the quay with the ferry at it, and behind a fence the berth with its crane, a yard of steel boxes and the customs shed. A fence stops whoever walks and not who looks or shoots. This plan made it up, with its names, in the night of 2026-12-24, when the owner asked for "anything you can think of". Two pages:
+
+- **Night Ferry**, quiet. Casimir Roth ships people in steel boxes and is paid whether they arrive or not. He sails in seven minutes, and once he is aboard the page is void: a quiet page with a clock on it, where the first one gives all the time there is.
+- **Dead Freight**, loud. The gates are shut and a year of Viktor Hale's takings goes out. Kill him, drill the safe in the customs shed, and carry bags to a boat at the berth: four of them, one each at a time, and whoever has one is slow. Two fill the page and each more pays, so the two choose at the boat, with more coming all the while, whether to go back.
+
 ## What comes after
 
-Not begun, and the owner's to choose: more pages for the gallery, a second place, things bought with the pay, and pages that may be done either way for a different price.
+Not begun, and the owner's to choose: more pages for both places, a third place, things bought with the pay, and pages that may be done either way for a different price.

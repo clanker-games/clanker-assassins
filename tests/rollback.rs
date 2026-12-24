@@ -74,3 +74,11 @@ fn two_machines_at_a_quiet_page_end_on_one_world() {
     let world = ends_as_one(0, 60 * 45);
     assert!(world.alarm.is_none() && world.left().count() == 2);
 }
+
+#[test]
+fn two_machines_at_the_pier_end_on_one_world() {
+    let world = ends_as_one(2, 60 * 45);
+    assert!(world.alarm.is_none() && world.left().count() == 2);
+    let world = ends_as_one(3, 60 * 45);
+    assert!(world.tally.guards >= 3 && world.alarm.is_some(), "{:?}", world.tally);
+}

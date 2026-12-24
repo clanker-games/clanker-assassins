@@ -1,7 +1,8 @@
-//! The Halden Gallery: its walls, its doors and what stands in it, all of it
-//! boxes, with what stops a step, what stops an eye or a shot, and the ways
-//! through it. It never changes in a match but for its doors, whose state is the
-//! world's. Lengths are meters: x to the east, y to the south, z up.
+//! A place: its walls, its doors and what stands in it, all of it boxes, with what
+//! stops a step, what stops an eye or a shot, and the ways through it. It never
+//! changes in a match but for its doors, whose state is the world's. `gallery` and
+//! `pier` have each place's own. Lengths are meters: x to the east, y to the south,
+//! z up.
 
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
@@ -10,11 +11,10 @@ use std::sync::OnceLock;
 use engine::prelude::*;
 use serde::{Deserialize, Serialize};
 
+use crate::{gallery, pier};
+
 /// Units of the scene a meter.
 pub const M: f32 = 8.0;
-/// The lot, in meters.
-pub const WIDE: f32 = 60.0;
-pub const DEEP: f32 = 46.0;
 /// How high a wall and a door are, and how thick a wall.
 pub const WALL: f32 = 3.6;
 pub const DOOR: f32 = 2.25;
@@ -43,6 +43,21 @@ pub enum Stuff {
     Rubber,
     Safe,
     Glass,
+    /// Walls of a terminal and of its rooms, and of a shed.
+    Panel,
+    Tile,
+    Rust,
+    Steel,
+    Orange,
+    Yellow,
+    Boat,
+    Curb,
+    /// A box as ships carry them, of a color by its number.
+    Container(u8),
+    /// Wire: it stops a step, and no eye and no shot.
+    Fence,
+    /// The sea. No one walks on it, and it is drawn lower than it is.
+    Water,
 }
 
 /// A box that stands in the place.
@@ -104,16 +119,40 @@ pub enum Room {
     Office,
     Guards,
     Store,
+    Road,
+    Tickets,
+    Waiting,
+    Baggage,
+    Harbormaster,
+    Service,
+    Quay,
+    Point,
+    Berth,
+    Boxes,
+    Shed,
+    Sea,
 }
 
 impl Room {
     /// Whether a guest may be there while the house is open.
     pub fn is_public(self) -> bool {
-        matches!(self, Room::Street | Room::Garden | Room::Foyer | Room::Hall | Room::West | Room::East)
+        matches!(self, Room::Street | Room::Garden | Room::Foyer | Room::Hall | Room::West | Room::East | Room::Road
+            | Room::Tickets | Room::Waiting | Room::Quay | Room::Point)
+    }
+
+    /// Whether even those who work there keep out of it.
+    pub fn is_private(self) -> bool {
+        matches!(self, Room::Office | Room::Guards | Room::Harbormaster)
+    }
+
+    /// Open to all, even where the house is shut.
+    pub fn is_street(self) -> bool {
+        matches!(self, Room::Street | Room::Road)
     }
 
     pub fn is_inside(self) -> bool {
-        !matches!(self, Room::Street | Room::Garden | Room::Lane | Room::Yard)
+        !matches!(self, Room::Street | Room::Garden | Room::Lane | Room::Yard | Room::Road | Room::Service | Room::Quay
+            | Room::Point | Room::Berth | Room::Boxes | Room::Sea)
     }
 
     pub fn name(self) -> &'static str {
@@ -130,34 +169,20 @@ impl Room {
             Room::Office => "the office",
             Room::Guards => "the guards' room",
             Room::Store => "the store",
+            Room::Road => "Harbor Road",
+            Room::Tickets => "the ticket hall",
+            Room::Waiting => "the waiting hall",
+            Room::Baggage => "the baggage room",
+            Room::Harbormaster => "the harbormaster's",
+            Room::Service => "the service way",
+            Room::Quay => "the quay",
+            Room::Point => "the end of the quay",
+            Room::Berth => "the berth",
+            Room::Boxes => "the yard",
+            Room::Shed => "the customs shed",
+            Room::Sea => "the sea",
         }
     }
-}
-
-/// Each room's box on the floor, those inside before those round them.
-const ROOMS: [(Room, [f32; 4]); 12] = [
-    (Room::Office, [8.0, 8.0, 20.0, 15.0]),
-    (Room::Corridor, [20.0, 8.0, 40.0, 12.0]),
-    (Room::Guards, [40.0, 8.0, 45.5, 15.0]),
-    (Room::Store, [45.5, 8.0, 52.0, 15.0]),
-    (Room::Hall, [20.0, 12.0, 40.0, 24.0]),
-    (Room::Foyer, [20.0, 24.0, 40.0, 32.0]),
-    (Room::West, [8.0, 15.0, 20.0, 32.0]),
-    (Room::East, [40.0, 15.0, 52.0, 32.0]),
-    (Room::Lane, [0.0, 0.0, 60.0, 8.0]),
-    (Room::Street, [0.0, 32.0, 60.0, 46.0]),
-    (Room::Garden, [0.0, 8.0, 8.0, 32.0]),
-    (Room::Yard, [52.0, 8.0, 60.0, 32.0]),
-];
-
-pub fn room(at: Vec2) -> Room {
-    (ROOMS.iter())
-        .find(|(_, [x0, y0, x1, y1])| at.x >= *x0 && at.x < *x1 && at.y >= *y0 && at.y < *y1)
-        .map_or(Room::Street, |(room, _)| *room)
-}
-
-pub fn rooms() -> impl Iterator<Item = (Room, Rect)> {
-    ROOMS.iter().map(|(room, [x0, y0, x1, y1])| (*room, Rect::new(*x0, *y0, x1 - x0, y1 - y0)))
 }
 
 /// Something in the place that a hand works at.
@@ -167,27 +192,78 @@ pub struct Spot {
     pub name: &'static str,
 }
 
-/// The safe in the store, by its front.
-pub const SAFE: Vec2 = vec2(50.4, 9.7);
-/// Bins and hampers a body goes into.
-pub const BINS: [Spot; 4] = [
-    Spot { at: vec2(21.7, 9.6), name: "hamper" },
-    Spot { at: vec2(25.2, 2.2), name: "dumpster" },
-    Spot { at: vec2(1.9, 21.0), name: "compost bin" },
-    Spot { at: vec2(47.0, 9.5), name: "packing crate" },
-];
-/// Heaps of stones, where a pocket is filled with rocks.
-pub const STONES: [Vec2; 5] = [vec2(4.4, 11.4), vec2(4.4, 25.2), vec2(21.0, 5.6), vec2(56.0, 9.6), vec2(24.6, 34.4)];
-/// What looks like bad luck: a tin in the staff corridor's cupboard, the mark's glass
-/// on the bar, the great lamp over the hall's west side, and the winch that holds it,
-/// on the other side of the wall.
-pub const TIN: Vec2 = vec2(34.0, 9.05);
-pub const GLASS_AT: Vec3 = vec3(37.12, 14.6, 1.12);
-pub const LAMP_AT: Vec2 = vec2(27.3, 19.8);
-pub const WINCH: Vec2 = vec2(24.2, 11.75);
-/// Where the two leave: a car in the street, or a van in the yard.
-pub const CAR: Rect = Rect { x: 3.0, y: 37.0, w: 10.0, h: 6.5 };
-pub const VAN: Rect = Rect { x: 52.6, y: 18.5, w: 7.0, h: 9.0 };
+/// Which place.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Ground {
+    Halden,
+    Pier,
+}
+
+/// The room where a mark is alone, and where whoever minds him waits meanwhile.
+#[derive(Clone, Copy, Debug)]
+pub struct Alone {
+    pub room: Room,
+    pub post: Vec2,
+    pub facing: f32,
+}
+
+/// The light of a place: its sky at the horizon and above, the way toward the light,
+/// and the colors of the light and of the shade.
+#[derive(Clone, Copy, Debug)]
+pub struct Mood {
+    pub horizon: Color,
+    pub above: Color,
+    pub light: Vec3,
+    pub warm: Color,
+    pub shade: Color,
+}
+
+/// Where the two stand while the book is open, the middle between them, and where
+/// they are seen from.
+#[derive(Clone, Copy, Debug)]
+pub struct Stage {
+    pub from: Vec3,
+    pub to: Vec3,
+    pub stand: Vec3,
+}
+
+/// What is where in a place, for the rules and for the picture.
+#[derive(Clone, Copy, Debug)]
+pub struct Spots {
+    pub ground: Ground,
+    pub wide: f32,
+    pub deep: f32,
+    /// Each room's box on the floor, those inside before those round them.
+    pub rooms: &'static [(Room, [f32; 4])],
+    /// Where the safe of a loud page is, by its front.
+    pub safe: Vec2,
+    /// Bins and hampers a body goes into.
+    pub bins: &'static [Spot],
+    /// Heaps of stones, where a pocket is filled with rocks.
+    pub stones: &'static [Vec2],
+    /// Where those who come on a loud page come in.
+    pub come_in: [Vec2; 4],
+    /// The way out for whoever is only there, and where they are gone: to the west of
+    /// it and to the east.
+    pub front: Vec2,
+    pub flees: [Vec2; 2],
+    pub alone: &'static [Alone],
+    /// What looks like bad luck: what hangs and what holds it, a tin of poison and
+    /// the mark's own glass, and an edge he looks at the sea from. The foot of what
+    /// hangs is `hangs` up, and it is `wide_lamp` each way.
+    pub lamp: Vec2,
+    pub hangs: f32,
+    pub wide_lamp: f32,
+    pub edge: Option<Vec2>,
+    pub winch: Vec2,
+    pub tin: Option<Vec2>,
+    pub glass: Option<Vec3>,
+    pub stage: Stage,
+    /// Street lamps.
+    pub lights: &'static [Vec2],
+    pub mood: Mood,
+}
 
 /// A picture on a wall, or another thing with no body.
 #[derive(Clone, Copy, Debug)]
@@ -206,10 +282,15 @@ pub enum Trim {
     Carpet,
     Skirting,
     Line,
+    /// A flat stretch of ground of a color of its own.
+    Slab(u32),
+    /// A thin mark of one.
+    Paint(u32),
 }
 
 /// The place, made once.
 pub struct Place {
+    pub spots: Spots,
     pub solids: Vec<Solid>,
     pub doors: Vec<Door>,
     pub hung: Vec<Hung>,
@@ -217,40 +298,43 @@ pub struct Place {
     pub panes: Vec<(Vec3, Vec3)>,
     /// Which cells of the grid a person can stand in.
     open: Vec<bool>,
+    columns: usize,
+    rows: usize,
     /// Where one stands to fight from behind something low.
     pub covers: Vec<Vec2>,
 }
 
 /// The cells of the ways' grid, half a meter a side.
 const CELL: f32 = 0.5;
-const COLUMNS: usize = (WIDE / CELL) as usize;
-const ROWS: usize = (DEEP / CELL) as usize;
 
-enum Gap {
+/// A gate in a fence: from, to, and the name of its leaf and whether that is locked.
+pub type Gate = (f32, f32, Option<(&'static str, bool)>);
+
+pub enum Gap {
     /// Nothing in it, to the height of a door.
     Open,
     Window,
     Leaf(&'static str, bool),
 }
 
-struct Building {
-    solids: Vec<Solid>,
-    doors: Vec<Door>,
-    hung: Vec<Hung>,
+pub struct Building {
+    pub solids: Vec<Solid>,
+    pub doors: Vec<Door>,
+    pub hung: Vec<Hung>,
 }
 
 impl Building {
-    fn solid(&mut self, low: Vec3, high: Vec3, stuff: Stuff) {
+    pub fn solid(&mut self, low: Vec3, high: Vec3, stuff: Stuff) {
         self.solids.push(Solid { low, high, stuff });
     }
 
     /// A box on the floor from corner to corner, `tall` high.
-    fn stand(&mut self, [x0, y0, x1, y1]: [f32; 4], tall: f32, stuff: Stuff) {
+    pub fn stand(&mut self, [x0, y0, x1, y1]: [f32; 4], tall: f32, stuff: Stuff) {
         self.solid(vec3(x0, y0, 0.0), vec3(x1, y1, tall), stuff);
     }
 
     /// A wall along x or along y at `at`, from `from` to `to`, with gaps in it.
-    fn wall(&mut self, across: bool, at: f32, from: f32, to: f32, stuff: Stuff, gaps: &[(f32, f32, Gap)]) {
+    pub fn wall(&mut self, across: bool, at: f32, from: f32, to: f32, stuff: Stuff, gaps: &[(f32, f32, Gap)]) {
         let half = THICK / 2.0;
         let piece = |a: f32, b: f32, low: f32, high: f32| {
             if across {
@@ -296,8 +380,33 @@ impl Building {
         self.solid(low, high, stuff);
     }
 
+    /// Wire on posts, along x or y at `at`, with gates in it: open, or with a leaf.
+    pub fn fence(&mut self, across: bool, at: f32, from: f32, to: f32, gates: &[Gate]) {
+        let piece = |a: f32, b: f32| if across { [a, at - 0.05, b, at + 0.05] } else { [at - 0.05, a, at + 0.05, b] };
+        let mut here = from;
+        for (a, b, leaf) in gates {
+            self.stand(piece(here, *a), DOOR, Stuff::Fence);
+            if let Some((name, locked)) = leaf {
+                let [x0, y0, x1, y1] = piece(*a, *b);
+                self.doors.push(Door { low: vec2(x0, y0), high: vec2(x1, y1), across, locked: *locked, name });
+            }
+            here = *b;
+        }
+        self.stand(piece(here, to), DOOR, Stuff::Fence);
+    }
+
+    /// A car along x, from its corner to the north west.
+    pub fn car(&mut self, x: f32, y: f32, long: f32) {
+        use Stuff::{Car, Rubber};
+        self.solid(vec3(x, y, 0.28), vec3(x + long, y + 1.9, 0.95), Car);
+        self.solid(vec3(x + 1.0, y + 0.15, 0.95), vec3(x + long - 0.7, y + 1.75, 1.45), Car);
+        for (w, side) in [(0.8, y - 0.05), (0.8, y + 1.7), (long - 0.9, y - 0.05), (long - 0.9, y + 1.7)] {
+            self.solid(vec3(x + w - 0.33, side, 0.0), vec3(x + w + 0.33, side + 0.24, 0.66), Rubber);
+        }
+    }
+
     /// A picture on the wall at `at`, facing the way `out` along x or y.
-    fn picture(&mut self, at: Vec2, out: Vec2, wide: f32, tall: f32, number: u8) {
+    pub fn picture(&mut self, at: Vec2, out: Vec2, wide: f32, tall: f32, number: u8) {
         let flat = |deep: f32, more: f32| {
             let along = vec2(out.y.abs(), out.x.abs());
             let size = along * (wide + more) + vec2(out.x.abs(), out.y.abs()) * deep;
@@ -309,223 +418,19 @@ impl Building {
     }
 
     /// A plinth with a thing on it.
-    fn plinth(&mut self, at: Vec2, tall: f32, stuff: Stuff) {
+    pub fn plinth(&mut self, at: Vec2, tall: f32, stuff: Stuff) {
         self.stand([at.x - 0.35, at.y - 0.35, at.x + 0.35, at.y + 0.35], 1.0, Stuff::Marble);
         self.solid(vec3(at.x - 0.16, at.y - 0.16, 1.0), vec3(at.x + 0.16, at.y + 0.16, 1.0 + tall * 0.55), stuff);
         self.solid(vec3(at.x - 0.1, at.y - 0.22, 1.0 + tall * 0.55), vec3(at.x + 0.12, at.y + 0.1, 1.0 + tall), stuff);
     }
 }
 
-fn build() -> Building {
-    use Gap::{Leaf, Open, Window};
-    use Stuff::{Brick, Bronze, Car, Cloth, Crate, DarkWood, Hedge, Marble, Metal, Plaster, Rubber, Safe, Stone, Van, Wood};
-    let mut b = Building { solids: Vec::new(), doors: Vec::new(), hung: Vec::new() };
-
-    // The house's outside.
-    b.wall(true, 32.0, 8.0, 52.0, Stone, &[
-        (11.0, 13.0, Window), (15.0, 17.0, Window), (22.0, 25.0, Window),
-        (28.8, 31.2, Leaf("front", false)),
-        (35.0, 38.0, Window), (43.0, 45.0, Window), (47.0, 49.0, Window),
-    ]);
-    b.wall(true, 8.0, 8.0, 52.0, Stone, &[(11.0, 13.5, Window), (37.0, 38.2, Leaf("service", true))]);
-    b.wall(false, 8.0, 8.15, 31.85, Stone, &[
-        (18.0, 20.0, Window), (23.0, 24.2, Leaf("garden", false)), (27.0, 29.0, Window),
-    ]);
-    b.wall(false, 52.0, 8.15, 31.85, Stone, &[
-        (10.4, 13.4, Leaf("dock", true)), (19.0, 21.0, Window), (26.0, 28.0, Window),
-    ]);
-
-    // Its rooms.
-    b.wall(true, 24.0, 20.15, 39.85, Plaster, &[(26.0, 34.0, Open)]);
-    b.wall(false, 20.0, 8.15, 31.85, Plaster, &[
-        (9.6, 10.8, Leaf("office", false)), (17.0, 20.0, Open), (27.0, 30.0, Open),
-    ]);
-    b.wall(true, 15.0, 8.15, 19.85, Plaster, &[(16.6, 17.8, Leaf("private", true))]);
-    b.wall(false, 40.0, 8.15, 31.85, Plaster, &[
-        (9.4, 10.6, Leaf("guards", false)), (17.0, 20.0, Open), (27.0, 30.0, Open),
-    ]);
-    b.wall(true, 12.0, 20.15, 39.85, Plaster, &[(29.4, 30.6, Leaf("staff", false))]);
-    b.wall(true, 15.0, 40.15, 51.85, Plaster, &[(43.0, 44.2, Leaf("guards' stair", false))]);
-    b.wall(false, 45.5, 8.15, 14.85, Plaster, &[(12.4, 13.6, Leaf("store", false))]);
-
-    // Round the lot.
-    b.wall(true, 0.0, 0.0, 60.0, Brick, &[]);
-    b.wall(true, 46.0, 0.0, 60.0, Brick, &[]);
-    b.wall(false, 0.0, 0.15, 45.85, Brick, &[]);
-    b.wall(false, 60.0, 0.15, 45.85, Brick, &[]);
-    b.wall(true, 8.0, 0.15, 7.85, Brick, &[(3.0, 5.0, Open)]);
-    b.wall(true, 32.0, 0.15, 7.85, Brick, &[(3.0, 5.0, Open)]);
-    b.wall(true, 32.0, 52.15, 59.85, Brick, &[(54.5, 57.5, Open)]);
-
-    // The great hall: four columns, a bronze in the middle and a bar.
-    for (x, y) in [(24.0, 15.4), (36.0, 15.4), (24.0, 20.8), (36.0, 20.8)] {
-        b.stand([x - 0.34, y - 0.34, x + 0.34, y + 0.34], WALL, Marble);
-        b.solid(vec3(x - 0.48, y - 0.48, 0.0), vec3(x + 0.48, y + 0.48, 0.24), Marble);
-    }
-    b.stand([28.7, 16.8, 31.3, 19.4], 0.55, Marble);
-    b.solid(vec3(29.5, 17.5, 0.55), vec3(30.5, 18.7, 1.5), Bronze);
-    b.solid(vec3(29.7, 17.8, 1.5), vec3(30.3, 18.4, 2.7), Bronze);
-    b.solid(vec3(29.2, 17.95, 1.9), vec3(30.8, 18.25, 2.2), Bronze);
-    b.stand([36.9, 13.0, 37.6, 16.4], 1.12, DarkWood);
-    b.stand([39.3, 12.8, 39.8, 16.6], 2.1, DarkWood);
-    b.stand([20.4, 21.2, 20.9, 23.0], 0.46, Wood);
-
-    // The foyer.
-    b.stand([33.6, 26.4, 36.8, 27.2], 1.1, DarkWood);
-    b.stand([22.0, 25.4, 24.4, 26.1], 0.46, Wood);
-    b.stand([20.4, 30.9, 21.3, 31.7], 0.7, Hedge);
-    b.stand([38.7, 30.9, 39.6, 31.7], 0.7, Hedge);
-    b.stand([38.2, 24.4, 39.6, 25.2], 1.5, DarkWood);
-
-    // The west gallery: two walls that stand alone, plinths and a bench.
-    b.stand([13.6, 18.4, 13.9, 21.6], 2.9, Plaster);
-    b.stand([13.6, 25.0, 13.9, 28.4], 2.9, Plaster);
-    b.plinth(vec2(10.4, 20.0), 0.7, Bronze);
-    b.plinth(vec2(17.0, 25.5), 0.8, Marble);
-    b.plinth(vec2(10.2, 30.4), 0.6, Bronze);
-    b.stand([15.6, 19.0, 16.1, 21.0], 0.46, Wood);
-    b.stand([10.6, 25.6, 11.1, 27.6], 0.46, Wood);
-
-    // The east gallery.
-    b.stand([43.8, 20.4, 48.4, 20.7], 2.9, Plaster);
-    b.stand([43.8, 25.6, 48.4, 25.9], 2.9, Plaster);
-    b.plinth(vec2(42.0, 23.2), 0.8, Bronze);
-    b.plinth(vec2(50.0, 23.2), 0.7, Marble);
-    b.plinth(vec2(46.0, 17.2), 0.6, Bronze);
-    b.stand([45.0, 23.0, 47.2, 23.5], 0.46, Wood);
-    b.stand([45.0, 28.6, 47.2, 29.1], 0.46, Wood);
-
-    // The office.
-    b.stand([10.4, 10.6, 12.8, 11.5], 0.78, DarkWood);
-    b.stand([11.2, 9.4, 11.9, 10.0], 1.05, Rubber);
-    b.stand([8.2, 12.6, 8.7, 14.6], 2.3, DarkWood);
-    b.stand([14.4, 8.2, 18.0, 8.7], 2.3, DarkWood);
-    b.stand([15.0, 11.4, 15.9, 13.4], 0.8, Cloth);
-    b.stand([12.6, 14.1, 14.6, 14.8], 0.8, Cloth);
-
-    // The staff corridor.
-    b.stand([21.2, 8.25, 22.3, 9.1], 1.0, Cloth);
-    b.stand([25.4, 11.2, 27.4, 11.8], 1.0, Metal);
-    b.stand([33.2, 8.25, 34.8, 8.9], 2.0, Metal);
-
-    // The guards' room and the store.
-    b.stand([41.6, 11.6, 43.2, 12.6], 0.75, Wood);
-    b.stand([44.7, 8.3, 45.3, 11.2], 2.0, Metal);
-    b.stand([49.8, 8.2, 51.2, 9.2], 1.5, Safe);
-    b.stand([46.3, 8.3, 47.7, 9.0], 1.0, Crate);
-    b.stand([48.3, 13.2, 50.0, 14.7], 1.6, Crate);
-    b.stand([50.4, 13.7, 51.5, 14.7], 1.0, Crate);
-    b.stand([46.0, 10.2, 46.9, 11.4], 1.2, Crate);
-
-    // The garden: hedges and a compost bin.
-    b.stand([2.6, 10.6, 3.4, 16.0], 1.15, Hedge);
-    b.stand([5.2, 13.0, 6.0, 20.6], 1.15, Hedge);
-    b.stand([2.6, 23.4, 3.4, 29.0], 1.15, Hedge);
-    b.stand([5.2, 26.4, 6.0, 30.0], 1.15, Hedge);
-    b.stand([0.4, 20.2, 1.4, 21.8], 1.1, Wood);
-
-    // The lane.
-    b.stand([24.0, 0.4, 26.4, 1.6], 1.4, Metal);
-    b.stand([14.0, 5.6, 15.6, 7.0], 1.2, Crate);
-    b.stand([31.0, 2.6, 33.0, 4.0], 1.3, Crate);
-    b.stand([42.0, 4.8, 44.2, 6.2], 1.3, Crate);
-    b.stand([17.0, 0.4, 18.6, 1.4], 1.2, Crate);
-
-    // The yard, with the van.
-    b.stand([55.4, 20.0, 57.5, 25.2], 2.3, Van);
-    b.stand([55.4, 25.2, 57.5, 26.5], 1.35, Van);
-    b.stand([53.0, 14.6, 54.6, 16.4], 1.3, Crate);
-    b.stand([58.0, 11.0, 59.6, 13.0], 1.3, Crate);
-    b.stand([57.6, 28.2, 59.4, 30.0], 1.3, Crate);
-    b.stand([53.0, 28.6, 54.0, 30.0], 1.2, Metal);
-
-    // The street: cars, planters by the door, and stone blocks.
-    for (x, long) in [(5.4, 4.6), (16.0, 4.4), (40.0, 4.6), (50.0, 4.4)] {
-        b.solid(vec3(x, 40.6, 0.28), vec3(x + long, 42.5, 0.95), Car);
-        b.solid(vec3(x + 1.0, 40.75, 0.95), vec3(x + long - 0.7, 42.35, 1.45), Car);
-        for (w, side) in [(0.8, 40.55), (0.8, 42.3), (long - 0.9, 40.55), (long - 0.9, 42.3)] {
-            b.solid(vec3(x + w - 0.33, side, 0.0), vec3(x + w + 0.33, side + 0.24, 0.66), Rubber);
-        }
-    }
-    for x in [26.6, 32.4] {
-        b.stand([x, 32.9, x + 1.0, 33.9], 0.9, Stone);
-        b.solid(vec3(x + 0.1, 33.0, 0.9), vec3(x + 0.9, 33.8, 1.6), Hedge);
-    }
-    for x in [22.0, 28.0, 34.0, 38.0] {
-        b.stand([x, 37.4, x + 0.6, 38.0], 0.8, Stone);
-    }
-
-    // Pictures: on the walls of the galleries, the hall and the foyer.
-    let (north, south, east, west) = (vec2(0.0, -1.0), vec2(0.0, 1.0), vec2(1.0, 0.0), vec2(-1.0, 0.0));
-    let mut number = 0;
-    let mut hang = |b: &mut Building, at: Vec2, out: Vec2, wide: f32, tall: f32| {
-        b.picture(at, out, wide, tall, number);
-        number = (number + 1) % 12;
-    };
-    for (x, wide) in [(9.8, 1.4), (12.6, 1.8), (15.2, 1.1)] {
-        hang(&mut b, vec2(x, 15.0), south, wide, 1.2);
-    }
-    for (y, wide) in [(21.6, 1.6), (25.6, 1.6), (30.8, 1.2)] {
-        hang(&mut b, vec2(8.0, y), east, wide, 1.3);
-    }
-    for (y, wide) in [(22.2, 1.9), (25.0, 1.5)] {
-        hang(&mut b, vec2(20.0, y), west, wide, 1.3);
-        hang(&mut b, vec2(40.0, y), east, wide, 1.4);
-    }
-    for y in [20.0, 26.7] {
-        hang(&mut b, vec2(13.75, y), east, 1.9, 1.4);
-        hang(&mut b, vec2(13.75, y), west, 1.9, 1.4);
-    }
-    for y in [20.55, 25.75] {
-        hang(&mut b, vec2(46.1, y), south, 2.6, 1.5);
-        hang(&mut b, vec2(46.1, y), north, 2.6, 1.5);
-    }
-    for (y, wide) in [(17.0, 1.4), (23.4, 1.8), (30.0, 1.4)] {
-        hang(&mut b, vec2(52.0, y), west, wide, 1.3);
-    }
-    for x in [22.2, 25.8, 33.6] {
-        hang(&mut b, vec2(x, 12.0), south, 2.2, 1.5);
-    }
-    for x in [22.4, 37.2] {
-        hang(&mut b, vec2(x, 24.0), north, 2.0, 1.4);
-        hang(&mut b, vec2(x, 24.0), south, 1.6, 1.2);
-    }
-    hang(&mut b, vec2(20.0, 13.2), east, 1.2, 1.4);
-
-    // Lamps under the ceilings, a carpet from the door to the hall, and lines on
-    // the street.
-    for (x0, x1, y) in [
-        (10.0, 18.0, 18.6), (10.0, 18.0, 23.4), (10.0, 18.0, 28.8), (42.0, 50.0, 18.2), (42.0, 50.0, 23.2),
-        (42.0, 50.0, 28.4), (23.0, 37.0, 14.2), (23.0, 37.0, 22.2), (23.0, 37.0, 28.4), (11.0, 17.0, 11.6),
-        (22.0, 38.0, 10.0), (41.6, 44.4, 10.6), (47.0, 50.6, 11.6),
-    ] {
-        b.hung.push(Hung {
-            at: vec3((x0 + x1) / 2.0, y, WALL - 0.06),
-            size: vec3(x1 - x0, 0.22, 0.08),
-            kind: Trim::Lamp,
-        });
-    }
-    b.hung.push(Hung { at: vec3(30.0, 28.6, 0.012), size: vec3(2.2, 6.4, 0.024), kind: Trim::Carpet });
-    b.hung.push(Hung { at: vec3(30.0, 22.0, 0.012), size: vec3(2.2, 4.6, 0.024), kind: Trim::Carpet });
-    for k in 0..12 {
-        b.hung.push(Hung { at: vec3(2.6 + k as f32 * 5.0, 39.3, 0.008), size: vec3(2.4, 0.14, 0.016), kind: Trim::Line });
-    }
-    b
-}
-
-/// The place, the same for everyone.
-pub fn place() -> &'static Place {
-    static PLACE: OnceLock<Place> = OnceLock::new();
-    PLACE.get_or_init(|| {
-        let Building { solids, doors, hung } = build();
-        let panes = solids.iter().filter(|solid| solid.stuff == Stuff::Glass).map(|solid| (solid.low, solid.high)).collect();
-        let mut place = Place { solids, doors, hung, panes, open: Vec::new(), covers: Vec::new() };
-        place.open = (0..ROWS * COLUMNS)
-            .map(|k| place.fits(cell_middle(k), BODY + 0.05))
-            .collect();
-        place.covers = covers(&place);
-        place
-    })
+/// The place `ground`, made once and the same for everyone.
+pub fn place(ground: Ground) -> &'static Place {
+    static PLACES: OnceLock<[Place; 2]> = OnceLock::new();
+    &PLACES.get_or_init(|| {
+        [Place::new(gallery::SPOTS, gallery::build()), Place::new(pier::SPOTS, pier::build())]
+    })[ground as usize]
 }
 
 /// Places a step off whatever is as high as a chest, all round it.
@@ -546,16 +451,6 @@ fn covers(place: &Place) -> Vec<Vec2> {
         }
     }
     covers
-}
-
-fn cell_middle(k: usize) -> Vec2 {
-    vec2((k % COLUMNS) as f32 + 0.5, (k / COLUMNS) as f32 + 0.5) * CELL
-}
-
-fn cell_of(at: Vec2) -> usize {
-    let column = ((at.x / CELL) as usize).min(COLUMNS - 1);
-    let row = ((at.y / CELL) as usize).min(ROWS - 1);
-    row * COLUMNS + column
 }
 
 /// What a line met.
@@ -598,6 +493,41 @@ pub fn enter(a: Vec3, way: Vec3, low: Vec3, high: Vec3) -> Option<Met> {
 }
 
 impl Place {
+    fn new(spots: Spots, Building { solids, doors, hung }: Building) -> Place {
+        let panes = solids.iter().filter(|solid| solid.stuff == Stuff::Glass).map(|solid| (solid.low, solid.high)).collect();
+        let (columns, rows) = ((spots.wide / CELL) as usize, (spots.deep / CELL) as usize);
+        let mut place = Place { spots, solids, doors, hung, panes, open: Vec::new(), columns, rows, covers: Vec::new() };
+        place.open = (0..rows * columns).map(|k| place.fits(place.cell_middle(k), BODY + 0.05)).collect();
+        place.covers = covers(&place);
+        place
+    }
+
+    fn cell_middle(&self, k: usize) -> Vec2 {
+        vec2((k % self.columns) as f32 + 0.5, (k / self.columns) as f32 + 0.5) * CELL
+    }
+
+    fn cell_of(&self, at: Vec2) -> usize {
+        let column = ((at.x / CELL) as usize).min(self.columns - 1);
+        let row = ((at.y / CELL) as usize).min(self.rows - 1);
+        row * self.columns + column
+    }
+
+    /// The room somewhere is in.
+    pub fn room(&self, at: Vec2) -> Room {
+        (self.spots.rooms.iter())
+            .find(|(_, [x0, y0, x1, y1])| at.x >= *x0 && at.x < *x1 && at.y >= *y0 && at.y < *y1)
+            .map_or(Room::Street, |(room, _)| *room)
+    }
+
+    pub fn rooms(&self) -> impl Iterator<Item = (Room, Rect)> {
+        self.spots.rooms.iter().map(|(room, [x0, y0, x1, y1])| (*room, Rect::new(*x0, *y0, x1 - x0, y1 - y0)))
+    }
+
+    /// Whether somewhere is within the lot.
+    pub fn holds(&self, at: Vec2) -> bool {
+        at.x > 0.0 && at.y > 0.0 && at.x < self.spots.wide && at.y < self.spots.deep
+    }
+
     pub fn leaves(&self) -> Vec<Leaf> {
         self.doors.iter().map(|door| Leaf { open: 0.0, locked: door.locked, gone: false }).collect()
     }
@@ -673,7 +603,7 @@ impl Place {
         for solid in &self.solids {
             let apart = solid.low.x > high.x || solid.high.x < low.x || solid.low.y > high.y || solid.high.y < low.y
                 || solid.low.z > high.z || solid.high.z < low.z;
-            if !apart && solid.stuff != Stuff::Glass {
+            if !apart && !matches!(solid.stuff, Stuff::Glass | Stuff::Fence) {
                 meet(solid.low, solid.high);
             }
         }
@@ -692,38 +622,46 @@ impl Place {
         let steps = ((b - a).length() / (CELL * 0.5)).ceil().max(1.0);
         (0..=steps as u32).all(|k| {
             let at = a + (b - a) * (k as f32 / steps);
-            self.open[cell_of(at)] || self.fits(at, BODY)
+            self.open[self.cell_of(at)] || self.fits(at, BODY)
         })
     }
 
-    /// Steps every door: open while anyone in `near`, with whether they have a
-    /// key, stands by it.
-    pub fn step_doors(&self, leaves: &mut [Leaf], near: &[(Vec2, bool)]) {
+    /// Steps every door: open while anyone in `near` who may stands by it. Of those who
+    /// have a key, and where they walk to next, only one who means to go through it.
+    pub fn step_doors(&self, leaves: &mut [Leaf], near: &[(Vec2, Option<Vec2>)]) {
         for (door, leaf) in self.doors.iter().zip(leaves).filter(|(_, leaf)| !leaf.gone) {
             let at = |p: Vec2| vec2(p.x.clamp(door.low.x, door.high.x), p.y.clamp(door.low.y, door.high.y));
-            let by = near.iter().any(|&(p, key)| (key || !leaf.locked) && (p - at(p)).length() < DOOR_REACH);
+            let through = |p: Vec2, next: Vec2| {
+                let (a, b) = ((door.low - vec2(0.2, 0.2)).at_height(0.0), (door.high + vec2(0.2, 0.2)).at_height(2.0));
+                enter(p.at_height(1.0), (next - p).at_height(0.0), a, b).is_some()
+            };
+            let by = near.iter().any(|&(p, next)| {
+                let far = (p - at(p)).length();
+                far < DOOR_REACH && next.map_or(!leaf.locked, |next| far < 0.45 || through(p, next))
+            });
             leaf.open = (leaf.open + if by { 0.09 } else { -0.05 }).clamp(0.0, 1.0);
         }
     }
 
     /// The nearest place to `at` where one stands clear.
     fn nearest_open(&self, at: Vec2) -> Option<usize> {
-        let k = cell_of(at);
+        let (columns, rows) = (self.columns, self.rows);
+        let k = self.cell_of(at);
         if self.open[k] {
             return Some(k);
         }
-        let (column, row) = ((k % COLUMNS) as i32, (k / COLUMNS) as i32);
+        let (column, row) = ((k % columns) as i32, (k / columns) as i32);
         for ring in 1..6i32 {
             let mut best: Option<(f32, usize)> = None;
             for dy in -ring..=ring {
                 for dx in -ring..=ring {
                     let (x, y) = (column + dx, row + dy);
                     let round = dx.abs().max(dy.abs()) == ring;
-                    if !round || x < 0 || y < 0 || x >= COLUMNS as i32 || y >= ROWS as i32 {
+                    if !round || x < 0 || y < 0 || x >= columns as i32 || y >= rows as i32 {
                         continue;
                     }
-                    let cell = y as usize * COLUMNS + x as usize;
-                    let far = (cell_middle(cell) - at).length();
+                    let cell = y as usize * columns + x as usize;
+                    let far = (self.cell_middle(cell) - at).length();
                     if self.open[cell] && best.is_none_or(|(best, _)| far < best) {
                         best = Some((far, cell));
                     }
@@ -740,6 +678,12 @@ impl Place {
     /// first, or nothing where there is none. With `leaves` it goes through no
     /// door that is locked in it.
     pub fn way(&self, from: Vec2, to: Vec2, leaves: Option<&[Leaf]>) -> Vec<Vec2> {
+        self.way_round(from, to, leaves, &[])
+    }
+
+    /// The same, going a long way round rather than through any of the rooms `shuns`.
+    pub fn way_round(&self, from: Vec2, to: Vec2, leaves: Option<&[Leaf]>, shuns: &[Room]) -> Vec<Vec2> {
+        let (columns, rows) = (self.columns, self.rows);
         if leaves.is_none() && self.walks(from, to) {
             return vec![to];
         }
@@ -752,15 +696,15 @@ impl Place {
                 .collect()
         });
         let blocked = |k: usize| {
-            let at = cell_middle(k);
+            let at = self.cell_middle(k);
             shut.iter().any(|(low, high)| at.x > low.x && at.x < high.x && at.y > low.y && at.y < high.y)
         };
         // A star over the cells, 10 a side and 14 a corner.
         const FAR: u32 = u32::MAX;
-        let mut cost = vec![FAR; COLUMNS * ROWS];
-        let mut came = vec![0u32; COLUMNS * ROWS];
+        let mut cost = vec![FAR; columns * rows];
+        let mut came = vec![0u32; columns * rows];
         let guess = |k: usize| {
-            let (dx, dy) = ((k % COLUMNS).abs_diff(goal % COLUMNS), (k / COLUMNS).abs_diff(goal / COLUMNS));
+            let (dx, dy) = ((k % columns).abs_diff(goal % columns), (k / columns).abs_diff(goal / columns));
             (10 * dx.max(dy) + 4 * dx.min(dy)) as u32
         };
         let mut heap = BinaryHeap::new();
@@ -771,21 +715,22 @@ impl Place {
             if k == goal {
                 break;
             }
-            let (column, row) = ((k % COLUMNS) as i32, (k / COLUMNS) as i32);
+            let (column, row) = ((k % columns) as i32, (k / columns) as i32);
             let free = |x: i32, y: i32| {
-                x >= 0 && y >= 0 && x < COLUMNS as i32 && y < ROWS as i32
-                    && self.open[y as usize * COLUMNS + x as usize]
+                x >= 0 && y >= 0 && x < columns as i32 && y < rows as i32
+                    && self.open[y as usize * columns + x as usize]
             };
             for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)] {
                 let (x, y) = (column + dx, row + dy);
                 if !free(x, y) || dx != 0 && dy != 0 && !(free(x, row) && free(column, y)) {
                     continue;
                 }
-                let next = y as usize * COLUMNS + x as usize;
+                let next = y as usize * columns + x as usize;
                 if blocked(next) {
                     continue;
                 }
-                let new = cost[k] + if dx != 0 && dy != 0 { 14 } else { 10 };
+                let shun = if !shuns.is_empty() && shuns.contains(&self.room(self.cell_middle(next))) { 90 } else { 0 };
+                let new = cost[k] + shun + if dx != 0 && dy != 0 { 14 } else { 10 };
                 if new < cost[next] {
                     cost[next] = new;
                     came[next] = k as u32;
@@ -803,7 +748,7 @@ impl Place {
             cells.push(came[k] as usize);
         }
         cells.reverse();
-        let mut points: Vec<Vec2> = cells.into_iter().map(cell_middle).collect();
+        let mut points: Vec<Vec2> = cells.into_iter().map(|k| self.cell_middle(k)).collect();
         if let Some(last) = points.last_mut()
             && self.fits(to, BODY)
         {

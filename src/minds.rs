@@ -6,7 +6,7 @@ use engine::prelude::*;
 use crate::figure::ease;
 use crate::pages::{Page, Way};
 use crate::people::{Kind, Mind, Person, STEP, shows, steps, wrapped};
-use crate::place::{Leaf, Place, Room, room};
+use crate::place::{Leaf, Place};
 use crate::player::{Player, Task};
 use crate::gear::{STARES, shown};
 use crate::look::Outfit;
@@ -78,6 +78,8 @@ pub struct Around<'a> {
     pub players: &'a [Option<Player>],
     pub page: &'a Page,
     pub tick: u32,
+    /// Steps since the page began.
+    pub since: u32,
     pub alarm: Option<u32>,
     pub noises: &'a [Noise],
     pub clouds: &'a [Cloud],
@@ -113,20 +115,20 @@ impl Around<'_> {
     /// How much what a player does is worth a look, by who looks, a second.
     pub fn worth(&self, player: &Player, by: Kind, far: f32) -> f32 {
         // One of the staff at a glass is about their work.
-        let works = player.passes_for(Outfit::Staff) && player.doing.is_some_and(|doing| matches!(doing.task, Task::Pour | Task::Tin));
-        let room = room(player.pos);
+        let works = player.passes_as_staff() && player.doing.is_some_and(|doing| matches!(doing.task, Task::Pour | Task::Tin | Task::Winch));
+        let room = self.place.room(player.pos);
         let mut worth: f32 = 0.0;
         let mut add = |more: f32| worth = worth.max(more);
         // One who has a guard's clothes on is one more of them, but for those who come
         // close enough to know a face.
         let guard = player.passes_for(Outfit::Guard);
-        let dressed = guard || player.passes_for(Outfit::Staff);
+        let dressed = guard || player.passes_as_staff();
         let hunted = self.alarm.is_some() && self.page.shut;
         if player.wanted || hunted && !dressed {
             add(3.0);
         }
-        if dressed && !by.is_bystander() && far < if hunted { 8.0 } else { 4.5 } {
-            add(if hunted { 0.7 } else { 0.32 });
+        if dressed && !by.is_bystander() && far < if hunted { 8.0 } else { 2.2 } {
+            add(if hunted { 0.7 } else { 0.3 });
         }
         if player.fired < 40 {
             add(2.6);
@@ -163,8 +165,13 @@ impl Around<'_> {
     /// What a guest has under a coat or over a shoulder is worth to a guard, a second,
     /// and how sure that alone makes him: a little of it, nearly sure enough to look, so
     /// whatever else they do is made out the sooner.
-    pub fn bulge(&self, player: &Player, by: Kind) -> (f32, f32) {
+    /// One in other clothes is looked at the same way from a few steps off.
+    pub fn bulge(&self, player: &Player, by: Kind, far: f32) -> (f32, f32) {
         let bulk = player.bulk();
+        let dressed = player.passes_for(Outfit::Guard) || player.passes_as_staff();
+        if dressed && !by.is_bystander() && far < 4.5 {
+            return (0.16, GOES - 0.1);
+        }
         if self.page.shut || !by.is_armed() || player.passes_for(Outfit::Guard) {
             return (0.0, 0.0);
         }
@@ -265,7 +272,7 @@ fn look_round(id: usize, person: &mut Person, around: &Around, bodies: &[(usize,
         let mut notice = person.notice[seat];
         let low = if player.crouched && player.pos.distance(person.pos) > 4.0 { 0.55 } else { 1.0 };
         let more = seen * worth * low;
-        let (bulge, most) = around.bulge(player, person.kind);
+        let (bulge, most) = around.bulge(player, person.kind, player.pos.distance(person.pos));
         if more > 0.0 && worth >= bulge {
             notice += more * STEP * 4.0 * 0.85;
         } else if seen * bulge > 0.0 {
@@ -292,7 +299,7 @@ fn look_round(id: usize, person: &mut Person, around: &Around, bodies: &[(usize,
         } else if notice >= GOES && person.is_unaware() && armed {
             person.way.clear();
             person.mind = Mind::Check { at, left: steps(5.0) };
-        } else if notice >= TURNS && person.mind == Mind::Calm {
+        } else if notice >= TURNS && matches!(person.mind, Mind::Calm | Mind::Board { .. }) {
             person.mind = Mind::Look { at, left: steps(1.6) };
         }
     }
@@ -339,10 +346,13 @@ pub fn run_off(page: &Page) -> Mind {
 
 /// One who is only there runs for the street, or cowers when that is far.
 fn scared(person: &Person, around: &Around) -> Mind {
-    if around.page.way == Way::Loud || person.pos.distance(vec2(30.0, 32.0)) > 26.0 {
+    if around.page.way == Way::Loud || person.pos.distance(around.place.spots.front) > 26.0 {
         Mind::Cower
     } else {
-        Mind::Flee { to: vec2(if person.pos.x < 30.0 { 24.0 } else { 36.6 }, 44.6) }
+        {
+        let spots = &around.place.spots;
+        Mind::Flee { to: spots.flees[usize::from(person.pos.x >= spots.front.x)] }
+    }
     }
 }
 
@@ -357,6 +367,13 @@ fn hear(id: usize, person: &mut Person, around: &Around, drawn: &[Option<usize>]
             person.mind = Mind::Fight { seen: noise.at, ago: 91 };
         }
         if far > noise.reach || !person.is_unaware() {
+            continue;
+        }
+        if !noise.alarming && !noise.lure && noise.reach < 2.0 {
+            // Feet right behind him: he looks who it is. Before him, he has seen.
+            if person.mind == Mind::Calm && wrapped((noise.at - person.pos).angle() - person.heading).abs() > CONE {
+                person.mind = Mind::Look { at: noise.at, left: steps(1.2) };
+            }
             continue;
         }
         if noise.alarming {
@@ -441,8 +458,15 @@ fn act(id: usize, person: &mut Person, around: &Around, others: &[(Vec2, f32, bo
             find_way(person, around, to);
             if person.go(if person.kind == Kind::Mark { 3.5 } else { 4.2 }) && person.pos.distance(to) < 2.5 {
                 // Inside, there is nowhere further to go.
-                person.mind = if room(to).is_inside() { Mind::Cower } else { Mind::Gone };
+                person.mind = if around.place.room(to).is_inside() { Mind::Cower } else { Mind::Gone };
                 came.escaped |= person.kind == Kind::Mark && person.mind == Mind::Gone;
+            }
+        }
+        Mind::Board { to } => {
+            find_way(person, around, to);
+            if person.go(1.5) && person.pos.distance(to) < 1.5 {
+                person.mind = Mind::Gone;
+                came.escaped |= person.kind == Kind::Mark;
             }
         }
         Mind::Cower => {
@@ -459,6 +483,12 @@ fn act(id: usize, person: &mut Person, around: &Around, others: &[(Vec2, f32, bo
 
 /// On their round, or near the one they mind.
 fn calm(person: &mut Person, around: &Around, others: &[(Vec2, f32, bool)]) {
+    if person.kind == Kind::Mark && around.page.sails.is_some_and(|sails| around.since >= sails) {
+        // His hour has come, whoever he was to meet.
+        person.way.clear();
+        person.mind = Mind::Board { to: around.page.refuge };
+        return;
+    }
     let round = round_of(person, around);
     let Some(round) = round else {
         return;
@@ -480,13 +510,13 @@ fn calm(person: &mut Person, around: &Around, others: &[(Vec2, f32, bool)]) {
         } else {
             person.wait = 0;
         }
-        // Not into the office: they wait in the corridor by its door.
-        let kept = room(at) == Room::Office;
+        // Not into the office, nor to the rail: they wait near by.
+        let alone = around.place.spots.alone.iter().find(|alone| alone.room == around.place.room(at));
         let behind = at - Vec2::from_angle(heading) * 1.9 + Vec2::from_angle(heading).perpendicular() * 0.7;
-        to = if kept { vec2(22.0, 10.9) } else { behind };
-        facing = if kept { 0.0 } else { heading };
+        to = alone.map_or(behind, |alone| alone.post);
+        facing = alone.map_or(heading, |alone| alone.facing);
         let far = person.pos.distance(to);
-        if person.way.is_empty() && far > if kept { 0.5 } else { 1.7 }
+        if person.way.is_empty() && far > if alone.is_some() { 0.5 } else { 1.7 }
             || person.way.last().is_some_and(|last| last.distance(to) > 1.6)
         {
             person.way = around.place.way(person.pos, to, None);
@@ -570,7 +600,7 @@ fn fight(
     }
     // The nearest of the two who can be seen; one on the ground is left be.
     let mut target: Option<(f32, &Player)> = None;
-    let known = |player: &&Player| player.is_up() && !player.passes_for(Outfit::Guard) && !player.passes_for(Outfit::Staff);
+    let known = |player: &&Player| player.is_up() && !player.passes_for(Outfit::Guard) && !player.passes_as_staff();
     for player in around.players.iter().flatten().filter(known) {
         let far = player.pos.distance(person.pos);
         let aside = wrapped((player.pos - person.pos).angle() - person.heading).abs();

@@ -8,7 +8,9 @@ use engine::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::people::{Kind, Role, Stop, steps, stop};
-use crate::place::{CAR, VAN};
+use crate::gallery::{CAR, VAN};
+use crate::pier;
+use crate::place::Ground;
 
 const NORTH: f32 = -FRAC_PI_2;
 const SOUTH: f32 = FRAC_PI_2;
@@ -29,6 +31,7 @@ pub enum Way {
 /// A page: a contract.
 pub struct Page {
     pub name: &'static str,
+    pub ground: Ground,
     pub way: Way,
     pub mark: &'static str,
     pub hour: &'static str,
@@ -45,7 +48,22 @@ pub struct Page {
     pub refuge: Vec2,
     /// Every room but the street is shut to anyone who does not belong.
     pub shut: bool,
+    /// When the mark leaves for the refuge of his own accord, if he does: a page with
+    /// an hour to be done by.
+    pub sails: Option<u32>,
+    pub loot: Loot,
 }
+
+/// What there is to take from the safe of a loud page.
+#[derive(Clone, Copy, Debug)]
+pub struct Loot {
+    /// How many there are, and how many the page is content with.
+    pub count: u8,
+    pub least: u8,
+    pub name: &'static str,
+}
+
+const NOTHING: Loot = Loot { count: 0, least: 0, name: "" };
 
 const fn role(kind: Kind, look: u8, round: &'static [Stop], from: usize) -> Role {
     Role { kind, look, round, from, minds: None }
@@ -104,9 +122,58 @@ const CLOSING: &[Role] = &[
     role(Kind::Clerk, 5, &[stop(41.0, 14.0, NORTH, ALWAYS)], 0),
 ];
 
-pub const PAGES: [Page; 2] = [
+const ROTH: &[Stop] = &[
+    stop(28.4, 15.4, NORTH, 26.0),
+    stop(23.5, 23.6, EAST, 10.0),
+    stop(2.2, 35.3, SOUTH, 20.0),
+    stop(8.2, 17.0, WEST, 9.0),
+    stop(48.0, 32.0, NORTH, 11.0),
+];
+
+/// Before the first boat: Roth, his minder, five guards, five who work there and five
+/// who wait.
+const FERRY: &[Role] = &[
+    role(Kind::Mark, 2, ROTH, 3),
+    Role { kind: Kind::Guard, look: 1, round: ROTH, from: 3, minds: Some(0) },
+    role(Kind::Guard, 2, &[stop(14.6, 15.4, SOUTH, 14.0), stop(10.6, 11.6, NORTH, 16.0)], 0),
+    role(Kind::Guard, 0, &[stop(14.6, 24.2, WEST, 11.0), stop(28.0, 28.1, SOUTH, 9.0), stop(6.0, 24.4, EAST, 10.0)], 0),
+    role(Kind::Guard, 1, &[stop(35.1, 30.2, WEST, 22.0), stop(29.6, 31.2, WEST, 14.0)], 0),
+    role(Kind::Guard, 2, &[stop(41.6, 20.8, EAST, 8.0), stop(63.2, 26.8, WEST, 8.0), stop(54.6, 15.6, WEST, 9.0), stop(42.6, 5.6, SOUTH, 8.0)], 0),
+    role(Kind::Guard, 0, &[stop(44.8, 33.2, EAST, 10.0), stop(61.4, 33.4, WEST, 9.0), stop(63.8, 28.0, NORTH, 8.0), stop(61.4, 33.4, SOUTH, 6.0)], 0),
+    role(Kind::Clerk, 0, &[stop(5.3, 16.6, EAST, ALWAYS)], 0),
+    role(Kind::Clerk, 1, &[stop(26.0, 25.2, WEST, ALWAYS)], 0),
+    role(Kind::Clerk, 2, &[stop(20.2, 15.4, NORTH, 26.0), stop(22.4, 17.4, SOUTH, 14.0)], 0),
+    role(Kind::Clerk, 3, &[stop(50.0, 30.6, SOUTH, 20.0), stop(45.6, 26.4, WEST, 15.0)], 0),
+    role(Kind::Clerk, 2, &[stop(60.0, 21.0, WEST, 18.0), stop(53.2, 12.2, NORTH, 20.0)], 0),
+    role(Kind::Guest, 0, &[stop(9.4, 24.6, SOUTH, 30.0), stop(9.8, 31.4, SOUTH, 22.0)], 0),
+    role(Kind::Guest, 1, &[stop(18.0, 34.4, SOUTH, 30.0), stop(18.4, 27.6, SOUTH, 20.0)], 0),
+    role(Kind::Guest, 3, &[stop(18.0, 24.4, WEST, 26.0), stop(14.0, 15.6, NORTH, 14.0)], 0),
+    role(Kind::Guest, 4, &[stop(24.2, 33.6, SOUTH, 26.0), stop(23.0, 28.2, WEST, 14.0)], 0),
+    role(Kind::Guest, 5, &[stop(9.0, 18.8, WEST, 12.0), stop(12.2, 33.6, SOUTH, 30.0)], 0),
+];
+
+const HALE: &[Stop] = &[stop(58.4, 7.4, NORTH, 24.0), stop(54.0, 10.6, EAST, 14.0), stop(57.6, 15.8, SOUTH, 12.0)];
+
+/// With the gates shut: Hale, nine of his own, and two who load his boat.
+const FREIGHT: &[Role] = &[
+    role(Kind::Mark, 3, HALE, 0),
+    Role { kind: Kind::Guard, look: 1, round: HALE, from: 0, minds: Some(0) },
+    role(Kind::Guard, 0, &[stop(42.6, 10.2, WEST, 14.0), stop(42.4, 15.2, SOUTH, 12.0)], 0),
+    role(Kind::Guard, 2, &[stop(48.0, 5.0, WEST, 14.0), stop(48.4, 12.6, SOUTH, 12.0)], 0),
+    role(Kind::Guard, 1, &[stop(46.4, 20.8, WEST, 14.0), stop(54.6, 23.8, NORTH, 14.0)], 0),
+    role(Kind::Guard, 0, &[stop(62.8, 15.6, SOUTH, 13.0), stop(62.8, 24.8, NORTH, 12.0)], 0),
+    role(Kind::Guard, 2, &[stop(40.8, 20.8, EAST, 12.0), stop(37.4, 26.4, SOUTH, 12.0)], 0),
+    role(Kind::Guard, 1, &[stop(50.4, 33.4, WEST, 12.0), stop(60.6, 31.6, WEST, 12.0)], 0),
+    role(Kind::Guard, 0, &[stop(45.4, 30.8, WEST, 16.0), stop(38.4, 32.6, WEST, 14.0)], 0),
+    role(Kind::Guard, 2, &[stop(62.0, 13.2, WEST, 14.0), stop(56.6, 6.2, SOUTH, 12.0)], 0),
+    role(Kind::Clerk, 2, &[stop(63.6, 30.2, WEST, ALWAYS)], 0),
+    role(Kind::Clerk, 3, &[stop(39.0, 26.0, NORTH, ALWAYS)], 0),
+];
+
+pub const PAGES: [Page; 4] = [
     Page {
         name: "PRIVATE VIEW",
+        ground: Ground::Halden,
         way: Way::Quiet,
         mark: "Augustin Vale",
         hour: "The Halden Gallery, an evening showing",
@@ -123,9 +190,12 @@ pub const PAGES: [Page; 2] = [
         exit_name: "the car",
         refuge: vec2(46.0, 39.4),
         shut: false,
+        sails: None,
+        loot: NOTHING,
     },
     Page {
         name: "CLOSING TIME",
+        ground: Ground::Halden,
         way: Way::Loud,
         mark: "Dario Brandt",
         hour: "The Halden Gallery, after the doors shut",
@@ -142,6 +212,52 @@ pub const PAGES: [Page; 2] = [
         exit_name: "the van",
         refuge: vec2(9.6, 13.8),
         shut: true,
+        sails: None,
+        loot: Loot { count: 1, least: 1, name: "case" },
+    },
+    Page {
+        name: "NIGHT FERRY",
+        ground: Ground::Pier,
+        way: Way::Quiet,
+        mark: "Casimir Roth",
+        hour: "Pier Nine, before the first boat",
+        asks: [
+            "He ships people in steel boxes, and is",
+            "paid whether they arrive or not. He",
+            "sails in seven minutes. Him, no one",
+            "else, and before he is aboard.",
+        ],
+        word: "He goes to the harbormaster's to be alone, and to the end of the quay to look at the sea. He will want a last look at his cargo, under the crane.",
+        roles: FERRY,
+        starts: [(vec2(9.4, 5.2), 1.2), (vec2(11.0, 4.4), 1.4)],
+        exit: pier::CAR,
+        exit_name: "the car",
+        refuge: pier::GANGWAY,
+        shut: false,
+        sails: Some(steps(420.0)),
+        loot: NOTHING,
+    },
+    Page {
+        name: "DEAD FREIGHT",
+        ground: Ground::Pier,
+        way: Way::Loud,
+        mark: "Viktor Hale",
+        hour: "Pier Nine, with the gates shut",
+        asks: [
+            "A year of his takings goes out tonight.",
+            "Kill him, drill the safe in the customs",
+            "shed, and carry four bags to the boat.",
+            "Two will do. One to each, one at a time.",
+        ],
+        word: "A bag slows whoever carries it: one runs, the other shoots. Leave the dockers be. What hangs from the crane would stop anyone.",
+        roles: FREIGHT,
+        starts: [(vec2(33.6, 3.6), EAST), (vec2(33.6, 5.6), EAST)],
+        exit: pier::BOAT,
+        exit_name: "the boat",
+        refuge: vec2(62.4, 7.4),
+        shut: true,
+        sails: None,
+        loot: Loot { count: 4, least: 2, name: "bag" },
     },
 ];
 
@@ -155,8 +271,6 @@ pub const STOPS: u32 = steps(1.5);
 pub const WAVE_EVERY: u32 = steps(24.0);
 pub const WAVES: [u8; 6] = [2, 2, 3, 3, 4, 4];
 pub const MOST_HEAVIES: usize = 9;
-/// Where they come in: the ends of the street and of the lane.
-pub const COME_IN: [Vec2; 4] = [vec2(1.4, 35.0), vec2(58.4, 44.4), vec2(1.4, 2.0), vec2(58.4, 2.0)];
 /// A loud page pays for haste up to here.
 pub const HASTE: u32 = steps(360.0);
 
@@ -168,7 +282,8 @@ pub struct Tally {
     pub bystanders: u16,
     pub alarm: bool,
     pub found: u16,
-    pub case: bool,
+    /// How many of what the page wants taken are in a hand or away.
+    pub loot: u8,
     /// The name died of what looks like bad luck.
     pub mishap: bool,
     /// How often one of the two went down.
@@ -178,8 +293,8 @@ pub struct Tally {
 
 impl Tally {
     /// The best there is of a page.
-    pub fn best(way: Way) -> Tally {
-        Tally { mark: true, case: way == Way::Loud, mishap: way == Way::Quiet, ..Tally::default() }
+    pub fn best(page: &Page) -> Tally {
+        Tally { mark: true, loot: page.loot.count, mishap: page.way == Way::Quiet, ..Tally::default() }
     }
 }
 
@@ -196,11 +311,11 @@ pub fn void(way: Way, tally: &Tally) -> Option<&'static str> {
 }
 
 /// What a page pays for a tally, line by line.
-pub fn pay(way: Way, tally: &Tally) -> Vec<Line> {
+pub fn pay(page: &Page, tally: &Tally) -> Vec<Line> {
     let mut lines = Vec::new();
     let mut add = |what: &'static str, much: i32| lines.push((what, much));
     let (guards, bystanders) = (i32::from(tally.guards), i32::from(tally.bystanders));
-    match way {
+    match page.way {
         Way::Quiet => {
             add("The name on the page", if tally.mark { 60_000 } else { 0 });
             add("No alarm", if tally.alarm { 0 } else { 20_000 });
@@ -218,7 +333,8 @@ pub fn pay(way: Way, tally: &Tally) -> Vec<Line> {
         }
         Way::Loud => {
             add("The name on the page", if tally.mark { 40_000 } else { 0 });
-            add("The case", if tally.case { 40_000 } else { 0 });
+            let what = if page.loot.count == 1 { "The case" } else { "Bags of his money" };
+            add(what, 40_000 / i32::from(page.loot.count.max(1)) * i32::from(tally.loot));
             add("Out inside six minutes", if tally.steps <= HASTE { 20_000 } else { 0 });
             if tally.mark && tally.downs == 0 {
                 add("Neither of you fell", 10_000);

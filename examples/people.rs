@@ -155,6 +155,10 @@ const BODIES: &[Body] = &[
     Body { glasses: true, ..body("four", 'b', Hair::Short, 'e', 'b') },
     body("five", 'a', Hair::Short, '2', 'a'),
     Body { beard: Some('e'), glasses: true, ..body("six", 'c', Hair::Short, 'e', 'c') },
+    Body { glasses: true, ..body("roth", 'a', Hair::Bald, 'f', 'e') },
+    Body { beard: Some('m'), ..body("hale", 'a', Hair::Short, 'm', 'a') },
+    body("dock_0", 'c', Hair::Cap, '1', 'm'),
+    Body { beard: Some('d'), ..body("dock_1", 'b', Hair::Cap, '1', 'm') },
 ];
 
 /// The colors an outfit comes in, by their names in `src/look.rs`.
@@ -179,6 +183,8 @@ enum Outfit {
     Guard,
     Armor,
     Staff,
+    /// Work clothes under a bright vest with pale bands.
+    Docker,
 }
 
 /// The outfits that come in every paint, then those that are always one.
@@ -186,7 +192,7 @@ const PAINTED: &[(&str, Outfit)] = &[
     ("suit", Outfit::Suit), ("knit", Outfit::Knit), ("coat", Outfit::Coat), ("hood", Outfit::Hood), ("dress", Outfit::Dress),
 ];
 const PLAIN: &[(&str, Outfit, char)] =
-    &[("guard", Outfit::Guard, 'o'), ("armor", Outfit::Armor, 'r'), ("staff", Outfit::Staff, 'h')];
+    &[("guard", Outfit::Guard, 'o'), ("armor", Outfit::Armor, 'r'), ("staff", Outfit::Staff, 'h'), ("docker", Outfit::Docker, 'i')];
 
 const UP: Vec3 = vec3(0.0, 0.0, 1.0);
 
@@ -222,6 +228,7 @@ fn outfit(outfit: Outfit, main: char) -> Parts {
         Outfit::Armor => ink('r'),
         Outfit::Knit | Outfit::Hood => ink('n'),
         Outfit::Coat | Outfit::Dress | Outfit::Staff => ink('e'),
+        Outfit::Docker => ink('n'),
     };
     let mut parts = Parts::new();
     let all = &mut parts;
@@ -296,6 +303,13 @@ fn outfit(outfit: Outfit, main: char) -> Parts {
                 ], ink('s'));
                 p.brick(vec3(12.0, -11.0, -13.0), vec3(19.4, 11.0, -3.0), ink('r'));
                 p.brick(vec3(-20.0, -13.0, -8.0), vec3(-12.0, 13.0, 16.0), ink('r'));
+            }
+            Outfit::Docker => {
+                p.loft(up, &[
+                    [-14.0, -11.4, 11.8, 17.4, 4.0], [4.0, -13.0, 14.0, 20.2, 5.0], [17.0, -12.4, 12.6, 18.4, 4.0], [25.0, -8.6, 8.0, 12.0, 3.0],
+                ], ink('x'));
+                p.loft(up, &[[-7.0, -12.8, 13.4, 19.0, 4.4], [-3.0, -13.2, 14.0, 19.6, 4.6]], ink('h'));
+                p.loft(up, &[[6.0, -13.6, 14.4, 20.8, 5.0], [10.0, -13.4, 14.0, 20.6, 5.0]], ink('h'));
             }
             Outfit::Staff => {
                 p.loft(up, &[[-15.4, -10.6, 11.0, 17.0, 4.0], [4.0, -12.4, 13.6, 18.0, 5.0], [15.0, -12.0, 12.4, 13.0, 4.0]], ink('e'));

@@ -9,7 +9,7 @@ use crate::gear::{Gear, Kit, thrown};
 use crate::minds::{HEEDS, unit};
 use crate::pages::Way;
 use crate::people::{Kind, Mind, Person, shows, wrapped};
-use crate::place::{GLASS_AT, Room, SAFE, TIN, WINCH, place, room};
+use crate::place::{Ground, Room};
 use crate::traps::Lamp;
 use crate::player::{Player, Task};
 use crate::{AIM, CROUCH, Case, DRAW, FIRE, GEAR, Phase, RELOAD, RUN, SLOTS, SWAP, USE, World, within};
@@ -19,14 +19,75 @@ const TURN: f32 = 30.0;
 /// Steps from someone coming in sight to the first shot at them.
 const REACTS: u32 = 16;
 
-/// The door from the west gallery into the office, and where one stands by it.
-const PRIVATE: Vec2 = vec2(17.2, 16.1);
-/// Where Wren looks at the pictures while Sable works.
-const WATCH: Vec2 = vec2(17.2, 22.6);
-/// By the glass at the bar.
+/// By the glass at the gallery's bar.
 const BAR: Vec2 = vec2(36.45, 14.2);
-/// In the yard before the dock's door.
-const DOCK: Vec2 = vec2(53.0, 11.9);
+
+/// Where the work of a place's pages is done.
+struct Post {
+    /// The locked door by the room where the mark is alone: its name, where one stands
+    /// to pick it, where it is and the way to face there. Then where the other of the
+    /// two waits, and the way a lure goes from there.
+    private: &'static str,
+    by: Vec2,
+    door: Vec2,
+    faces: f32,
+    watch: Vec2,
+    lure: f32,
+    /// East of here they leave by where the other waited.
+    past: Option<f32>,
+    /// The way in of a loud page, the same three, where one stands off it while the
+    /// other works and while a charge is set, and out of the way of one on the safe.
+    dock: &'static str,
+    dock_by: Vec2,
+    dock_at: Vec2,
+    off: [Vec2; 2],
+    back: [Vec2; 2],
+    /// Where the two hold the safe, and what each watches: who keeps the drill going
+    /// first.
+    hold: [(Vec2, Vec2); 2],
+    out: Vec2,
+}
+
+const HALDEN: Post = Post {
+    private: "private",
+    by: vec2(17.2, 16.1),
+    door: vec2(17.2, 15.0),
+    faces: 1.6,
+    watch: vec2(17.2, 22.6),
+    lure: 2.2,
+    past: None,
+    dock: "dock",
+    dock_by: vec2(53.0, 11.9),
+    dock_at: vec2(52.0, 11.9),
+    off: [vec2(54.4, 13.4), vec2(54.6, 18.0)],
+    back: [vec2(54.3, 21.6), vec2(47.4, 13.8)],
+    hold: [(vec2(51.0, 11.2), vec2(53.0, 12.4)), (vec2(48.2, 11.2), vec2(45.5, 13.0))],
+    out: vec2(54.0, 23.0),
+};
+
+const PIER: Post = Post {
+    private: "private",
+    by: vec2(28.6, 21.1),
+    door: vec2(28.6, 20.0),
+    faces: -1.6,
+    watch: vec2(22.6, 24.6),
+    lure: 2.6,
+    past: Some(23.4),
+    dock: "gate",
+    dock_by: vec2(35.0, 4.8),
+    dock_at: vec2(36.0, 4.8),
+    off: [vec2(33.4, 7.4), vec2(29.6, 5.0)],
+    back: [vec2(28.0, 6.0), vec2(56.0, 12.4)],
+    hold: [(vec2(60.6, 6.8), vec2(58.0, 14.0)), (vec2(57.0, 9.2), vec2(50.0, 10.0))],
+    out: vec2(59.6, 34.0),
+};
+
+fn post(world: &World) -> &'static Post {
+    match world.page().ground {
+        Ground::Halden => &HALDEN,
+        Ground::Pier => &PIER,
+    }
+}
 
 /// How a bot goes about a page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,7 +96,8 @@ pub enum Style {
     Asked,
     /// Shooting whoever there is, whatever the page asks.
     Wild,
-    /// By the lamp over the hall, or by a glass at the bar: a name dead of bad luck.
+    /// By what hangs over his head, or by the place's other way: a glass at the bar, or
+    /// the edge of the quay. A name dead of bad luck.
     Lamp,
     Poison,
     /// Not there: the other plays alone.
@@ -121,7 +183,15 @@ impl Bot {
             return Input::NONE;
         }
         if self.way.is_empty() || self.to.distance(to) > 0.8 || self.stuck > 40 || self.since > 240 {
-            self.way = place().way(player.pos, to, Some(&world.leaves));
+            // A guest keeps to where guests may be, but for where they are and go to.
+            let ground = world.ground();
+            let own = [ground.room(player.pos), ground.room(to)];
+            let shuns: Vec<Room> = if world.page().way == Way::Quiet && !player.wanted && world.alarm.is_none() && player.wears.is_none() {
+                ground.rooms().map(|(room, _)| room).filter(|room| !room.is_public() && !own.contains(room)).collect()
+            } else {
+                Vec::new()
+            };
+            self.way = ground.way_round(player.pos, to, Some(&world.leaves), &shuns);
             self.to = to;
             self.since = 0;
             self.stuck = 0;
@@ -202,7 +272,8 @@ impl Bot {
 
     /// In, by one after the other, the name alone in his office, and out again.
     fn quiet(&mut self, world: &World, player: &Player) -> Input {
-        let ground = place();
+        let at = post(world);
+        let ground = world.ground();
         // A guard who has made sure of them is stopped before he has called.
         let caller = world.people.iter().position(|person| {
             person.is_up() && person.drowsy.is_none() && (person.calling.is_some() || matches!(person.mind, Mind::Fight { .. }))
@@ -222,18 +293,44 @@ impl Bot {
         if player.drawn {
             return self.tap(world, Input::NONE, DRAW);
         }
+        if let Some(asleep) = world.people.first().filter(|person| person.sleeps() && !world.tally.mark && !person.hidden) {
+            return self.work(world, player, asleep.pos, asleep.pos, |task| matches!(task, Task::Finish { .. }));
+        }
         let Some(vale) = Self::mark(world) else {
+            if world.page().ground == Ground::Pier && player.pos.x > 36.2 {
+                // Behind the boxes, not by those who stand about under the crane.
+                let by = match (player.pos.x, player.pos.y) {
+                    (x, y) if x > 52.0 && y > 28.6 => vec2(54.2, 27.9),
+                    (x, _) if x > 45.6 => vec2(45.2, 28.6),
+                    (x, _) if x > 38.2 => vec2(37.6, 30.6),
+                    _ => vec2(34.0, 34.0),
+                };
+                return self.walk(world, player, by, world.alarm.is_some());
+            }
             // Out as they came, at a guest's pace, unless it has gone wrong.
+            if ground.room(player.pos) == ground.spots.alone[0].room {
+                return self.walk(world, player, at.by, false);
+            }
+            // Not back through his room, though it is the shorter way.
+            if at.past.is_some_and(|x| player.pos.x > x) {
+                return self.walk(world, player, at.watch, false);
+            }
             return self.walk(world, player, world.page().exit.center(), world.alarm.is_some());
         };
         if matches!(self.style, Style::Lamp | Style::Poison) {
-            return if self.seat == 1 { self.by_bad_luck(world, player, vale) } else { self.beside(world, player) };
+            return match (self.seat, world.page().ground) {
+                (1, Ground::Halden) => self.by_bad_luck(world, player, vale),
+                (1, Ground::Pier) => self.at_the_sea(world, player, vale),
+                (_, Ground::Halden) => self.beside(world, player),
+                (_, Ground::Pier) => self.walk(world, player, at.watch, false),
+            };
         }
-        let door = &world.leaves[ground.door("private")];
-        let alone = room(vale.pos) == Room::Office && vale.wait > 0 && vale.way.is_empty();
+        let door = &world.leaves[ground.door(at.private)];
+        let alone = ground.room(vale.pos) == ground.spots.alone[0].room && vale.wait > 0 && vale.way.is_empty()
+            && !world.people.iter().any(|person| person.kind.is_armed() && person.is_up() && ground.room(person.pos) == ground.spots.alone[0].room);
         // Whoever could see a hand at the private door.
         let near = world.player(1).filter(|_| self.seat == 0).map_or(player.pos, |sable| sable.pos);
-        let spot = if near.distance(PRIVATE) < 1.8 { near } else { PRIVATE };
+        let spot = if near.distance(at.by) < 1.8 { near } else { at.by };
         let looks = |person: &Person| {
             person.is_up() && shows(ground, &world.leaves, person.eye(), spot, 1.7)
                 && person.pos.distance(spot) < if person.kind.is_armed() { 22.0 } else { HEEDS }
@@ -246,41 +343,40 @@ impl Bot {
             // A phone that rings holds him longer than a rock.
             let rings = player.belt.iter().position(|pouch| pouch.gear == Gear::Ringer && pouch.left > 0);
             let lure = rings.or(if player.belt[0].left > 0 { Some(0) } else { None });
-            let ready = (alone || door.locked) && player.pos.distance(WATCH) < 0.5 && self.tossed > 600 && guard.is_some();
+            let ready = (alone || door.locked) && player.pos.distance(at.watch) < 0.5 && self.tossed > 600 && guard.is_some();
             if let Some(k) = lure.filter(|_| ready || player.wind > 0) {
                 if usize::from(player.pick) != k {
                     return self.tap(world, Input::NONE, SLOTS[2 + k]);
                 }
-                let heading = 2.2f32;
+                let heading = at.lure;
                 if wrapped(heading - player.heading).abs() < 0.1 {
                     self.tossed = 0;
                     return self.tap(world, Input::NONE, GEAR);
                 }
                 return Self::turn(world, player, heading, 0.1);
             }
-            return self.walk(world, player, WATCH, false);
+            return self.walk(world, player, at.watch, false);
         }
         if door.locked {
-            if watched && player.pos.distance(PRIVATE) < 1.8 {
-                return Self::turn(world, player, 1.6, 0.0);
+            if watched && player.pos.distance(at.by) < 1.8 {
+                return Self::turn(world, player, at.faces, 0.0);
             }
-            let at = vec2(17.2, 15.0);
-            return self.work(world, player, PRIVATE, at, |task| matches!(task, Task::Pick { .. }));
+            return self.work(world, player, at.by, at.door, |task| matches!(task, Task::Pick { .. }));
         }
-        let inside = room(player.pos) == Room::Office;
+        let inside = ground.room(player.pos) == ground.spots.alone[0].room;
         if inside || alone && !watched {
             let behind = vale.pos - Vec2::from_angle(vale.heading) * 0.9;
             return self.work(world, player, behind, vale.pos, |task| matches!(task, Task::Subdue { .. }));
         }
-        if player.pos.distance(PRIVATE) > 0.5 {
-            return self.walk(world, player, PRIVATE, false);
+        if player.pos.distance(at.by) > 0.5 {
+            return self.walk(world, player, at.by, false);
         }
-        Self::turn(world, player, 1.6, 0.0)
+        Self::turn(world, player, at.faces, 0.0)
     }
 
     /// The other's part of it: a rock behind the man at the bar as the poison goes in.
     fn beside(&mut self, world: &World, player: &Player) -> Input {
-        let post = if self.style == Style::Lamp { WATCH } else { vec2(31.6, 14.4) };
+        let post = if self.style == Style::Lamp { HALDEN.watch } else { vec2(31.6, 14.4) };
         let ready = world.player(1).is_some_and(|sable| sable.poison && sable.pos.distance(BAR) < 0.5);
         let far = Self::mark(world).is_some_and(|vale| vale.pos.distance(BAR) > 7.0);
         if (ready && far && self.tossed > 420 || player.wind > 0) && player.belt[0].left > 0 {
@@ -294,9 +390,74 @@ impl Bot {
         if player.pos.distance(post) > 0.5 { self.walk(world, player, post, false) } else { Self::turn(world, player, 1.2, 0.0) }
     }
 
+    /// At the end of the quay when he comes to look at the sea, or at the crane when he
+    /// comes to look at his cargo.
+    fn at_the_sea(&mut self, world: &World, player: &Player, mark: &Person) -> Input {
+        let ground = world.ground();
+        if self.style == Style::Poison {
+            let rail = ground.spots.edge.unwrap_or(mark.pos);
+            if mark.pos.distance(rail) < 0.8 && mark.way.is_empty() {
+                let behind = mark.pos - Vec2::from_angle(mark.heading) * 0.9;
+                return self.work(world, player, behind, mark.pos, |task| matches!(task, Task::Push { .. }));
+            }
+            return self.walk(world, player, vec2(1.4, 31.4), false);
+        }
+        if world.traps.lamp != Lamp::Up {
+            return self.walk(world, player, world.page().exit.center(), false);
+        }
+        // First a docker's clothes, from the one who is alone in the baggage room.
+        let docker = world.people.iter().find(|person| {
+            person.kind == Kind::Clerk && ground.room(person.pos) == Room::Baggage && !person.hidden && person.dragged.is_none()
+        });
+        if !player.passes_as_staff() {
+            let Some(docker) = docker else {
+                return self.walk(world, player, vec2(14.4, 18.4), false);
+            };
+            if docker.is_down() {
+                if world.clothes(self.seat).is_some() {
+                    return Input::NONE.holding(SWAP);
+                }
+                return self.walk(world, player, docker.pos, false);
+            }
+            let armed = world.people.iter().any(|person| person.kind.is_armed() && person.is_up() && person.pos.distance(docker.pos) < 7.0);
+            let still = docker.way.is_empty() && docker.wait > 150;
+            // Not while he and his minder are in the house.
+            let away = !ground.room(mark.pos).is_inside();
+            if !armed && still && away || player.doing.is_some() || ground.room(player.pos) == Room::Baggage {
+                let behind = docker.pos - Vec2::from_angle(docker.heading) * 0.9;
+                return self.work(world, player, behind, docker.pos, |task| matches!(task, Task::Subdue { .. }));
+            }
+            return self.walk(world, player, vec2(14.4, 18.4), false);
+        }
+        // Then he goes into the luggage cage.
+        if player.dragging.is_some() {
+            let cage = ground.spots.bins[0].at;
+            return self.work(world, player, cage, cage, |task| matches!(task, Task::Hide { .. }));
+        }
+        if let Some(docker) = docker.filter(|docker| docker.is_down()) {
+            return self.work(world, player, docker.pos, docker.pos, |task| matches!(task, Task::Grab { .. }));
+        }
+        let winch = ground.spots.winch;
+        let post = winch + vec2(0.0, 0.8);
+        if player.pos.distance(post) > 0.45 {
+            // Wide of the guard at the gate, who would know a face from near.
+            let by = match player.pos.x {
+                x if x < 16.0 && player.pos.y < 29.4 => vec2(14.4, 30.6),
+                x if x < 33.4 => vec2(33.9, 34.0),
+                x if x < 37.4 => vec2(38.0, 33.0),
+                _ => post,
+            };
+            return self.walk(world, player, by, false);
+        }
+        if world.is_under_lamp(mark.pos) && mark.way.is_empty() || player.doing.is_some() {
+            return self.work(world, player, post, winch, |task| task == Task::Winch);
+        }
+        Self::turn(world, player, -1.57, 0.0)
+    }
+
     /// Through the staff's door when no guard looks, and at the winch or the tin.
     fn by_bad_luck(&mut self, world: &World, player: &Player, vale: &Person) -> Input {
-        let ground = place();
+        let ground = world.ground();
         // Whether a guard would see one who stood at `spot`.
         let sees_within = |spot: Vec2, far: f32| {
             world.people.iter().any(|person| {
@@ -307,12 +468,13 @@ impl Bot {
         };
         let seen = |spot: Vec2| sees_within(spot, 22.0);
         let hall = vec2(30.0, 13.4);
-        let within_reach = matches!(room(player.pos), Room::Corridor);
+        let within_reach = ground.room(player.pos) == Room::Corridor;
         let waits = |bot: &mut Bot| {
             if player.pos.distance(hall) > 0.5 { bot.walk(world, player, hall, false) } else { Self::turn(world, player, 1.6, 0.0) }
         };
         if self.style == Style::Lamp {
-            let post = WINCH + vec2(0.0, -0.75);
+            let winch = ground.spots.winch;
+            let post = winch + vec2(0.0, -0.75);
             if world.traps.lamp != Lamp::Up {
                 return self.walk(world, player, world.page().exit.center(), false);
             }
@@ -324,21 +486,23 @@ impl Bot {
             }
             let under = world.is_under_lamp(vale.pos) && vale.way.is_empty() && vale.wait > 70;
             if under || player.doing.is_some() {
-                return self.work(world, player, post, WINCH, |task| task == Task::Winch);
+                return self.work(world, player, post, winch, |task| task == Task::Winch);
             }
             return Self::turn(world, player, 1.57, 0.0);
         }
-        let shelf = TIN + vec2(0.0, 0.65);
+        let (Some(tin), Some(glass)) = (ground.spots.tin, ground.spots.glass.map(Vec3::ground)) else {
+            return Input::NONE;
+        };
+        let shelf = tin + vec2(0.0, 0.65);
         if !world.traps.tin_taken {
             let clear = matches!(vale.stop, 0..=2) && !seen(vec2(30.0, 11.0)) && !seen(vec2(32.0, 10.6)) && !seen(shelf);
             return if within_reach || clear {
-                self.work(world, player, shelf, TIN, |task| task == Task::Tin)
+                self.work(world, player, shelf, tin, |task| task == Task::Tin)
             } else {
                 waits(self)
             };
         }
         if player.poison {
-            let glass = GLASS_AT.ground();
             if player.pos.distance(BAR) > 0.45 {
                 return self.walk(world, player, BAR, false);
             }
@@ -354,7 +518,7 @@ impl Bot {
 
     /// Whom they shoot at now: the nearest armed one they can see, or the name.
     fn foe(&self, world: &World, player: &Player) -> Option<usize> {
-        let ground = place();
+        let ground = world.ground();
         let eye = player.pos.at_height(player.tall() - 0.15);
         (world.people.iter().enumerate())
             .filter(|(_, person)| person.is_up() && (person.kind.is_armed() || person.kind == Kind::Mark || self.style == Style::Wild))
@@ -370,7 +534,7 @@ impl Bot {
 
     fn shoot(&mut self, world: &World, player: &Player, foe: usize) -> Input {
         let person = &world.people[foe];
-        let (eye, _) = player.camera(place(), &world.leaves);
+        let (eye, _) = player.camera(world.ground(), &world.leaves);
         // A hand wanders about what it aims at.
         let clock = world.tick as f32 * 0.05 + self.seat as f32 * 2.0;
         let far = person.pos.distance(player.pos);
@@ -407,6 +571,7 @@ impl Bot {
     /// With a charge on the belt: on the dock's door or the safe's, then back, then
     /// again.
     fn blow(&mut self, world: &World, player: &Player) -> Option<Input> {
+        let post = post(world);
         let set = world.things.iter().find(|thing| thing.gear == Gear::Charge && usize::from(thing.by) == self.seat);
         if let Some(set) = set {
             let at = set.at.ground();
@@ -416,16 +581,17 @@ impl Bot {
                 return Some(self.use_gear(world, player, k, None));
             }
             // By the wall beside it, out of its way.
-            let back = if at.distance(SAFE) < 3.0 { vec2(47.4, 13.8) } else { vec2(54.3, 21.6) };
+            let back = post.back[usize::from(at.distance(world.ground().spots.safe) < 3.0)];
             return Some(self.walk(world, player, back, true));
         }
         if self.style == Style::Wild {
             return None;
         }
         let k = player.belt.iter().position(|pouch| pouch.gear == Gear::Charge && pouch.left > 0)?;
-        let locked = world.leaves[place().door("dock")].locked;
+        let locked = world.leaves[world.ground().door(post.dock)].locked;
+        let front = world.ground().spots.safe;
         let safe = world.drill.on && !world.drill.blown && !world.drill.open && world.drill.turned > 120;
-        let (at, face) = if locked { (DOCK, vec2(52.0, 11.9)) } else if safe { (SAFE + vec2(0.0, 0.9), SAFE) } else { return None };
+        let (at, face) = if locked { (post.dock_by, post.dock_at) } else if safe { (front + vec2(0.0, 0.9), front) } else { return None };
         if player.pos.distance(at) > 0.45 {
             return Some(self.walk(world, player, at, true));
         }
@@ -439,10 +605,15 @@ impl Bot {
 
     /// The name, the safe and the van, through whoever is there.
     fn loud(&mut self, world: &World, player: &Player) -> Input {
-        let ground = place();
+        let post = post(world);
+        let ground = world.ground();
         let foe = self.foe(world, player);
         self.seen = if foe.is_some() && foe == self.target { self.seen + 1 } else { 0 };
         self.target = foe;
+        // With a bag they run on, but from one who is close.
+        let bags = world.page().loot.count > 1;
+        let laden = bags && (world.done() || world.carries(self.seat).is_some());
+        let foe = foe.filter(|&foe| !laden || world.people[foe].pos.distance(player.pos) < 13.0);
         if player.crouched {
             return self.tap(world, Input::NONE, CROUCH);
         }
@@ -481,35 +652,51 @@ impl Bot {
         if let Some(input) = self.blow(world, player) {
             return input;
         }
-        if world.leaves[ground.door("dock")].locked {
+        if world.leaves[ground.door(post.dock)].locked {
             let dock = |task| matches!(task, Task::Pick { .. });
             // Whoever has no charge stands back for the one who has.
             let charges = world.left().any(|(_, them)| them.has(Gear::Charge));
             if !charges && (self.seat == 0 || world.left().count() == 1) {
-                return self.work(world, player, DOCK, vec2(52.0, 11.9), dock);
+                return self.work(world, player, post.dock_by, post.dock_at, dock);
             }
-            return self.walk(world, player, if charges { vec2(54.6, 18.0) } else { vec2(54.4, 13.4) }, true);
+            return self.walk(world, player, post.off[usize::from(charges)], true);
         }
         if world.done() {
-            if within(world.page().exit, player.pos) && player.pos.distance(vec2(54.0, 23.0)) < 1.5 {
+            if within(world.page().exit, player.pos) && player.pos.distance(post.out) < 1.5 {
                 return Self::turn(world, player, -1.57, 0.0);
             }
-            return self.walk(world, player, vec2(54.0, 23.0), true);
+            return self.walk(world, player, post.out, true);
         }
         if let Some(mark) = Self::mark(world) {
             return self.walk(world, player, mark.pos, true);
         }
-        if let Case::Floor { at } = world.case {
+        // Bags: both take one, bring it to the way out and come back while there is need.
+        if world.page().loot.count > 1 && world.drill.open {
+            if world.carries(self.seat).is_some() {
+                return self.walk(world, player, post.out, true);
+            }
+            if world.cases.contains(&Case::InSafe) {
+                let safe = ground.spots.safe;
+                let side = vec2(if self.seat == 0 { -0.5 } else { 0.5 }, 0.55);
+                return self.work(world, player, safe + side, safe, |task| task == Task::Take);
+            }
+        }
+        let lies = world.cases.iter().find_map(|case| match case {
+            Case::Floor { at } if world.carries(self.seat).is_none() => Some(*at),
+            _ => None,
+        });
+        if let Some(at) = lies {
             return self.work(world, player, at, at, |task| task == Task::Lift);
         }
-        let front = SAFE + vec2(0.0, 0.5);
+        let safe = ground.spots.safe;
+        let front = safe + vec2(0.0, 0.5);
         let needs_hand = !world.drill.on || world.drill.jammed || world.drill.open;
         let keeper = self.seat == 1 || world.left().count() == 1;
         if needs_hand && keeper {
-            return self.work(world, player, front, SAFE, |task| matches!(task, Task::Drill | Task::Fix | Task::Take));
+            return self.work(world, player, front, safe, |task| matches!(task, Task::Drill | Task::Fix | Task::Take));
         }
         // They hold the store: one watches its inner door, the other the dock.
-        let (post, watches) = if keeper { (vec2(51.0, 11.2), vec2(53.0, 12.4)) } else { (vec2(48.2, 11.2), vec2(45.5, 13.0)) };
+        let (post, watches) = post.hold[usize::from(!keeper)];
         if player.pos.distance(post) > 0.5 {
             return self.walk(world, player, post, true);
         }
