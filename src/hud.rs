@@ -233,7 +233,10 @@ fn on(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
     hurt(player, d);
     marks(world, seat, player, &camera, d);
     if player.lost {
-        say_big(d, 320.0, 120.0, "OUT OF IT", 2, RED);
+        say_big(d, 320.0, 64.0, "OUT OF IT", 2, RED);
+        if let Some((other, _)) = world.left().next() {
+            say_mid(d, 320.0, 86.0, &format!("You see what {} sees", NAMES[other]), INK);
+        }
         asked(world, player, d);
         return;
     }

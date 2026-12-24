@@ -82,3 +82,10 @@ fn two_machines_at_the_pier_end_on_one_world() {
     let world = ends_as_one(3, 60 * 45);
     assert!(world.tally.guards >= 3 && world.alarm.is_some(), "{:?}", world.tally);
 }
+
+/// Boxes that burn, a wave or two, and whoever goes down on their knees.
+#[test]
+fn two_machines_among_burning_boxes_end_on_one_world() {
+    let world = ends_as_one(8, 60 * 60);
+    assert!(world.alarm.is_some() && world.fires.iter().any(|fire| fire.burnt > 0), "{:?} {:?}", world.fires, world.tally);
+}

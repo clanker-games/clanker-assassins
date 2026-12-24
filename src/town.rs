@@ -260,8 +260,9 @@ fn heights(d: &mut DrawList, eye: Vec3, tick: u32, over: Sky) {
     sign(d, "KESTREL", vec3(28.0, 33.5, 3.58), 1.15, false);
 }
 
-/// Snow in the air round `eye`, outdoors: `thick` flakes that the wind drives.
-pub fn snowfall(d: &mut DrawList, ground: &Place, eye: Vec3, tick: u32, thick: usize, wind: f32) {
+/// Snow in the air round `eye`, outdoors: `thick` flakes that the wind drives,
+/// and none nearer than `clear`.
+pub fn snowfall(d: &mut DrawList, ground: &Place, eye: Vec3, tick: u32, (thick, wind): (usize, f32), clear: f32) {
     let time = tick as f32 / 60.0;
     let round = |v: f32, wide: f32| v - (v / wide).floor() * wide;
     for k in 0..thick {
@@ -274,7 +275,7 @@ pub fn snowfall(d: &mut DrawList, ground: &Place, eye: Vec3, tick: u32, thick: u
         let z = round(pick(32) * 8.0 - time * (1.0 + wind * 0.25) * fast, 8.0);
         let at = vec3(x, y, z);
         // None under a roof, nor right before the eye.
-        if ground.room(at.ground()).is_inside() || (at - eye).length() < 1.2 {
+        if ground.room(at.ground()).is_inside() || (at - eye).length() < clear {
             continue;
         }
         let size = 0.035 + pick(34) * 0.03;

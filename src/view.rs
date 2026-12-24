@@ -568,7 +568,9 @@ fn draw_by(world: &World, seat: usize, camera: Camera3, d: &mut DrawList) {
     crate::town::draw(d, ground, eye, world.tick, world.page().sky);
     if ground.spots.ground == Ground::Lodge {
         let (thick, wind) = if storm { (300, 7.0) } else { (90, 0.7) };
-        crate::town::snowfall(d, ground, eye, world.tick, thick, wind);
+        // Behind the book none falls before a face.
+        let clear = if world.phase == Phase::On { 1.6 } else { (ground.spots.stage.from - ground.spots.stage.to).length() + 0.8 };
+        crate::town::snowfall(d, ground, eye, world.tick, (thick, wind), clear);
         draw_ride(d, world);
     }
     draw_doors(d, world);
