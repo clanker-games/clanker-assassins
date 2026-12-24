@@ -24,9 +24,6 @@ const FLASHES: u32 = steps(1.1);
 /// The same for one thrown at the two, who are given the time to turn away.
 const WARNS: u32 = steps(1.8);
 pub const RINGS: u32 = steps(2.0);
-/// How near a ringer whoever goes to look answers it: they stop a little short of where
-/// they think it is.
-const ANSWERS: f32 = 2.6;
 /// How long a phone rings, and a cloud hangs.
 const RINGS_FOR: u32 = steps(24.0);
 pub const CLOUD_FOR: u32 = steps(9.0);
@@ -332,7 +329,7 @@ impl World {
                 }
                 // Whoever came to see answers it, and listens to no one there.
                 let answers = self.people.iter_mut().find(|person| {
-                    person.kind.is_armed() && matches!(person.mind, Mind::Check { .. }) && person.pos.distance(at) < ANSWERS
+                    person.kind.is_armed() && matches!(person.mind, Mind::Check { .. }) && person.pos.distance(at) < 1.7
                 });
                 if since >= RINGS
                     && let Some(person) = answers

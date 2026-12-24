@@ -16,6 +16,10 @@ A co-op game for two hired killers and a book of contracts. Some pages are quiet
 | Safe Passage | Pier Nine | quiet | One name, alive, to the car |
 | Open Fire | Kestrel Lodge | loud | Four boxes of papers to burn, in four rooms, at night |
 
+## Training
+
+New to it? Press `E` in the book for the training rooms: nineteen small places, one for each thing the two of you can do, to try before it counts. A card says what to do, and what goes wrong is only begun once more. Go in alone or together.
+
 ## The buttons
 
 They can be changed in the menu, `Esc`, `Controls`. A gamepad works too.

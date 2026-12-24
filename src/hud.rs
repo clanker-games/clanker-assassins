@@ -168,6 +168,7 @@ fn book(world: &World, seat: usize, ready: [bool; 2], d: &mut DrawList) {
 /// Who is there, under their feet, and whether they are ready.
 pub fn both(world: &World, seat: usize, ready: [bool; 2], d: &mut DrawList) {
     let trains = world.training.is_some();
+    let stays = world.training.as_ref().is_some_and(|run| !run.course().with);
     for k in 0..2 {
         let here = world.players[k].is_some();
         let (what, color) = match (here, ready[k]) {
@@ -185,7 +186,7 @@ pub fn both(world: &World, seat: usize, ready: [bool; 2], d: &mut DrawList) {
             say_mid(d, x, 317.0, world.kit(k).name(), INK);
         }
         // Whether the second seat has someone made of code in it is the first one's to say.
-        let what = if k == 1 && seat == 0 && world.mate.is_some() { "comes along" } else { what };
+        let what = if k == 1 && seat == 0 && world.mate.is_some() { if stays { "waits here" } else { "comes along" } } else { what };
         if k == 1 && world.rows[seat] == Row::Mate && !trains {
             say_mid(d, x, 328.0, &format!("< {what} >"), RED);
         } else {

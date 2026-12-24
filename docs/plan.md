@@ -203,6 +203,14 @@ The game is for two, and most evenings one of them is not there. `src/mate.rs` p
 
 Bots who play as one alone fill 11, 4 and 4 of 12 loud pages by themselves, and 23, 22 and 20 of 24 with them along.
 
+## Training
+
+The owner, on 2026-12-24: "Can we create a tutorial for each game mechanic? Like mini training rooms or something". The book opens them beside its contracts. There are nineteen, in the order one needs them, and each is a `Course` in `src/rooms.rs`: a page and a place of its own that only it is played in, and scenes, each an engine's `Lesson`. The rules are those of the pages, so what works there works on a contract. The people are only set out to suit: one who knows them does not fire while they learn to shove him, a drill is found nearly through.
+
+What goes wrong is told in a line, and the scene is set out once more. No one is thrown out, nothing is paid, and the odds are the fair ones whatever the book has. A room is gone through alone or by two, and what either does counts for both. Three need a second hand, and Sable comes along to them: those who come, being down, and pointing.
+
+What has no room: the odds, the kits, clothes and colors, the pay and its stamps, which the book itself explains; the ferry's clock and the helicopter, which are one page's each and said there; and Sable's own ways beyond an order.
+
 ## The view
 
 Each sets how fast their own view turns, from 1 to 10 with 5 as the game is made, and whether up is down: in the book, on a page with `-` and `=`, and in the menu of Esc. It is the first player's that is kept.

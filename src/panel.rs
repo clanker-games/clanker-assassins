@@ -313,7 +313,8 @@ pub fn marks(world: &World, camera: &Camera3, d: &mut DrawList) {
             say(d, vec2((on.x - text.len() as f32 * 4.0).round(), on.y - 8.0), text, color);
         }
     }
-    if world.jam > 0 {
+    // The card of a training room says it itself.
+    if world.jam > 0 && world.training.is_none() {
         let text = format!("NO CALL GETS OUT {}", world.jam / 60 + 1);
         say(d, vec2((320.0 - text.len() as f32 * 4.0).round(), 32.0), &text, BLUE);
     }

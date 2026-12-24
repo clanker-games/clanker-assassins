@@ -14,7 +14,7 @@ use crate::kept::Feat;
 use crate::look::Outfit;
 use crate::minds::TURNS;
 use crate::pages::{DRILL, JAMS, Loot, Page, Sky, Way};
-use crate::people::{Kind, Mind, Role, Stop, steps, stop};
+use crate::people::{Kind, Mind, Person, Role, Stop, steps, stop};
 use crate::place::{Building, Gap, Ground, Mood, Room, Spot, Spots, Stage, Stuff};
 use crate::plan;
 use crate::player::{BLEED, Player, RUN};
@@ -465,7 +465,7 @@ const ROCKS: Course = Course {
     boards: &[],
     scenes: &[
         on("rock_lure", &[
-            Step::new("rock_thrown", "He stands in your way. Hold {gear}: the line shows where a rock comes down, and a mark who goes to look. Let go to throw it into a corner.", |w| {
+            Step::new("rock_thrown", "He stands in your way. Hold {gear} and a line shows where the rock comes down, and a mark who goes to look. Let go to throw it into a corner.", |w| {
                 w.people.iter().any(|person| person.lured > 0)
             }),
             Step::new("rock_past", "He goes to see what fell. Get by him while he looks. If he comes back, throw another.", |w| w.left().any(|(_, player)| player.pos.y < 7.5)),
@@ -534,8 +534,13 @@ const GEAR_ROOM: Course = Course {
             .set(|w| {
                 w.puts(0);
             }),
-        on("gear_ringer", &[Step::new("gear_answered", "A ringer. Throw it to a corner with {gear}, held and let go. It rings until a guard comes to answer, and he stays there a while.", |w| {
-            w.people.iter().any(|person| matches!(person.mind, Mind::Answer { .. }))
+        on("gear_ringer", &[Step::new("gear_answered", "A ringer. Hold {gear} and let go to throw it to a corner. It rings until a guard comes to answer, and he stays there a while.", |w| {
+            // One who stops a step short of it and looks about is as well out of the way.
+            let comes = |person: &Person| {
+                let near = w.things.iter().any(|thing| thing.is_ringing() && thing.at.ground().distance(person.pos) < 2.6);
+                matches!(person.mind, Mind::Answer { .. }) || matches!(person.mind, Mind::Check { .. }) && near
+            };
+            w.people.iter().any(comes)
         })])
             .points(&[|_| Some(vec3(14.0, 20.0, 0.3))])
             .fails(seen),
@@ -564,7 +569,7 @@ const GEAR_ROOM: Course = Course {
                 w.puts(3);
             })
             .points(&[|_| Some(vec3(8.0, 16.4, 0.3))]),
-        on("gear_jammer", &[Step::new("gear_jammed", "A guard has seen you and calls it in. {gear}, with the jammer in hand: no call gets out for twenty seconds.", |w| w.jam > 0)])
+        on("gear_jammer", &[Step::new("gear_jammed", "A guard has seen you and calls it in. Press {gear} for the jammer in your hand. No call gets out for twenty seconds.", |w| w.jam > 0)])
             .at(2.7, 23.4, NORTH)
             .with(carrying(Gear::Jammer))
             .set(|w| {
@@ -870,7 +875,7 @@ const LOUD_GEAR: Course = Course {
             .with(Kit { gear: [Gear::Charge, Gear::Medkit], ..FIGHTS })
             .set(in_hand)
             .points(&[|_| Some(vec3(8.0, 18.0, 1.4)), |_| Some(vec3(8.0, 25.0, 0.3))]),
-        on("loud_medkit", &[Step::new("loud_mended", "You are hurt. {gear}, with the medkit in hand, mends whichever of you two is worse off. Let be for five seconds, you mend by yourself.", |w| {
+        on("loud_medkit", &[Step::new("loud_mended", "You are hurt. Press {gear} for the medkit in your hand: it mends whichever of you two is worse off. Let be for five seconds, you mend by yourself.", |w| {
             one(w, |player| player.belt.iter().any(|pouch| pouch.gear == Gear::Medkit && pouch.left < Gear::Medkit.facts().count))
         })])
             .at(8.0, 28.3, NORTH)
@@ -888,8 +893,8 @@ const LOUD_GEAR: Course = Course {
                 }
             }),
         on("loud_rounds", &[
-            Step::new("loud_bag", "Hardly a round left. {gear}, with the bag of rounds in hand, sets it down.", |w| w.things.iter().any(|thing| thing.gear == Gear::Rounds) || one(w, full)),
-            Step::new("loud_filled", "Hold {use} at the bag. Each of you fills up from it twice.", |w| one(w, full)),
+            Step::new("loud_bag", "Hardly a round left. Press {gear} to set down the bag of rounds in your hand.", |w| w.things.iter().any(|thing| thing.gear == Gear::Rounds) || one(w, full)),
+            Step::new("loud_filled", "Hold {use} at the bag to fill up. It holds enough for four times, for the two of you together.", |w| one(w, full)),
         ])
             .at(8.0, 28.3, NORTH)
             .with(Kit { gear: [Gear::Rounds, Gear::Medkit], ..FIGHTS })
@@ -960,7 +965,7 @@ const DRILL_ROOM: Course = Course {
             .points(&[first, |_| Some(SAFE.at_height(1.7))]),
         on("drill_case", &[
             Step::new("drill_took", "It is open. Hold {use} to take the case.", |w| (0..2).any(|seat| w.carries(seat).is_some())),
-            Step::new("drill_away", "Bring it to the green square. On a page, that is the van, and both of you have to be there.", |w| {
+            Step::new("drill_away", "Bring it to the green square. On a page that is the way out, and both of you have to be there.", |w| {
                 w.left().any(|(seat, player)| w.carries(seat).is_some() && within(w.page().exit, player.pos))
             }),
         ])
@@ -1078,7 +1083,7 @@ const COMERS: Course = Course {
                     w.put_thing(Thing { gear: Gear::Flash, by: THEIRS, at: at.at_height(1.6), vel: vec3(0.0, 0.0, 2.0), age: 0, still: None, left: 1 });
                 }
             }),
-        on("comers_marksman", &[Step::new("comers_line_lost", "A marksman on the balcony. The red line drags behind who runs. Keep moving, shoot back, or get behind the steel box to the east.", |w| {
+        on("comers_marksman", &[Step::new("comers_line_lost", "A marksman on the balcony. The red line drags behind who runs. Keep moving, shoot back, or get behind the blue steel box.", |w| {
             w.marksman.as_ref().is_none_or(|man| !man.is_up()) || w.left().any(|(_, player)| player.is_up() && player.pos.x > 18.6 && player.pos.y < 13.0 && player.pos.y > 9.6)
         })])
             .at(4.0, 26.0, NORTH)
@@ -1130,6 +1135,10 @@ const DOWN: Course = Course {
 
 /// Puts a seat down at `at`, as a shot would have.
 fn falls(world: &mut World, seat: usize, at: Vec2) {
+    // One who has no friend here has no one to bring back.
+    if seat == 1 && world.players[0].is_none() {
+        return;
+    }
     if let Some(player) = world.players[seat].as_mut() {
         player.pos = at;
         player.hurt_from = at;
@@ -1162,7 +1171,7 @@ const POINTING: Course = Course {
     boards: &[],
     scenes: &[
         on("point_guard", &[
-            Step::new("point_shown", "Look at the guard and press {point}, or {use} while you aim. You both see him through walls for a while.", |w| w.pings.iter().flatten().any(|ping| ping.person.is_some()) || out(w)),
+            Step::new("point_shown", "Look at the guard and press {point} to show him. While you aim {use} does the same. You both see him through walls for a while.", |w| w.pings.iter().flatten().any(|ping| ping.person.is_some()) || out(w)),
             Step::new("point_seen_to", "The other sees to him. Alone, that is Sable, who comes along and does what you point at. Wait, and keep still.", out),
         ])
             .at(9.0, 24.0, NORTH)

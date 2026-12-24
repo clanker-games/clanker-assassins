@@ -105,8 +105,7 @@ impl Course {
             b.wall(true, 0.15, 0.0, wide, Stuff::Panel, &[]);
         }
         (self.build)(&mut b);
-        for (room, [x0, y0, x1, y1]) in self.spots.rooms.iter().filter(|(room, _)| room.is_inside()) {
-            let _ = room;
+        for (_, [x0, y0, x1, y1]) in self.spots.rooms.iter().filter(|(room, _)| room.is_inside()) {
             // Lamps, one to so many meters.
             let count = ((y1 - y0) / 5.0).ceil().max(1.0) as u32;
             for k in 0..count {

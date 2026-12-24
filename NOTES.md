@@ -9,6 +9,12 @@ v0.3, dated today, and commits nothing. -->
 
 # Next
 
+## Training
+
+- Nineteen training rooms, one small place for each thing you can do: walking and doors, the guns, locks and windows, keeping out of sight, taking a guard from behind, rocks, quiet gear, borrowed clothes, cameras and lamps, bad luck, the guns on the ridge, two names, a name alive, loud gear, the drill, fires and bags, those who come, getting back on your feet, and pointing things out.
+- The book opens them with E, beside its contracts. A card says what to do, a green mark shows where, and when it goes wrong you begin that part once more. Go in alone or with a friend. Where it takes two and you are alone, Sable comes along.
+- What you have gone through is kept, and none of it counts for pay.
+
 ## Gameplay
 
 - A second place, Pier Nine at first light, with two pages. Night Ferry is quiet, with a clock: Casimir Roth sails in seven minutes. Dead Freight is loud: drill the safe in the customs shed and carry the bags to the boat, one each at a time. Two will do, four pay best.
@@ -19,6 +25,7 @@ v0.3, dated today, and commits nothing. -->
 - Roth can have bad luck too: he leans on a rail over the sea, and he stands under a crane.
 - Eight guns, each good at something: the dart pistol puts people out and kills no one, the shotgun clears a doorway, the long rifle goes through one into the next.
 - Throw a rock and the nearest guard goes to see what fell. It breaks windows, and to a head it leaves him open from any side.
+- While you hold a rock the line says when it will meet someone, and whether by the head.
 - Gear for the belt: phones that ring, smoke, flashes, charges, medkits, a bag of rounds, a jammer and a lock gun.
 - Pick a kit for each page in the book, or put your own together. What you carry shows: on a quiet page guards look twice at a guest with a rifle.
 - Guards drop their guns. Rounds that fit go in your pocket as you walk over them, and the gun is yours to take.

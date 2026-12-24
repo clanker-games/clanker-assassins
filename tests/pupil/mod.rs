@@ -19,7 +19,7 @@ pub struct Pupil {
 fn off(world: &World, player: &Player, at: Vec3) -> (f32, f32) {
     let (eye, looks) = player.camera(world.ground(), &world.leaves);
     let to = at - eye;
-    let up = |way: Vec3| way.z.atan2(way.ground().length());
+    let up = |way: Vec3| trig::atan2(way.z, way.ground().length());
     (assassins::people::wrapped(to.ground().angle() - looks.ground().angle()), up(to) - up(looks))
 }
 
@@ -141,7 +141,7 @@ impl Pupil {
             "sight_past" => {
                 // From one heap of crates to the next while he looks north.
                 let guard = first.expect("he is there");
-                let away = guard.heading.sin() < -0.5;
+                let away = trig::sin_cos(guard.heading).0 < -0.5;
                 let holds = [21.4, 15.8, 10.6];
                 let near = holds.iter().any(|y| (player.pos.y - y).abs() < 0.6);
                 let next = holds.into_iter().find(|y| player.pos.y - y > 0.6).unwrap_or(4.0);

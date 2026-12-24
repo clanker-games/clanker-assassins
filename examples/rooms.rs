@@ -27,7 +27,7 @@ fn main() {
         let mut encoder = device.create_command_encoder(&Default::default());
         gpu.draw(&mut encoder, &parts, assets, World::CANVAS_SIZE, (1280, 720), 4);
         queue.submit([encoder.finish()]);
-        gpu.read_back().expect("a frame was drawn").write_png(&format!("{}/{name}.png", args[0]), 1).expect("the picture is written");
+        gpu.read_back().expect("a frame was drawn").write_png(format!("{}/{name}.png", args[0]), 1).expect("the picture is written");
     };
     for room in (1..=COUNT as u8).filter(|room| only.is_none_or(|only| only == *room)) {
         let mut world = World::new(7, Tuning { room, ..Tuning::default() });
