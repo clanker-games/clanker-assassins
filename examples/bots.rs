@@ -1,11 +1,13 @@
 //! Two simulated players at a page: `cargo run -q --release --example bots -- PAGE
-//! [SEEDS] [asked|wild|solo] [LOUDLY]`, what came of each seed on a line, and with a
-//! fourth word every event but steps.
+//! [SEEDS] [asked|wild|solo] [KIT KIT] [LOUDLY]`, what came of each seed on a line,
+//! with the kits of those numbers, and with a last word every event but steps.
 
 // What a step costs is asked here. The game itself reads no clock.
 #![allow(clippy::disallowed_types)]
 
-use assassins::bot::{Style, play_out};
+use assassins::bot::{Style, play_with};
+use assassins::gear::{KITS, Kit};
+use assassins::pages::PAGES;
 use assassins::{Event, Phase};
 
 fn main() {
@@ -17,12 +19,17 @@ fn main() {
         Some("solo") => [Style::Asked, Style::Away],
         _ => [Style::Asked; 2],
     };
-    let loudly = args.len() > 3;
+    let kit = |seat: usize| {
+        let named = args.get(3 + seat).and_then(|a| a.parse::<usize>().ok());
+        named.map_or(Kit::first(PAGES[page as usize].way, seat), |k| KITS[k].1)
+    };
+    let kits = [kit(0), kit(1)];
+    let loudly = args.len() > 5;
     for seed in 1..=seeds {
         let start = std::time::Instant::now();
         let (mut downs, mut waves, mut worst) = (0, 0, 0.0f32);
         let mut last = start;
-        let world = play_out(page, seed, styles, 60 * 900, |world, events| {
+        let world = play_with(page, seed, styles, kits, 60 * 900, |world, events| {
             worst = worst.max(last.elapsed().as_secs_f32() * 1000.0);
             for event in events {
                 downs += u32::from(matches!(event, Event::Downed { .. }));

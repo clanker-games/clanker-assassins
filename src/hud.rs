@@ -9,20 +9,21 @@ use crate::people::{Kind, Mind, steps};
 use crate::place::{SAFE, room};
 use crate::player::{Player, Task};
 use crate::view::{bearing, camera, on_canvas, trespasses};
+use crate::gear::Row;
 use crate::{Case, NAMES, Phase, World};
 
-const INK: Color = Color::hex(0xf0_e8_d8);
-const DIM: Color = Color::hex(0xa8_a4_9a);
-const RED: Color = Color::hex(0xe0_40_38);
-const AMBER: Color = Color::hex(0xf0_b0_40);
-const GREEN: Color = Color::hex(0x7a_c8_88);
-const BLUE: Color = Color::hex(0x80_b8_e0);
-const BACK: Color = Color::rgba(10, 12, 18, 190);
+pub const INK: Color = Color::hex(0xf0_e8_d8);
+pub const DIM: Color = Color::hex(0xa8_a4_9a);
+pub const RED: Color = Color::hex(0xe0_40_38);
+pub const AMBER: Color = Color::hex(0xf0_b0_40);
+pub const GREEN: Color = Color::hex(0x7a_c8_88);
+pub const BLUE: Color = Color::hex(0x80_b8_e0);
+pub const BACK: Color = Color::rgba(10, 12, 18, 190);
 const SHADE: Color = Color::rgba(0, 0, 0, 170);
-const PAPER: Color = Color::hex(0xd8_cc_b0);
-const PRINT: Color = Color::hex(0x2a_22_1c);
-const FADED: Color = Color::hex(0x7a_6c_58);
-const STAMP: Color = Color::hex(0x9a_2a_24);
+pub const PAPER: Color = Color::hex(0xd8_cc_b0);
+pub const PRINT: Color = Color::hex(0x2a_22_1c);
+pub const FADED: Color = Color::hex(0x7a_6c_58);
+pub const STAMP: Color = Color::hex(0x9a_2a_24);
 
 const BAR: HintBar =
     HintBar { actions: World::ACTIONS, ..HintBar::new(Rect::new(0.0, 349.0, 640.0, 11.0)) };
@@ -34,7 +35,7 @@ pub fn name_buttons(d: &mut DrawList, device: Device) {
 }
 
 /// Text with a shade under it, to read over anything.
-fn say(d: &mut DrawList, at: Vec2, text: &str, color: Color) {
+pub fn say(d: &mut DrawList, at: Vec2, text: &str, color: Color) {
     d.text(at + vec2(1.0, 1.0), text, SHADE).tag("hud", 0);
     d.text(at, text, color).tag("hud", 0);
 }
@@ -91,7 +92,14 @@ fn book(world: &World, seat: usize, ready: [bool; 2], d: &mut DrawList) {
     };
     line(d, 28.0, "THE LEDGER", FADED, 14.0);
     let number = format!("PAGE {} OF {}", usize::from(world.page) % PAGES.len() + 1, PAGES.len());
-    d.text(vec2(252.0 - number.len() as f32 * 8.0, 32.0), number, FADED).tag("hud", 0);
+    let at_page = world.rows[seat] == Row::Page;
+    let from = 252.0 - number.len() as f32 * 8.0;
+    if at_page {
+        d.rect(Rect::new(from - 13.0, 29.0, number.len() as f32 * 8.0 + 21.0, 13.0), Color::hex(0xc0_b0_8c)).tag("hud", 0);
+        d.text(vec2(from - 11.0, 32.0), "<", STAMP).tag("hud", 0);
+        d.text(vec2(251.0, 32.0), ">", STAMP).tag("hud", 0);
+    }
+    d.text(vec2(from, 32.0), number, if at_page { STAMP } else { FADED }).tag("hud", 0);
     d.text_scaled(vec2(28.0, 46.0), page.name, 2, PRINT).tag("hud", 0);
     let line = |d: &mut DrawList, at: f32, text: &str, color: Color| {
         d.text(vec2(28.0, at), text, color).tag("hud", 0);
@@ -115,7 +123,7 @@ fn book(world: &World, seat: usize, ready: [bool; 2], d: &mut DrawList) {
     for k in 0..2 {
         let here = world.players[k].is_some();
         let (what, color) = match (here, ready[k]) {
-            (false, _) if k == seat => ("move to join", INK),
+            (false, _) if k == seat => ("move: join", INK),
             (false, _) => ("not here", DIM),
             (true, true) => ("ready", GREEN),
             (true, false) => ("reading", INK),
@@ -124,13 +132,20 @@ fn book(world: &World, seat: usize, ready: [bool; 2], d: &mut DrawList) {
         let camera = camera(world, seat);
         let x = on_canvas(&camera, crate::view::waiting(k)).map_or(320.0, |on| on.x);
         let look = world.looks[k];
-        say_mid(d, x, 306.0, &if k == seat { format!("{} (you)", NAMES[k]) } else { NAMES[k].to_string() }, look.paint.color());
+        say_mid(d, x, 306.0, &if k == seat { format!("{}*", NAMES[k]) } else { NAMES[k].to_string() }, look.paint.color());
         if here {
-            say_mid(d, x, 317.0, &format!("{} {}", look.paint.name(), look.outfit.name()), INK);
+            say_mid(d, x, 317.0, world.kit(k).name(), INK);
         }
         say_mid(d, x, 328.0, what, color);
     }
-    let hints = vec![Hint::key("<>", "turn the page"), Hint::key("{swap}", "outfit"), Hint::key("{reload}", "color"), Hint::key(buttons::A, if ready[seat] { "wait" } else { "take it" })];
+    crate::panel::kit(world, seat, d);
+    let hints = vec![
+        Hint::key("^v", "choose"),
+        Hint::key("<>", if at_page { "turn the page" } else { "change it" }),
+        Hint::key("{swap}", "outfit"),
+        Hint::key("{reload}", "color"),
+        Hint::key(buttons::A, if ready[seat] { "wait" } else { "ready" }),
+    ];
     BAR.draw(&BAR.fit(hints), d);
 }
 
@@ -198,22 +213,39 @@ fn on(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
     eyes(world, seat, player, d);
     asked(world, player, d);
     gauges(world, player, d);
+    crate::panel::belt(world, seat, player, d);
+    crate::panel::marks(world, &camera, d);
+    crate::panel::throw(world, seat, player, &camera, d);
     hand(world, seat, player, d);
+    blinded(player, d);
     let mut hints = Vec::new();
     if player.dragging.is_some() {
         hints.push(Hint::key("{use}", "let go"));
+    } else if player.wind > 0 {
+        hints.push(Hint::key("{gear}", "let go to throw"));
+        hints.push(Hint::key("{aim}", "put it back"));
     } else {
+        let gear = player.belt[usize::from(player.pick) % 3].gear;
         hints.push(Hint::key("{aim}", "aim"));
         hints.push(Hint::key("{fire}", "fire"));
+        hints.push(Hint::key("{gear}", if gear.is_thrown() { "throw" } else { "use" }));
+        hints.push(Hint::key(buttons::A, "what helps"));
         hints.push(Hint::key("{draw}", if player.drawn { "put it away" } else { "draw" }));
         hints.push(Hint::key("{crouch}", "crouch"));
         hints.push(Hint::key("{run}", "run"));
-        hints.push(Hint::key("{coin}", "coin"));
         if player.arms.len() > 1 {
             hints.push(Hint::key("{swap}", "other gun"));
         }
     }
     BAR.draw(&BAR.fit(hints), d);
+}
+
+/// White, for one who faced a flash.
+fn blinded(player: &Player, d: &mut DrawList) {
+    if player.blind > 0 {
+        let much = (player.blind as f32 / 50.0).min(1.0);
+        d.rect(Rect::new(0.0, 0.0, 640.0, 360.0), Color::rgba(255, 252, 240, (much * 235.0) as u8)).tag("hud", 0);
+    }
 }
 
 /// Red at the edges when hurt, and while there is little left.
@@ -262,7 +294,7 @@ fn sights(world: &World, player: &Player, d: &mut DrawList) {
     }
 }
 
-fn bar(d: &mut DrawList, on: Rect, share: f32, color: Color) {
+pub fn bar(d: &mut DrawList, on: Rect, share: f32, color: Color) {
     d.rect(Rect::new(on.x - 1.0, on.y - 1.0, on.w + 2.0, on.h + 2.0), BACK).tag("hud", 0);
     d.rect(Rect::new(on.x, on.y, (on.w * share.clamp(0.0, 1.0)).round(), on.h), color).tag("hud", 0);
 }
@@ -413,17 +445,10 @@ fn gauges(world: &World, player: &Player, d: &mut DrawList) {
         say(d, vec2(10.0 + here.len() as f32 * 8.0 + 8.0, 312.0), "they know you", RED);
     }
     bar(d, Rect::new(10.0, 326.0, 110.0, 5.0), player.health / 100.0, if player.health < 35.0 { RED } else { INK });
-    if world.page().armor() > 0.0 {
-        bar(d, Rect::new(10.0, 335.0, 110.0, 3.0), player.armor / world.page().armor(), BLUE);
+    let armor = player.kit.armor.holds();
+    if armor > 0.0 {
+        bar(d, Rect::new(10.0, 335.0, 1.1 * armor, 3.0), player.armor / armor, BLUE);
     }
-    let arm = player.held();
-    let text = format!("{} / {}", arm.clip, arm.spare);
-    let right = |text: &str| 630.0 - text.len() as f32 * 8.0;
-    say(d, vec2(right(&text), 326.0), &text, if arm.clip == 0 { RED } else { INK });
-    let name = arm.gun().name;
-    say(d, vec2(right(name), 314.0), name, if player.drawn { INK } else { DIM });
-    let coins = format!("coins {}", player.coins);
-    say(d, vec2(right(&coins), 302.0), &coins, DIM);
 }
 
 /// What a hand would do here, and how far it has got.
@@ -452,11 +477,14 @@ fn hand(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
         Task::Grab { person: id } => format!("drag {}", person(id)),
         Task::Drop => "let go".to_string(),
         Task::Hide { bin } => format!("hide them in the {}", crate::place::BINS[bin as usize].name),
+        Task::Arm { drop } => format!("take the {}", world.drops.get(drop as usize).map_or("gun", |lies| lies.arm.gun().name)),
+        Task::Fill { .. } => "fill up on rounds".to_string(),
+        Task::Finish { person: id } => format!("kill {}", person(id)),
     };
     let text = format!("hold {{use}}  {what}");
     let shown = buttons::Names::begin(World::ACTIONS, Device::Keyboard).shown_len(&text);
     say(d, vec2((320.0 - shown as f32 * 4.0).round(), 226.0), &text, INK);
     if let Some(doing) = player.doing {
-        bar(d, Rect::new(280.0, 238.0, 80.0, 4.0), doing.held as f32 / doing.task.takes() as f32, AMBER);
+        bar(d, Rect::new(280.0, 238.0, 80.0, 4.0), doing.held as f32 / world.takes(seat, doing.task) as f32, AMBER);
     }
 }

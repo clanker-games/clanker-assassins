@@ -72,6 +72,11 @@ pub enum Mind {
     Flee { to: Vec2 },
     /// They cower where they are.
     Cower,
+    /// They see and hear nothing for `left` steps, for what came from `from`. One
+    /// who fought goes on with it then.
+    Dazed { from: Vec2, left: u32, fights: bool },
+    /// At a phone that rang, for `left` steps.
+    Answer { left: u32 },
     /// Held from behind by the player `by`.
     Held { by: u8 },
     /// On the ground: `dead`, or only out.
@@ -143,6 +148,8 @@ pub struct Person {
     pub dragged: Option<u8>,
     /// Steps for which both players know where they are.
     pub marked: u32,
+    /// Steps they stand yet, who took a dart.
+    pub drowsy: Option<u32>,
 }
 
 impl Person {
@@ -175,6 +182,7 @@ impl Person {
             hidden: false,
             dragged: None,
             marked: 0,
+            drowsy: None,
         }
     }
 
@@ -192,7 +200,32 @@ impl Person {
 
     /// Whether they know nothing yet of what is going on.
     pub fn is_unaware(&self) -> bool {
-        matches!(self.mind, Mind::Calm | Mind::Look { .. } | Mind::Check { .. })
+        matches!(self.mind, Mind::Calm | Mind::Look { .. } | Mind::Check { .. } | Mind::Answer { .. })
+    }
+
+    pub fn is_dazed(&self) -> bool {
+        matches!(self.mind, Mind::Dazed { .. })
+    }
+
+    /// Whether they lie there and only sleep.
+    pub fn sleeps(&self) -> bool {
+        matches!(self.mind, Mind::Down { dead: false })
+    }
+
+    /// Puts them off for `left` steps, for what came from `from`. One who is held
+    /// stays held.
+    pub fn daze(&mut self, left: u32, from: Vec2) {
+        let (left, fights) = match self.mind {
+            Mind::Held { .. } | Mind::Down { .. } | Mind::Gone => return,
+            Mind::Dazed { left: had, fights, .. } => (left.max(had), fights),
+            Mind::Fight { .. } => (left, true),
+            _ => (left, false),
+        };
+        self.mind = Mind::Dazed { from, left, fights };
+        self.way.clear();
+        self.calling = None;
+        self.aim = 0.0;
+        self.burst = 0;
     }
 
     /// A body someone may still find.

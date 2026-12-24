@@ -84,6 +84,8 @@ pub struct Leaf {
     /// How far open, 0 to 1.
     pub open: f32,
     pub locked: bool,
+    /// Blown off its hinges.
+    pub gone: bool,
 }
 
 /// Where in the place somewhere is.
@@ -174,6 +176,8 @@ pub const BINS: [Spot; 4] = [
     Spot { at: vec2(1.9, 21.0), name: "compost bin" },
     Spot { at: vec2(47.0, 9.5), name: "packing crate" },
 ];
+/// Heaps of stones, where a pocket is filled with rocks.
+pub const STONES: [Vec2; 5] = [vec2(4.4, 11.4), vec2(4.4, 25.2), vec2(21.0, 5.6), vec2(56.0, 9.6), vec2(24.6, 34.4)];
 /// Where the two leave: a car in the street, or a van in the yard.
 pub const CAR: Rect = Rect { x: 3.0, y: 37.0, w: 10.0, h: 6.5 };
 pub const VAN: Rect = Rect { x: 52.6, y: 18.5, w: 7.0, h: 9.0 };
@@ -202,6 +206,8 @@ pub struct Place {
     pub solids: Vec<Solid>,
     pub doors: Vec<Door>,
     pub hung: Vec<Hung>,
+    /// The panes of the windows, from corner to corner.
+    pub panes: Vec<(Vec3, Vec3)>,
     /// Which cells of the grid a person can stand in.
     open: Vec<bool>,
 }
@@ -503,7 +509,8 @@ pub fn place() -> &'static Place {
     static PLACE: OnceLock<Place> = OnceLock::new();
     PLACE.get_or_init(|| {
         let Building { solids, doors, hung } = build();
-        let mut place = Place { solids, doors, hung, open: Vec::new() };
+        let panes = solids.iter().filter(|solid| solid.stuff == Stuff::Glass).map(|solid| (solid.low, solid.high)).collect();
+        let mut place = Place { solids, doors, hung, panes, open: Vec::new() };
         place.open = (0..ROWS * COLUMNS)
             .map(|k| place.fits(cell_middle(k), BODY + 0.05))
             .collect();
@@ -562,7 +569,7 @@ pub fn enter(a: Vec3, way: Vec3, low: Vec3, high: Vec3) -> Option<Met> {
 
 impl Place {
     pub fn leaves(&self) -> Vec<Leaf> {
-        self.doors.iter().map(|door| Leaf { open: 0.0, locked: door.locked }).collect()
+        self.doors.iter().map(|door| Leaf { open: 0.0, locked: door.locked, gone: false }).collect()
     }
 
     /// The number of the door named `name`.
@@ -662,7 +669,7 @@ impl Place {
     /// Steps every door: open while anyone in `near`, with whether they have a
     /// key, stands by it.
     pub fn step_doors(&self, leaves: &mut [Leaf], near: &[(Vec2, bool)]) {
-        for (door, leaf) in self.doors.iter().zip(leaves) {
+        for (door, leaf) in self.doors.iter().zip(leaves).filter(|(_, leaf)| !leaf.gone) {
             let at = |p: Vec2| vec2(p.x.clamp(door.low.x, door.high.x), p.y.clamp(door.low.y, door.high.y));
             let by = near.iter().any(|&(p, key)| (key || !leaf.locked) && (p - at(p)).length() < DOOR_REACH);
             leaf.open = (leaf.open + if by { 0.09 } else { -0.05 }).clamp(0.0, 1.0);

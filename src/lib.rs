@@ -3,28 +3,36 @@
 //!
 //! `place` is the ground, `people` everyone in it, `minds` what they think, `player`
 //! one of the two, `pages` the contracts, and this file the match: who is hit, what
-//! a hand does, and when a page is filled. `view` and `hud` draw it and `bot` plays
-//! it. Lengths are meters in the rules and eight units a meter in the scene.
+//! a hand does, and when a page is filled. `gear` is what the two carry, `belt` how
+//! they use it and `things` what is thrown and dropped. `view` and `hud` draw it and
+//! `bot` plays it. Lengths are meters in the rules and eight units a meter in the scene.
 
 use engine::prelude::*;
 use serde::{Deserialize, Serialize};
 
+use belt::is_spent;
+use gear::{DROWSY, Gear, Kit, Row};
 use look::{Look, PLAYERS};
 use minds::{Around, BEHIND, Noise};
 use pages::{COME_IN, DRILL, HASTE, JAMS, MOST_HEAVIES, PAGES, Page, Tally, WAVE_EVERY, WAVES, Way, void};
 use people::{Kind, Mind, Person, Role, STEP, steps, stop, struck, wrapped};
 use place::{BINS, BODY, Leaf, SAFE, place};
 use player::{ALONE, BLEED, Doing, Player, Task};
+use things::{Blast, Cloud, Drop, Thing};
 
+pub mod belt;
 pub mod bot;
 pub mod figure;
+pub mod gear;
 pub mod hud;
 pub mod look;
 pub mod minds;
 pub mod pages;
+pub mod panel;
 pub mod people;
 pub mod place;
 pub mod player;
+pub mod things;
 pub mod view;
 
 /// The canvas, in pixels.
@@ -41,7 +49,15 @@ pub const CROUCH: Act = Act::of(World::ACTIONS, "crouch");
 pub const RELOAD: Act = Act::of(World::ACTIONS, "reload");
 pub const DRAW: Act = Act::of(World::ACTIONS, "draw");
 pub const SWAP: Act = Act::of(World::ACTIONS, "swap");
-pub const COIN: Act = Act::of(World::ACTIONS, "coin");
+pub const GEAR: Act = Act::of(World::ACTIONS, "gear");
+/// The places of the inventory: two guns, then the belt.
+pub const SLOTS: [Act; 5] = [
+    Act::of(World::ACTIONS, "slot_1"),
+    Act::of(World::ACTIONS, "slot_2"),
+    Act::of(World::ACTIONS, "slot_3"),
+    Act::of(World::ACTIONS, "slot_4"),
+    Act::of(World::ACTIONS, "slot_5"),
+];
 
 /// The numbers a person tunes while watching. `tuning.toml` is the only place the
 /// values live, and says what each does.
@@ -93,7 +109,25 @@ pub enum Event {
     Picked { door: u8, x: f32, y: f32 },
     DoorOpened { x: f32, y: f32 },
     Step { x: f32, y: f32 },
-    Coin { x: f32, y: f32 },
+    /// The hand is on another place of the belt.
+    Picks { by: u8 },
+    Threw { by: u8, x: f32, y: f32 },
+    Landed { gear: Gear, x: f32, y: f32 },
+    /// A rock met someone.
+    Bonked { person: u8, by: u8, x: f32, y: f32 },
+    Darted { person: u8, by: u8, x: f32, y: f32 },
+    Asleep { person: u8, x: f32, y: f32 },
+    Glass { x: f32, y: f32 },
+    Rang { x: f32, y: f32 },
+    Answered { x: f32, y: f32 },
+    Smoked { x: f32, y: f32 },
+    Flashed { x: f32, y: f32 },
+    SetDown { by: u8, x: f32, y: f32 },
+    Blasted { x: f32, y: f32 },
+    Jammed { by: u8 },
+    Mended { seat: u8 },
+    /// Rocks or rounds went into a pocket.
+    Took { by: u8, x: f32, y: f32 },
     Hid { person: u8, x: f32, y: f32 },
     DrillStarted,
     DrillJammed,
@@ -126,6 +160,8 @@ pub struct Drill {
     /// How often it has jammed, and whether it is now.
     pub jams: u8,
     pub jammed: bool,
+    /// A charge has done a part of its work.
+    pub blown: bool,
     pub open: bool,
 }
 
@@ -148,14 +184,6 @@ pub struct Trace {
     pub red: bool,
 }
 
-/// A coin in the air or on the floor.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Tossed {
-    pub at: Vec3,
-    pub vel: Vec3,
-    pub left: u32,
-}
-
 /// The whole state of the game. The place is no part of it but for its doors.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct World {
@@ -171,6 +199,10 @@ pub struct World {
     pub woken: [bool; SEATS],
     /// What each of the two wears, which is theirs to choose while the book is open.
     pub looks: [Look; SEATS],
+    /// What each takes to a page, by the page's kind, and the row of the book they
+    /// are at.
+    pub kits: [[Kit; 2]; SEATS],
+    pub rows: [Row; SEATS],
     pub people: Vec<Person>,
     pub leaves: Vec<Leaf>,
     /// Steps since the alarm.
@@ -180,9 +212,26 @@ pub struct World {
     pub drill: Drill,
     pub case: Case,
     pub traces: Vec<Trace>,
-    pub coins: Vec<Tossed>,
+    pub things: Vec<Thing>,
+    pub clouds: Vec<Cloud>,
+    pub blasts: Vec<Blast>,
+    pub drops: Vec<Drop>,
+    /// Which panes are broken.
+    pub panes: Vec<bool>,
+    /// Steps for which no call gets out.
+    pub jam: u32,
     /// Steps everyone left has stood at the way out, the page's work done.
     pub leaving: u32,
+}
+
+/// A shot to be worked out: who fired it, if one of the people, and with what gun.
+#[derive(Clone, Copy, Debug)]
+pub struct Shot {
+    pub person: Option<usize>,
+    pub from: Vec3,
+    pub toward: Vec3,
+    pub damage: f32,
+    pub gun: u8,
 }
 
 /// Whether a circle of `wide` about `at` reaches into `rect`.
@@ -204,6 +253,11 @@ impl World {
         (self.players.iter().enumerate())
             .filter_map(|(seat, player)| player.as_ref().map(|player| (seat, player)))
             .filter(|(_, player)| !player.lost)
+    }
+
+    /// The kit a seat takes to the page the book is open at.
+    pub fn kit(&self, seat: usize) -> &Kit {
+        &self.kits[seat % SEATS][self.page().way as usize]
     }
 
     fn mark(&self) -> Option<&Person> {
@@ -235,7 +289,12 @@ impl World {
         self.drill = Drill::default();
         self.case = Case::InSafe;
         self.traces.clear();
-        self.coins.clear();
+        self.things.clear();
+        self.clouds.clear();
+        self.blasts.clear();
+        self.drops.clear();
+        self.panes = vec![false; place().panes.len()];
+        self.jam = 0;
         self.leaving = 0;
         for seat in 0..SEATS {
             if self.players[seat].is_some() {
@@ -247,7 +306,7 @@ impl World {
     fn fresh(&self, seat: usize) -> Player {
         let page = self.page();
         let (at, heading) = page.starts[seat];
-        Player::new(at, heading, page.arms(), page.armor())
+        Player::new(at, heading, *self.kit(seat))
     }
 
     fn comings_and_goings(&mut self, inputs: &[Input; SEATS], events: &mut Vec<Event>) {
@@ -282,13 +341,28 @@ impl World {
         };
         let mut turned = false;
         for (seat, pressed) in pressed.iter().enumerate().filter(|(seat, _)| self.players[*seat].is_some()) {
-            if pressed.left || pressed.right {
-                self.page = (self.page + 1) % PAGES.len() as u8;
-                turned = true;
+            if pressed.up || pressed.down {
+                self.rows[seat] = self.rows[seat].next(if pressed.up { -1 } else { 1 });
             }
             let was = self.looks[seat];
+            if pressed.left != pressed.right {
+                let by = if pressed.left { -1 } else { 1 };
+                match self.rows[seat] {
+                    Row::Page => {
+                        self.page = (i32::from(self.page) + by).rem_euclid(PAGES.len() as i32) as u8;
+                        turned = true;
+                    }
+                    Row::Outfit => self.looks[seat] = self.looks[seat].next_outfit(by),
+                    Row::Color => self.looks[seat] = self.looks[seat].next_paint(by),
+                    row => {
+                        let way = PAGES[self.page as usize].way as usize;
+                        self.kits[seat][way] = self.kits[seat][way].turned(row, by);
+                        events.push(Event::Picks { by: seat as u8 });
+                    }
+                }
+            }
             if pressed.held(SWAP) {
-                self.looks[seat] = self.looks[seat].next_outfit();
+                self.looks[seat] = self.looks[seat].next_outfit(1);
             }
             if pressed.held(RELOAD) {
                 self.looks[seat] = self.looks[seat].next_paint(1);
@@ -335,8 +409,13 @@ impl World {
         let from_behind = |person: &Person| {
             person.is_unaware() && wrapped((at - person.pos).angle() - person.heading).abs() > BEHIND
         };
-        if let Some(person) = nearest(&from_behind, 1.45) {
+        // One who sees nothing is taken from any side.
+        let taken = |person: &Person| from_behind(person) || person.is_dazed() && person.kind != Kind::Heavy;
+        if let Some(person) = nearest(&taken, 1.45) {
             return Some(Task::Subdue { person });
+        }
+        if let Some(person) = nearest(&|person| person.kind == Kind::Mark && person.sleeps() && !self.tally.mark, 1.6) {
+            return Some(Task::Finish { person });
         }
         let ground = place();
         let door = (ground.doors.iter().zip(&self.leaves))
@@ -362,9 +441,36 @@ impl World {
                 return Some(Task::Lift);
             }
         }
-        nearest(&|person| person.is_body() && person.dragged.is_none() && person.fall >= 1.0, 1.7)
-            .filter(|_| self.page().way == Way::Quiet)
-            .map(|person| Task::Grab { person })
+        let bag = self.things.iter().position(|thing| {
+            thing.gear == Gear::Rounds && near(thing.at.ground(), 1.5)
+                && player.arms.iter().any(|arm| arm.spare + arm.gun().clip < arm.most())
+        });
+        if let Some(thing) = bag {
+            return Some(Task::Fill { thing: thing as u8 });
+        }
+        let body = nearest(&|person| person.is_body() && person.dragged.is_none() && person.fall >= 1.0, 1.7)
+            .filter(|_| self.page().way == Way::Quiet);
+        // A gun they have not got, if it lies nearer than the body.
+        let gun = (self.drops.iter().enumerate())
+            .filter(|(_, lies)| near(lies.at, 1.4) && player.arms.iter().all(|arm| arm.gun != lies.arm.gun))
+            .min_by(|a, b| a.1.at.distance(at).total_cmp(&b.1.at.distance(at)));
+        if let Some((drop, lies)) = gun
+            && body.is_none_or(|body| self.people[body as usize].pos.distance(at) > lies.at.distance(at))
+        {
+            return Some(Task::Arm { drop: drop as u8 });
+        }
+        body.map(|person| Task::Grab { person })
+    }
+
+    /// How long `task` takes a seat, by what is on their belt.
+    pub fn takes(&self, seat: usize, task: Task) -> u32 {
+        let has = |gear| self.player(seat).is_some_and(|player| player.has(gear));
+        match task {
+            Task::Pick { .. } if has(Gear::LockGun) => task.takes() / 5,
+            Task::Fix if has(Gear::LockGun) => task.takes() / 4,
+            Task::Revive { .. } if has(Gear::Medkit) => task.takes() / 3,
+            _ => task.takes(),
+        }
     }
 
     /// Steps a hand held on `use`.
@@ -401,6 +507,9 @@ impl World {
             let at = self.players[seat].as_ref().map_or(Vec2::ZERO, |player| player.pos);
             let person = &mut self.people[person as usize];
             person.mind = if person.kind.is_armed() { Mind::Fight { seen: at, ago: 0 } } else { Mind::Cower };
+            if person.kind == Kind::Mark {
+                person.mind = minds::run_off(&PAGES[self.page as usize % PAGES.len()]);
+            }
         }
         let Some(doing) = doing else {
             return;
@@ -410,7 +519,7 @@ impl World {
             person.mind = Mind::Held { by };
             person.way.clear();
         }
-        if doing.held < doing.task.takes() {
+        if doing.held < self.takes(seat, doing.task) {
             return;
         }
         let Some(player) = self.players[seat].as_mut() else {
@@ -421,6 +530,10 @@ impl World {
         let at = player.pos;
         match doing.task {
             Task::Revive { seat: other } => {
+                // Quick with a medkit, which is spent on it.
+                if let Some(kit) = player.belt.iter_mut().find(|pouch| pouch.gear == Gear::Medkit && pouch.left > 0) {
+                    kit.left -= 1;
+                }
                 if let Some(them) = self.players[other as usize].as_mut() {
                     them.down = None;
                     them.health = 60.0;
@@ -436,8 +549,16 @@ impl World {
                 person.onto = 1.0;
                 self.tally.mark |= dead;
                 events.push(Event::Subdued { person: id, by, x: at.x, y: at.y });
-                noises.push(Noise { at, reach: 2.5, alarming: false });
+                noises.push(Noise::soft(at, 2.5));
+                self.drop_gun(id as usize);
             }
+            Task::Finish { person: id } => {
+                self.people[id as usize].mind = Mind::Down { dead: true };
+                self.tally.mark = true;
+                events.push(Event::Subdued { person: id, by, x: at.x, y: at.y });
+            }
+            Task::Arm { drop } => self.take_gun(seat, drop as usize, events),
+            Task::Fill { thing } => self.fill_from(seat, thing as usize, events),
             Task::Pick { door } => {
                 self.leaves[door as usize].locked = false;
                 events.push(Event::Picked { door, x: at.x, y: at.y });
@@ -477,64 +598,92 @@ impl World {
         }
     }
 
-    /// A shot from `from` along `toward`: the first person, player or wall it meets.
-    fn shoot(&mut self, by: Option<u8>, person: Option<usize>, from: Vec3, toward: Vec3, damage: f32, events: &mut Vec<Event>) {
+    /// A shot from `from` along `toward`: the first person, player or wall it meets,
+    /// and what is behind a person when it goes through.
+    fn shoot(&mut self, by: Option<u8>, shot: Shot, noises: &mut Vec<Noise>, events: &mut Vec<Event>) {
         let ground = place();
+        let Shot { person, from, toward, damage, gun } = shot;
+        let gun = &gear::GUNS[gun as usize];
         let reach = 70.0;
-        let mut to = from + toward * reach;
-        let mut share = 1.0;
-        if let Some(met) = ground.ray(from, to, &self.leaves) {
-            share = met.share;
-        }
+        let far = from + toward * reach;
+        let wall = ground.ray(from, far, &self.leaves).map(|met| met.share);
         enum Met {
             Wall,
             Person(usize, bool),
             Player(usize),
         }
-        let mut met = if share < 1.0 { Some(Met::Wall) } else { None };
-        for (k, one) in self.people.iter().enumerate() {
-            if Some(k) == person || !one.is_up() {
-                continue;
-            }
-            let tall = if one.mind == Mind::Cower { 1.2 } else { 1.8 };
-            if let Some((at, head)) = struck(from, to, one.pos, tall)
-                && at < share
-            {
-                share = at;
-                met = Some(Met::Person(k, head));
-            }
-        }
-        for (seat, player) in self.players.iter().enumerate() {
-            let Some(player) = player else {
-                continue;
-            };
-            // The two do not hit each other.
-            if by.is_some() || !player.is_up() {
-                continue;
-            }
-            if let Some((at, _)) = struck(from, to, player.pos, player.tall())
-                && at < share
-            {
-                share = at;
-                met = Some(Met::Player(seat));
-            }
-        }
-        to = from + toward * (reach * share);
-        let red = matches!(met, Some(Met::Person(..) | Met::Player(_)));
-        if self.traces.len() < 48 {
-            self.traces.push(Trace { from, to, left: 7, red });
-        }
-        match met {
-            Some(Met::Wall) => events.push(Event::Struck { x: to.x, y: to.y }),
-            Some(Met::Person(k, head)) => {
-                // Guards' own shots do no harm to those on their side.
-                if let Some(by) = by {
-                    self.hit(k, by, head, damage, from.ground(), events);
+        let mut through: [Option<usize>; 2] = [person, None];
+        loop {
+            let mut share = wall.unwrap_or(1.0);
+            let mut met = wall.map(|_| Met::Wall);
+            for (k, one) in self.people.iter().enumerate() {
+                if through.contains(&Some(k)) || !one.is_up() {
+                    continue;
+                }
+                let tall = if one.mind == Mind::Cower { 1.2 } else { 1.8 };
+                if let Some((at, head)) = struck(from, far, one.pos, tall)
+                    && at < share
+                {
+                    share = at;
+                    met = Some(Met::Person(k, head));
                 }
             }
-            Some(Met::Player(seat)) => self.hurt(seat, damage, from.ground(), events),
-            None => {}
+            for (seat, player) in self.players.iter().enumerate() {
+                let Some(player) = player else {
+                    continue;
+                };
+                // The two do not hit each other.
+                if by.is_some() || !player.is_up() {
+                    continue;
+                }
+                if let Some((at, _)) = struck(from, far, player.pos, player.tall())
+                    && at < share
+                {
+                    share = at;
+                    met = Some(Met::Player(seat));
+                }
+            }
+            let to = from + toward * (reach * share);
+            let red = matches!(met, Some(Met::Person(..) | Met::Player(_)));
+            if self.traces.len() < 64 && !gun.is_dart() {
+                self.traces.push(Trace { from, to, left: 7, red });
+            }
+            self.break_panes(from, to, noises, events);
+            match met {
+                Some(Met::Wall) => events.push(Event::Struck { x: to.x, y: to.y }),
+                Some(Met::Person(k, head)) => {
+                    // Guards' own shots do no harm to those on their side.
+                    if let Some(by) = by {
+                        if gun.is_dart() {
+                            self.dart(k, by, head, events);
+                        } else {
+                            self.hit(k, by, head, damage, from.ground(), events);
+                        }
+                        if gun.pierces && through[1].is_none() {
+                            through[1] = Some(k);
+                            continue;
+                        }
+                    }
+                }
+                Some(Met::Player(seat)) => self.hurt(seat, damage, from.ground(), events),
+                None => {}
+            }
+            return;
         }
+    }
+
+    /// A dart meets someone: they put a hand to it, and a moment later they sleep.
+    fn dart(&mut self, k: usize, by: u8, head: bool, events: &mut Vec<Event>) {
+        let person = &mut self.people[k];
+        let at = person.pos;
+        if person.kind == Kind::Heavy {
+            // It does not go through.
+            events.push(Event::Struck { x: at.x, y: at.y });
+            return;
+        }
+        let left = if head { DROWSY / 2 } else { DROWSY };
+        person.drowsy = Some(person.drowsy.map_or(left, |had| had.min(left)));
+        events.push(Event::Darted { person: k as u8, by, x: at.x, y: at.y });
     }
 
     fn hit(&mut self, k: usize, by: u8, head: bool, damage: f32, from: Vec2, events: &mut Vec<Event>) {
@@ -560,7 +709,9 @@ impl World {
             return;
         }
         person.put_down(true, from);
-        match person.kind {
+        let kind = person.kind;
+        self.drop_gun(k);
+        match kind {
             Kind::Mark => self.tally.mark = true,
             Kind::Guard | Kind::Heavy => self.tally.guards += 1,
             Kind::Guest | Kind::Clerk => self.tally.bystanders += 1,
@@ -586,6 +737,8 @@ impl World {
         player.health = 0.0;
         player.doing = None;
         player.aim = 0.0;
+        player.wind = 0;
+        player.mend = 0;
         player.crouched = false;
         let dragged = player.dragging.take();
         let at = player.pos;
@@ -604,7 +757,7 @@ impl World {
         events.push(if lost { Event::Lost { seat: seat as u8 } } else { Event::Downed { seat: seat as u8 } });
     }
 
-    /// Whether a seat has fired this step; their guns, reloads and coins.
+    /// A seat's guns: drawn, changed, loaded and fired.
     fn step_arms(&mut self, seat: usize, input: &Input, pressed: &Input, noises: &mut Vec<Noise>, events: &mut Vec<Event>) {
         let by = seat as u8;
         let ground = place();
@@ -613,19 +766,26 @@ impl World {
         };
         player.until = player.until.saturating_sub(1);
         player.fired = player.fired.saturating_add(1);
+        player.threw = player.threw.saturating_add(1);
+        player.blind = player.blind.saturating_sub(1);
         let at = player.pos;
         if player.reload > 0 {
             player.reload -= 1;
             if player.reload == 0 {
                 let k = player.arm as usize;
                 let arm = &mut player.arms[k];
-                let more = (arm.gun().clip - arm.clip).min(arm.spare);
+                let gun = arm.gun();
+                let room = if gun.singly { 1 } else { gun.clip };
+                let more = (gun.clip - arm.clip).min(arm.spare).min(room);
                 arm.clip += more;
                 arm.spare -= more;
+                if gun.singly && arm.clip < gun.clip && arm.spare > 0 {
+                    player.reload = gun.reload;
+                }
                 events.push(Event::Reloaded { by, x: at.x, y: at.y });
             }
         }
-        if player.dragging.is_some() || player.doing.is_some() {
+        if player.dragging.is_some() || player.doing.is_some() || player.mend > 0 || player.wind > 0 {
             return;
         }
         if pressed.held(DRAW) {
@@ -633,18 +793,24 @@ impl World {
             player.reload = 0;
             events.push(Event::Drew { by });
         }
-        if pressed.held(SWAP) && player.arms.len() > 1 {
-            player.arm = (player.arm + 1) % player.arms.len() as u8;
-            player.drawn = true;
-            player.reload = 0;
-            player.until = 14;
+        // The other gun, or the one of a number: the long one first, then the short.
+        let last = player.arms.len() - 1;
+        let other = (usize::from(player.arm) + 1) % player.arms.len();
+        let long = player.arms.iter().position(|arm| arm.gun().is_long());
+        let wanted = if pressed.held(SWAP) && last > 0 {
+            Some(other)
+        } else if pressed.held(SLOTS[0]) {
+            long
+        } else if pressed.held(SLOTS[1]) {
+            player.arms.iter().position(|arm| !arm.gun().is_long())
+        } else {
+            None
+        };
+        if let Some(wanted) = wanted
+            && (wanted != usize::from(player.arm) || !player.drawn)
+        {
+            player.change_to(wanted);
             events.push(Event::Drew { by });
-        }
-        if pressed.held(COIN) && player.coins > 0 {
-            player.coins -= 1;
-            let looks = player.looks();
-            let vel = looks * 9.0 + vec3(0.0, 0.0, 2.6);
-            self.coins.push(Tossed { at: player.pos.at_height(1.55) + looks * 0.4, vel, left: steps(8.0) });
         }
         let gun = player.held().gun();
         if pressed.held(RELOAD) && player.reload == 0 && player.held().clip < gun.clip && player.held().spare > 0 {
@@ -659,6 +825,10 @@ impl World {
             return;
         }
         let pulls = if gun.auto { input.held(FIRE) } else { pressed.held(FIRE) };
+        if pulls && gun.singly && player.reload > 0 && player.held().clip > 0 {
+            // One loaded round by round fires what is in it.
+            player.reload = 0;
+        }
         if !pulls || player.until > 0 || player.reload > 0 || !player.drawn {
             return;
         }
@@ -667,6 +837,10 @@ impl World {
             player.until = 14;
             if player.arms[k].spare > 0 {
                 player.reload = gun.reload;
+            } else if last > 0 && !is_spent(&player.arms[other]) {
+                // Nothing left for it: the other comes to hand by itself.
+                player.change_to(other);
+                events.push(Event::Drew { by });
             } else {
                 events.push(Event::Dry { by });
             }
@@ -695,13 +869,16 @@ impl World {
         let aimed = start + looks * (70.0 * share);
         let line = minds::unit(aimed - muzzle);
         let right = line.ground().perpendicular().normalized();
-        let aside = self.rng.range_f32(-strays, strays);
-        let up = self.rng.range_f32(-strays, strays);
-        let toward = minds::unit(line + (right * aside).at_height(up));
         let gun_id = player.held().gun;
-        noises.push(Noise { at, reach: gun.heard, alarming: true });
+        noises.push(Noise::shot(at, gun.heard));
         events.push(Event::Shot { by: Some(by), gun: gun_id, x: at.x, y: at.y });
-        self.shoot(Some(by), None, muzzle, toward, gun.damage, events);
+        for _ in 0..gun.pellets {
+            let aside = self.rng.range_f32(-strays, strays);
+            let up = self.rng.range_f32(-strays, strays);
+            let toward = minds::unit(line + (right * aside).at_height(up));
+            let shot = Shot { person: None, from: muzzle, toward, damage: gun.damage, gun: gun_id };
+            self.shoot(Some(by), shot, noises, events);
+        }
     }
 
     fn step_player(&mut self, seat: usize, input: &Input, pressed: &Input, noises: &mut Vec<Noise>, events: &mut Vec<Event>) {
@@ -756,7 +933,7 @@ impl World {
         if pace > 0.6 && ((stride * 2.0) as u32 != (player.stride * 2.0) as u32) {
             let reach = if pace > 3.6 { 6.5 } else if player.crouched { 0.0 } else { 1.2 };
             if reach > 0.0 {
-                noises.push(Noise { at, reach, alarming: false });
+                noises.push(Noise::soft(at, reach));
                 events.push(Event::Step { x: at.x, y: at.y });
             }
         }
@@ -783,37 +960,6 @@ impl World {
                 }
             }
         }
-    }
-
-    fn step_coins(&mut self, noises: &mut Vec<Noise>, events: &mut Vec<Event>) {
-        let ground = place();
-        for coin in &mut self.coins {
-            coin.left = coin.left.saturating_sub(1);
-            if coin.vel == Vec3::ZERO {
-                continue;
-            }
-            coin.vel.z -= 11.0 * STEP;
-            let to = coin.at + coin.vel * STEP;
-            if let Some(met) = ground.ray(coin.at, to, &self.leaves) {
-                let into = coin.vel.dot(met.out);
-                coin.at = coin.at + (to - coin.at) * (met.share * 0.9) + met.out * 0.01;
-                coin.vel = (coin.vel - met.out * (into * 1.4)) * 0.6;
-                continue;
-            }
-            coin.at = to;
-            if coin.at.z < 0.03 {
-                coin.at.z = 0.03;
-                let at = coin.at.ground();
-                if coin.vel.z < -1.5 {
-                    coin.vel = vec3(coin.vel.x * 0.4, coin.vel.y * 0.4, coin.vel.z * -0.3);
-                    noises.push(Noise { at, reach: 9.0, alarming: false });
-                    events.push(Event::Coin { x: at.x, y: at.y });
-                } else {
-                    coin.vel = Vec3::ZERO;
-                }
-            }
-        }
-        self.coins.retain(|coin| coin.left > 0);
     }
 
     fn raise_alarm(&mut self, events: &mut Vec<Event>) {
@@ -843,7 +989,7 @@ impl World {
         if self.drill.on && !self.drill.open && !self.drill.jammed {
             self.drill.turned += 1;
             if self.drill.turned.is_multiple_of(60) {
-                noises.push(Noise { at: SAFE, reach: 16.0, alarming: true });
+                noises.push(Noise::shot(SAFE, 16.0));
             }
             if JAMS.get(self.drill.jams as usize).is_some_and(|&at| self.drill.turned >= at) {
                 self.drill.jams += 1;
@@ -919,7 +1065,14 @@ impl World {
 
     fn step_on(&mut self, inputs: &[Input; SEATS], pressed: &[Input; SEATS], events: &mut Vec<Event>) {
         self.tally.steps += 1;
-        self.alarm = self.alarm.map(|since| since.saturating_add(1));
+        if self.jam == 0 {
+            self.alarm = self.alarm.map(|since| since.saturating_add(1));
+        }
+        self.jam = self.jam.saturating_sub(1);
+        for blast in &mut self.blasts {
+            blast.age += 1;
+        }
+        self.blasts.retain(|blast| blast.age < 40);
         for trace in &mut self.traces {
             trace.left -= 1;
         }
@@ -930,9 +1083,10 @@ impl World {
         }
         for seat in 0..SEATS {
             self.step_hands(seat, inputs[seat].held(USE), &mut noises, events);
+            self.step_belt(seat, &inputs[seat], &pressed[seat], &mut noises, events);
             self.step_arms(seat, &inputs[seat], &pressed[seat], &mut noises, events);
         }
-        self.step_coins(&mut noises, events);
+        self.step_things(&mut noises, events);
         if self.page().way == Way::Loud {
             self.step_loud(&mut noises, events);
         }
@@ -958,8 +1112,17 @@ impl World {
             tick: self.tick,
             alarm: self.alarm,
             noises: &noises,
+            clouds: &self.clouds,
+            jammed: self.jam > 0,
         };
         let came = minds::step(&mut self.people, &around, &mut self.rng);
+        for id in came.asleep {
+            let person = &mut self.people[id];
+            let ahead = person.pos + Vec2::from_angle(person.heading) * -1.0;
+            person.put_down(false, ahead);
+            events.push(Event::Asleep { person: id as u8, x: person.pos.x, y: person.pos.y });
+            self.drop_gun(id);
+        }
         for (by, body) in came.found {
             if !self.people[body].found {
                 self.people[body].found = true;
@@ -994,8 +1157,11 @@ impl World {
             self.raise_alarm(events);
         }
         for shot in came.shots {
-            events.push(Event::Shot { by: None, gun: u8::from(self.people[shot.person].kind == Kind::Heavy) + 1, x: shot.from.x, y: shot.from.y });
-            self.shoot(None, Some(shot.person), shot.from, shot.toward, shot.damage, events);
+            let gun = if self.people[shot.person].kind == Kind::Heavy { gear::RIFLE } else { gear::PISTOL };
+            events.push(Event::Shot { by: None, gun, x: shot.from.x, y: shot.from.y });
+            let shot = Shot { person: Some(shot.person), from: shot.from, toward: shot.toward, damage: shot.damage, gun };
+            // What breaks now is heard at the next step's end by no one: they fight.
+            self.shoot(None, shot, &mut Vec::new(), events);
         }
         self.judge(came.escaped, events);
     }
@@ -1027,7 +1193,12 @@ impl Game for World {
         Action::new("reload", "Reload, change your color").key(Bind::R).pad(Bind::PadRB),
         Action::new("draw", "Draw or put away the gun").key(Bind::Q).pad(Bind::PadNorth),
         Action::new("swap", "Other gun, change your outfit").key(Bind::F).pad(Bind::PadLB),
-        Action::new("coin", "Toss a coin").key(Bind::G).pad(Bind::PadRightStick),
+        Action::new("gear", "Throw or use what is in hand on the belt").key(Bind::G).key(Bind::MouseMiddle).pad(Bind::PadRightStick),
+        Action::new("slot_1", "Long gun").key(Bind::Digit1),
+        Action::new("slot_2", "Sidearm").key(Bind::Digit2),
+        Action::new("slot_3", "Belt: rocks").key(Bind::Digit3),
+        Action::new("slot_4", "Belt: first gear").key(Bind::Digit4),
+        Action::new("slot_5", "Belt: second gear").key(Bind::Digit5),
     ];
 
     /// Every file in `assets/`, by its path from that folder. A test fails on a
@@ -1052,6 +1223,8 @@ impl Game for World {
             prev_inputs: vec![Input::NONE; SEATS],
             woken: [true, false],
             looks: PLAYERS,
+            kits: [0, 1].map(|seat| [Way::Quiet, Way::Loud].map(|way| Kit::first(way, seat))),
+            rows: [Row::Page; SEATS],
             people: Vec::new(),
             leaves: place().leaves(),
             alarm: None,
@@ -1060,7 +1233,12 @@ impl Game for World {
             drill: Drill::default(),
             case: Case::InSafe,
             traces: Vec::new(),
-            coins: Vec::new(),
+            things: Vec::new(),
+            clouds: Vec::new(),
+            blasts: Vec::new(),
+            drops: Vec::new(),
+            panes: vec![false; place().panes.len()],
+            jam: 0,
             leaving: 0,
             tuning,
         };
@@ -1114,7 +1292,12 @@ impl Game for World {
             Event::Dressed { seat } if own(seat) => "draw",
             Event::Shot { gun: 0, .. } => "shot_quiet",
             Event::Shot { gun: 1, .. } => "shot_pistol",
-            Event::Shot { .. } => "shot_rifle",
+            Event::Shot { gun: 2, .. } => "shot_rifle",
+            Event::Shot { gun: 3, .. } => "shot_shotgun",
+            Event::Shot { gun: 4, .. } => "shot_carbine",
+            Event::Shot { gun: 5, .. } => "shot_long",
+            Event::Shot { gun: 6, .. } => "shot_revolver",
+            Event::Shot { .. } => "shot_dart",
             Event::Dry { by } if own(by) => "dry",
             Event::Reloaded { .. } => "reload",
             Event::Drew { by } if own(by) => "draw",
@@ -1131,7 +1314,23 @@ impl Game for World {
             Event::Picked { .. } => "picked",
             Event::DoorOpened { .. } => "door",
             Event::Step { .. } => "step",
-            Event::Coin { .. } => "coin",
+            Event::Picks { by } if own(by) => "draw",
+            Event::Threw { .. } => "threw",
+            Event::Landed { gear: Gear::Rock, .. } => "rock",
+            Event::Landed { .. } => "landed",
+            Event::Bonked { .. } => "bonked",
+            Event::Darted { .. } => "darted",
+            Event::Asleep { .. } => "asleep",
+            Event::Glass { .. } => "glass",
+            Event::Rang { .. } => "ring",
+            Event::Answered { .. } => "answered",
+            Event::Smoked { .. } => "smoke",
+            Event::Flashed { .. } => "flash",
+            Event::SetDown { .. } => "set_down",
+            Event::Blasted { .. } => "blast",
+            Event::Jammed { .. } => "jammed",
+            Event::Mended { .. } => "mended",
+            Event::Took { by, .. } if own(by) => "took",
             Event::Hid { .. } => "hid",
             Event::DrillStarted => "drill_start",
             Event::DrillJammed => "drill_jam",
@@ -1154,7 +1353,18 @@ impl Game for World {
             | Event::Picked { x, y, .. }
             | Event::DoorOpened { x, y }
             | Event::Step { x, y }
-            | Event::Coin { x, y }
+            | Event::Threw { x, y, .. }
+            | Event::Landed { x, y, .. }
+            | Event::Bonked { x, y, .. }
+            | Event::Darted { x, y, .. }
+            | Event::Asleep { x, y, .. }
+            | Event::Glass { x, y }
+            | Event::Rang { x, y }
+            | Event::Answered { x, y }
+            | Event::Smoked { x, y }
+            | Event::Flashed { x, y }
+            | Event::SetDown { x, y, .. }
+            | Event::Blasted { x, y }
             | Event::Hid { x, y, .. } => at(x, y),
             _ => None,
         }
@@ -1240,10 +1450,10 @@ impl Game for World {
         let held = if self.phase == Phase::On {
             [
                 "up", "up", "up", "up+run", "up+run", "up+left", "up+right", "left", "right", "down", "use", "aim+fire",
-                "up+fire", "crouch", "coin", "draw", "swap", "reload",
-            ][rng.index(18)]
+                "up+fire", "crouch", "gear", "gear", "up+gear", "draw", "swap", "reload", "a", "a", "slot_4", "slot_5",
+            ][rng.index(24)]
         } else {
-            ["a", "a", "right", "swap", "reload"][rng.index(5)]
+            ["a", "right", "left", "down", "down", "swap", "reload"][rng.index(7)]
         };
         let turn = if rng.chance(0.5) { format!("~{},{} ", rng.range_i32(-500, 500), rng.range_i32(-60, 60)) } else { String::new() };
         let script = format!("{turn}{held}:{} wait", rng.range_i32(2, 90));

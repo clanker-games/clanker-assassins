@@ -31,7 +31,7 @@ fn a_player_dresses_while_the_book_is_open_and_wears_it_on_the_page() {
         world.step_players(&inputs, &mut Vec::new());
     }
     assert_eq!(world.phase, Phase::On);
-    assert_eq!(world.looks[0], PLAYERS[0].next_outfit().next_paint(2));
+    assert_eq!(world.looks[0], PLAYERS[0].next_outfit(1).next_paint(2));
     assert_eq!(world.looks[1], PLAYERS[1], "what brings one in is not pressed anew");
 }
 

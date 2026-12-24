@@ -5,6 +5,9 @@
 
 shot_pistol = { preset = "gunshot", pitch = 1.1, energy = -22, vary = 1.0 }           # a pistol, sharp
 shot_rifle = { preset = "gunshot", pitch = 0.75, stretch = 1.2, energy = -21, vary = 1.0 } # a rifle, lower
+shot_shotgun = { preset = "gunshot", pitch = 0.55, stretch = 1.5, energy = -20.6, vary = 1.0 } # a shotgun: a slam, and long
+shot_long = { preset = "gunshot", pitch = 0.62, stretch = 2.2, energy = -19.5, vary = 0.6 }    # a long rifle, that rolls off the houses
+shot_revolver = { preset = "gunshot", pitch = 0.88, stretch = 1.35, energy = -20.5, vary = 0.8 } # a revolver, between the two
 dry = { preset = "knock", pitch = 2.2, energy = -34 }                                  # an empty gun's click
 draw = { preset = "drag", pitch = 1.7, stretch = 0.5, energy = -36, vary = 0.6 }       # a gun out of its holster
 struck = { preset = "crack", pitch = 1.4, energy = -32, vary = 1.0 }                   # a shot meets a wall
@@ -19,7 +22,19 @@ found = { preset = "thunder_far", pitch = 1.3, stretch = 0.5, energy = -25 }    
 picked = { preset = "knock", pitch = 1.8, energy = -31 }                               # a lock gives
 door = { preset = "knock", pitch = 0.6, energy = -36, vary = 0.8 }                     # a door swings
 step = { preset = "knock", pitch = 0.9, energy = -41, vary = 1.0 }                     # a shoe on stone
-coin = { preset = "bar", pitch = 2.4, stretch = 0.6, energy = -28 }                    # a coin on the floor
+threw = { preset = "whoosh", pitch = 1.6, stretch = 0.5, energy = -35, vary = 0.6 }     # an arm swings
+rock = { preset = "chop", pitch = 0.8, energy = -28, vary = 0.8 }                    # a rock comes down on stone
+landed = { preset = "knock", pitch = 1.3, energy = -32, vary = 0.6 }                   # something lighter does
+bonked = { preset = "knock", pitch = 0.75, energy = -26.2, vary = 0.5 }                  # a rock meets a head
+asleep = { preset = "thud", pitch = 0.75, energy = -30, vary = 0.4 }                   # one who took a dart lies down
+glass = { preset = "glass_break", energy = -27, vary = 0.8 }                           # a pane goes
+answered = { preset = "knock", pitch = 2.0, energy = -33 }                             # a phone is picked up
+smoke = { preset = "flame_puff", pitch = 0.8, stretch = 1.6, energy = -28 }            # smoke comes out of its can
+flash = { preset = "thunder_close", pitch = 1.9, stretch = 0.35, energy = -21 }        # a flash goes off
+set_down = { preset = "knock", pitch = 0.85, energy = -33 }                            # a thing is put down
+blast = { preset = "thunder_close", pitch = 0.8, stretch = 0.8, energy = -17.5 }       # a charge
+mended = { preset = "pluck", pitch = 1.3, energy = -28 }                               # a medkit has done its work
+took = { preset = "drag", pitch = 2.0, stretch = 0.4, energy = -34, vary = 0.6 }       # something goes into a pocket
 hid = { preset = "thud", pitch = 0.8, energy = -31 }                                   # a lid shut on someone
 drill_start = { preset = "whoosh", pitch = 1.4, energy = -28 }                         # the drill bites
 drill_jam = { preset = "hull_groan", pitch = 1.8, stretch = 0.5, energy = -25 }        # and sticks
@@ -53,6 +68,90 @@ kind = "modes"
 hz = 2100
 modes = [[1.0, 0.25, 0.02], [1.7, 0.15, 0.014]]
 level = 0.2
+
+[shot_carbine]        # a quiet carbine: the same cough, shorter and lower, and its bolt
+energy = -30
+vary = 1.0
+
+[[shot_carbine.layer]]
+kind = "noise"
+filter = "band"
+hz = [700, 340]
+sweep = 0.04
+decay = 0.028
+level = 1.0
+
+[[shot_carbine.layer]]
+kind = "thump"
+hz = [150, 80]
+decay = 0.035
+level = 0.4
+
+[[shot_carbine.layer]]
+kind = "modes"
+hz = 1500
+modes = [[1.0, 0.3, 0.016], [1.9, 0.2, 0.01]]
+level = 0.25
+
+[shot_dart]           # a dart: a puff of air, and a click
+energy = -34
+vary = 0.8
+
+[[shot_dart.layer]]
+kind = "noise"
+filter = "band"
+hz = [2400, 1100]
+sweep = 0.05
+decay = 0.03
+level = 1.0
+
+[[shot_dart.layer]]
+kind = "modes"
+hz = 2600
+modes = [[1.0, 0.4, 0.01]]
+level = 0.3
+
+[darted]              # and where it goes in
+energy = -30
+vary = 0.4
+
+[[darted.layer]]
+kind = "modes"
+hz = 1900
+modes = [[1.0, 0.5, 0.02], [1.5, 0.3, 0.014]]
+
+[[darted.layer]]
+kind = "thump"
+hz = [240, 150]
+decay = 0.03
+level = 0.5
+
+[ring]                # a phone: two notes, three times over
+energy = -25
+
+[[ring.layer]]
+kind = "modes"
+hz = 1320
+modes = [[1.0, 1.0, 0.09], [2.0, 0.3, 0.05], [3.0, 0.15, 0.03]]
+seconds = 0.3
+notes = [[0.0, 1320], [0.09, 1760], [0.18, 1320], [0.27, 1760], [0.36, 1320], [0.45, 1760]]
+
+[jammed]              # a jammer comes on: a low hum that climbs, and a hiss
+energy = -27
+
+[[jammed.layer]]
+kind = "modes"
+hz = 220
+modes = [[1.0, 1.0, 0.4], [2.01, 0.5, 0.3], [5.0, 0.2, 0.2]]
+seconds = 0.8
+notes = [[0.0, 220], [0.12, 330], [0.24, 495]]
+
+[[jammed.layer]]
+kind = "noise"
+filter = "band"
+hz = 3200
+decay = 0.35
+level = 0.3
 
 [reload]              # a clip out, a clip in, and the slide
 energy = -31

@@ -1,0 +1,439 @@
+//! What the two carry does what it says, on the page and in the book: guns, gear, and
+//! the belt that sorts itself.
+
+use assassins::gear::{Arm, Armor, GEAR as ALL_GEAR, GUNS, Gear, HIDES, KITS, Kit, Pouch, Row, SIDES};
+use assassins::minds::SIGHT;
+use assassins::people::{Kind, Mind, steps};
+use assassins::place::{SAFE, place};
+use assassins::player::Task;
+use assassins::things::{CLOUD_FOR, RINGS};
+use assassins::{AIM, Case, Event, FIRE, GEAR, Phase, SLOTS, SWAP, Tuning, USE, World};
+use engine::assets::Assets;
+use engine::prelude::*;
+
+const QUIET: u8 = 0;
+const LOUD: u8 = 1;
+const NORTH: f32 = -std::f32::consts::FRAC_PI_2;
+const EAST: f32 = 0.0;
+const WEST: f32 = std::f32::consts::PI;
+
+/// A page begun with the first of the two alone in it, at `at`, and the mark and
+/// `guards` of the page's guards, stood where they are told and calm for good.
+struct Scene {
+    world: World,
+    events: Vec<Event>,
+}
+
+impl Scene {
+    fn new(page: u8, at: Vec2, heading: f32, guards: &[(Vec2, f32)]) -> Scene {
+        let mut world = World::new(5, Tuning { page, begin: true, ..Tuning::default() });
+        let mark = world.people[0].clone();
+        let guard = world.people.iter().find(|person| person.kind == Kind::Guard && person.minds.is_none()).expect("a guard").clone();
+        world.people = vec![mark];
+        world.people[0].pos = vec2(3.0, 30.4);
+        world.people[0].wait = u32::MAX;
+        for &(pos, heading) in guards {
+            let mut guard = guard.clone();
+            (guard.pos, guard.heading) = (pos, heading);
+            world.people.push(guard);
+        }
+        let player = world.players[0].as_mut().expect("one plays");
+        (player.pos, player.heading, player.facing, player.tilt) = (at, heading, heading, 0.0);
+        Scene { world, events: Vec::new() }
+    }
+
+    fn has(mut self, gear: Gear) -> Scene {
+        let player = self.world.players[0].as_mut().expect("one plays");
+        player.belt[1] = Pouch::full(gear);
+        player.pick = 1;
+        self
+    }
+
+    fn arm(mut self, gun: u8) -> Scene {
+        let player = self.world.players[0].as_mut().expect("one plays");
+        player.arms = vec![Arm::new(gun)];
+        player.drawn = true;
+        self
+    }
+
+    /// Guards stand still but for what they are given cause for.
+    fn hold(&mut self, input: Input, count: u32) {
+        for _ in 0..count {
+            for person in self.world.people.iter_mut().skip(1).filter(|person| person.mind == Mind::Calm) {
+                person.stop = 0;
+                person.wait = u32::MAX;
+                person.way.clear();
+            }
+            let was: Vec<_> = self.world.people.iter().map(|person| (person.pos, person.heading, person.mind)).collect();
+            self.world.step_players(&[input, Input::AWAY], &mut self.events);
+            for (person, (pos, heading, mind)) in self.world.people.iter_mut().zip(was) {
+                if mind == Mind::Calm && person.mind == Mind::Calm {
+                    (person.pos, person.heading) = (pos, heading);
+                }
+            }
+            self.world.check_invariants().expect("all is as it may be");
+        }
+    }
+
+    fn press(&mut self, act: Act) {
+        self.hold(Input::NONE.holding(act), 2);
+        self.hold(Input::NONE, 1);
+    }
+
+    /// Turns the view so that its middle, over the shoulder, is on a person's chest.
+    fn aim_at(&mut self, k: usize) {
+        self.hold(Input::NONE.holding(AIM), 40);
+        let at = self.world.people[k].pos.at_height(1.25);
+        for _ in 0..8 {
+            let player = self.world.players[0].as_mut().expect("one plays");
+            let way = at - player.camera(place(), &self.world.leaves).0;
+            player.heading = way.ground().angle();
+            player.tilt = trig::atan2(way.z, way.ground().length());
+        }
+    }
+
+    fn mind(&self, k: usize) -> Mind {
+        self.world.people[k].mind
+    }
+
+    fn count(&self, test: impl Fn(&Event) -> bool) -> usize {
+        self.events.iter().filter(|event| test(event)).count()
+    }
+
+    fn player(&self) -> &assassins::player::Player {
+        self.world.players[0].as_ref().expect("one plays")
+    }
+}
+
+#[test]
+fn every_gun_and_every_piece_of_gear_has_its_solid_and_its_words() {
+    let assets = Assets::of::<World>().expect("the assets load");
+    for name in GUNS.iter().map(|gun| gun.solid).chain(ALL_GEAR.iter().map(|facts| facts.gear.solid())) {
+        assert!(assets.mesh(name).is_some(), "no solid `{name}`");
+    }
+    for (k, facts) in ALL_GEAR.iter().enumerate() {
+        assert_eq!(facts.gear as usize, k, "the table is in the order of the kinds");
+        // It fits on its leaf of the book.
+        assert!(assassins::hud::wrap(facts.says, 20).len() <= 6, "{}", facts.name);
+    }
+    assert!(GUNS.iter().all(|gun| assassins::hud::wrap(gun.says, 20).len() <= 5 && gun.name.len() <= 14));
+}
+
+#[test]
+fn the_rows_of_the_book_turn_a_kit_all_the_way_round() {
+    for (name, kit) in KITS {
+        assert_eq!(kit.name(), name);
+        for row in Row::ALL {
+            assert_eq!(kit.turned(row, 1).turned(row, -1), kit, "{name}, {row:?}");
+        }
+        assert_eq!(kit.arms().len(), 1 + usize::from(kit.long.is_some()));
+    }
+    // The first of a quiet page pass for guests, and the heaviest is no runner.
+    assert!(KITS[..2].iter().all(|(_, kit)| kit.bulk() <= HIDES));
+    assert!(KITS[3].1.bulk() > KITS[2].1.bulk());
+    // From one's own back to the Ledger's.
+    let own = Kit { armor: Armor::Plates, ..KITS[0].1 };
+    assert_eq!((own.name(), own.turned(Row::Kit, 1)), ("your own", KITS[0].1));
+}
+
+#[test]
+fn a_player_picks_a_kit_in_the_book_and_has_it_on_the_page() {
+    let script = "wait:5 down:2 wait:2 right:2 wait:2 down:2 wait:2 down:2 wait:2 right:2 wait:2 a:2 wait:5";
+    let run = Run::<World>::new(1, Tuning::default(), Script::parse_for::<World>(script).expect("a script"));
+    let mut runner = run.runner();
+    runner.run_to(run.end());
+    let world = runner.into_state();
+    assert_eq!(world.phase, Phase::On);
+    // The next kit, and then the next side arm.
+    let kit = KITS[1].1.turned(Row::Side, 1);
+    assert_eq!(world.players[0].as_ref().expect("one plays").kit, kit);
+    assert_eq!(kit.side, SIDES[2]);
+}
+
+#[test]
+fn a_rock_draws_the_nearest_guard_and_only_turns_the_others() {
+    // Two guards in the garden who look north, and a rock thrown over the hedge.
+    let mut scene = Scene::new(QUIET, vec2(4.2, 29.5), NORTH, &[(vec2(4.2, 14.0), NORTH), (vec2(4.2, 9.0), NORTH)]);
+    scene.hold(Input::NONE.holding(GEAR), 20);
+    assert!(scene.player().wind > 10 && scene.world.arc(0).len() > 4);
+    let end = scene.world.arc(0).last().copied().expect("an arc").ground();
+    scene.hold(Input::NONE, 90);
+    let landed = scene.events.iter().find_map(|event| match event {
+        Event::Landed { x, y, .. } => Some(vec2(*x, *y)),
+        _ => None,
+    });
+    let landed = landed.expect("it came down");
+    assert!(landed.distance(end) < 0.3, "it lands where the arc said: {landed:?} and {end:?}");
+    assert!(matches!(scene.mind(1), Mind::Check { .. }), "{:?}", scene.mind(1));
+    assert!(!matches!(scene.mind(2), Mind::Check { .. }), "{:?}", scene.mind(2));
+    assert_eq!(scene.player().belt[0].left, 2);
+    // Walked over, it goes back in the pocket.
+    let lies = scene.world.things[0].at.ground();
+    scene.world.players[0].as_mut().expect("one plays").pos = lies;
+    scene.world.people.truncate(1);
+    scene.hold(Input::NONE, 60);
+    assert_eq!(scene.player().belt[0].left, 3);
+}
+
+#[test]
+fn a_rock_breaks_a_window_and_that_is_heard_farther() {
+    let mut scene = Scene::new(QUIET, vec2(6.9, 19.0), EAST, &[]);
+    scene.hold(Input::NONE.holding(GEAR), 12);
+    scene.hold(Input::NONE, 60);
+    assert_eq!(scene.count(|event| matches!(event, Event::Glass { .. })), 1);
+    assert_eq!(scene.world.panes.iter().filter(|broken| **broken).count(), 1);
+}
+
+#[test]
+fn a_rock_to_the_head_leaves_a_guard_open_from_any_side() {
+    let mut scene = Scene::new(QUIET, vec2(4.2, 22.0), NORTH, &[(vec2(4.2, 18.0), -NORTH)]);
+    // Flat, from four meters.
+    scene.world.players[0].as_mut().expect("one plays").tilt = -0.2;
+    scene.hold(Input::NONE.holding(GEAR), 6);
+    scene.hold(Input::NONE, 40);
+    assert_eq!(scene.count(|event| matches!(event, Event::Bonked { .. })), 1);
+    assert!(scene.world.people[1].is_dazed(), "{:?}", scene.mind(1));
+    let player = scene.world.players[0].as_mut().expect("one plays");
+    player.pos = vec2(4.2, 19.0);
+    assert_eq!(scene.world.task(0), Some(Task::Subdue { person: 1 }));
+    scene.hold(Input::NONE.holding(USE), 90);
+    assert!(scene.world.people[1].sleeps());
+    assert_eq!(scene.world.tally.guards, 0, "no one died of it");
+}
+
+#[test]
+fn a_ringer_brings_a_guard_who_answers_it() {
+    let mut scene = Scene::new(QUIET, vec2(4.2, 28.0), NORTH, &[(vec2(4.2, 12.0), NORTH)]).has(Gear::Ringer);
+    scene.hold(Input::NONE.holding(GEAR), 6);
+    scene.hold(Input::NONE, 20);
+    let player = scene.world.players[0].as_mut().expect("one plays");
+    player.pos = vec2(4.0, 40.0);
+    let mut answered = false;
+    for _ in 0..60 * 12 {
+        scene.hold(Input::NONE, 1);
+        answered |= matches!(scene.mind(1), Mind::Answer { .. });
+    }
+    assert!(answered && scene.count(|event| matches!(event, Event::Rang { .. })) >= 1);
+    assert!(scene.world.things.is_empty(), "he has the phone");
+    const { assert!(RINGS > 60) };
+}
+
+/// A guard who sees one with a gun out makes sure of them, but not through smoke.
+#[test]
+fn no_one_sees_through_smoke() {
+    let sure = |smoke: bool| {
+        let mut scene = Scene::new(QUIET, vec2(4.2, 29.0), NORTH, &[(vec2(4.2, 13.0), -NORTH)]).arm(0);
+        if smoke {
+            scene.world.clouds.push(assassins::things::Cloud { at: vec2(4.2, 21.0), age: 60 });
+        }
+        scene.hold(Input::NONE, 150);
+        scene.world.people[1].notice[0]
+    };
+    assert!(sure(false) >= 1.0 && sure(true) == 0.0);
+    // Thrown, it comes, hangs and goes.
+    let mut scene = Scene::new(QUIET, vec2(4.2, 29.0), NORTH, &[]).has(Gear::Smoke);
+    scene.press(GEAR);
+    scene.hold(Input::NONE, 90);
+    assert_eq!(scene.world.clouds.len(), 1);
+    scene.hold(Input::NONE, CLOUD_FOR);
+    assert!(scene.world.clouds.is_empty() && scene.world.things.is_empty());
+}
+
+#[test]
+fn a_flash_stops_a_guard_who_is_calling_and_a_jammer_holds_his_call() {
+    for gear in [None, Some(Gear::Flash), Some(Gear::Jammer)] {
+        let mut scene = Scene::new(QUIET, vec2(4.2, 26.0), NORTH, &[(vec2(4.2, 14.0), -NORTH)]);
+        if let Some(gear) = gear {
+            scene = scene.has(gear);
+        }
+        // He has seen enough.
+        scene.world.people[1].mind = Mind::Fight { seen: vec2(4.2, 26.0), ago: 0 };
+        scene.world.people[1].until = u32::MAX;
+        scene.hold(Input::NONE, 20);
+        assert!(scene.world.people[1].calling.is_some());
+        if gear.is_some() {
+            scene.press(GEAR);
+        }
+        scene.hold(Input::NONE, 230);
+        assert_eq!(scene.world.alarm.is_some(), gear.is_none(), "{gear:?}: {:?}", scene.mind(1));
+        if gear == Some(Gear::Flash) {
+            assert!(scene.world.people[1].is_dazed());
+        }
+    }
+}
+
+#[test]
+fn a_charge_opens_a_door_and_spares_no_one_behind_it() {
+    let dock = place().door("dock");
+    let mut scene = Scene::new(LOUD, vec2(53.0, 11.9), WEST, &[(vec2(50.6, 12.2), EAST)]).has(Gear::Charge);
+    assert!(scene.world.leaves[dock].locked);
+    scene.press(GEAR);
+    assert_eq!(scene.world.things.len(), 1);
+    scene.world.players[0].as_mut().expect("one plays").pos = vec2(56.0, 6.0);
+    scene.press(GEAR);
+    let leaf = scene.world.leaves[dock];
+    assert!(leaf.gone && !leaf.locked && leaf.open == 1.0);
+    assert!(scene.world.people[1].is_dead());
+    assert!(scene.player().health == 100.0, "one who stood back is well");
+    assert_eq!(scene.player().belt[1].left, 1);
+    // A blown door stays open with no one by it.
+    scene.world.people.truncate(1);
+    scene.hold(Input::NONE, 120);
+    assert_eq!(scene.world.leaves[dock].open, 1.0);
+}
+
+#[test]
+fn a_charge_saves_the_drill_some_of_its_work_but_only_once() {
+    let mut scene = Scene::new(LOUD, SAFE + vec2(0.0, 0.8), NORTH, &[]).has(Gear::Charge);
+    scene.hold(Input::NONE.holding(USE), 90);
+    assert!(scene.world.drill.on);
+    for _ in 0..2 {
+        let before = scene.world.drill.turned;
+        let first = !scene.world.drill.blown;
+        scene.world.players[0].as_mut().expect("one plays").pos = SAFE + vec2(0.0, 0.8);
+        scene.press(GEAR);
+        scene.world.players[0].as_mut().expect("one plays").pos = vec2(56.0, 4.0);
+        scene.press(GEAR);
+        let more = scene.world.drill.turned - before;
+        assert_eq!(more > steps(10.0), first, "{more}");
+    }
+    assert_eq!(scene.world.case, Case::InSafe);
+}
+
+#[test]
+fn a_medkit_mends_the_worse_off_and_a_bag_fills_both_guns() {
+    let mut scene = Scene::new(LOUD, vec2(54.0, 12.0), NORTH, &[]).has(Gear::Medkit);
+    // Nothing is spent on one who is well.
+    scene.press(GEAR);
+    scene.hold(Input::NONE, 100);
+    assert_eq!(scene.player().belt[1].left, 2);
+    scene.world.players[0].as_mut().expect("one plays").health = 20.0;
+    scene.world.players[0].as_mut().expect("one plays").hurt = 0;
+    scene.press(GEAR);
+    scene.hold(Input::NONE, 100);
+    assert!(scene.player().health > 85.0);
+    assert_eq!(scene.player().belt[1].left, 1);
+
+    let mut scene = scene.has(Gear::Rounds);
+    for arm in &mut scene.world.players[0].as_mut().expect("one plays").arms {
+        (arm.clip, arm.spare) = (1, 0);
+    }
+    assert_eq!(scene.world.suggests(0), Some(1), "the belt says what helps");
+    scene.press(GEAR);
+    assert_eq!(scene.world.task(0), Some(Task::Fill { thing: 0 }));
+    scene.hold(Input::NONE.holding(USE), 60);
+    assert!(scene.player().arms.iter().all(|arm| arm.spare > 0 && arm.spare <= arm.most()));
+    assert_eq!(scene.world.things[0].left, 3);
+}
+
+#[test]
+fn a_dart_puts_out_and_kills_no_one_and_the_name_is_finished_by_hand() {
+    let mut scene = Scene::new(QUIET, vec2(4.2, 24.0), NORTH, &[(vec2(4.2, 18.0), NORTH)]).arm(7);
+    scene.aim_at(1);
+    scene.hold(Input::NONE.holding(AIM).holding(FIRE), 2);
+    assert_eq!(scene.count(|event| matches!(event, Event::Darted { .. })), 1);
+    assert!(scene.world.people[1].is_up(), "he stands a moment yet");
+    scene.hold(Input::NONE, 200);
+    assert!(scene.world.people[1].sleeps());
+    assert_eq!((scene.world.tally.guards, scene.world.tally.alarm), (0, false));
+    // The mark, put out, is not yet filled.
+    let mark = &mut scene.world.people[0];
+    (mark.pos, mark.drowsy) = (vec2(4.2, 22.8), Some(1));
+    scene.hold(Input::NONE, 80);
+    assert!(scene.world.people[0].sleeps() && !scene.world.tally.mark);
+    assert_eq!(scene.world.task(0), Some(Task::Finish { person: 0 }));
+    scene.hold(Input::NONE.holding(USE), 100);
+    assert!(scene.world.tally.mark);
+}
+
+#[test]
+fn a_shotgun_loads_round_by_round_and_a_long_rifle_goes_through_two() {
+    let mut scene = Scene::new(LOUD, vec2(4.2, 24.0), NORTH, &[]).arm(3);
+    scene.world.players[0].as_mut().expect("one plays").arms[0].clip = 3;
+    scene.press(assassins::RELOAD);
+    scene.hold(Input::NONE, 40);
+    assert_eq!(scene.player().held().clip, 4);
+    // It fires what is in it, half way through.
+    scene.hold(Input::NONE.holding(FIRE), 2);
+    assert_eq!(scene.player().held().clip, 3);
+
+    let line = [(vec2(4.2, 18.0), NORTH), (vec2(4.2, 16.6), NORTH)];
+    let mut scene = Scene::new(LOUD, vec2(4.2, 26.0), NORTH, &line).arm(5);
+    scene.aim_at(2);
+    scene.hold(Input::NONE.holding(AIM).holding(FIRE), 2);
+    assert!(scene.world.people[1].is_dead() && scene.world.people[2].is_dead());
+}
+
+#[test]
+fn guns_fall_and_their_rounds_go_where_they_fit() {
+    let mut scene = Scene::new(QUIET, vec2(4.2, 24.0), NORTH, &[(vec2(4.2, 23.0), NORTH)]).arm(0);
+    scene.world.players[0].as_mut().expect("one plays").arms[0].spare = 0;
+    scene.hold(Input::NONE.holding(USE), 80);
+    assert!(scene.world.people[1].sleeps());
+    let lies = scene.world.drops[0];
+    assert_eq!(lies.arm.gun().name, "pistol");
+    scene.world.players[0].as_mut().expect("one plays").pos = lies.at;
+    scene.hold(Input::NONE, 2);
+    assert!(scene.player().arms[0].spare > 0);
+    // The gun itself is taken by hand, for the one of its size.
+    assert_eq!(scene.world.task(0), Some(Task::Arm { drop: 0 }));
+    scene.hold(Input::NONE.holding(USE), 40);
+    assert_eq!(scene.player().held().gun().name, "pistol");
+    assert_eq!(scene.world.drops[0].arm.gun().name, "quiet pistol");
+}
+
+#[test]
+fn a_guest_is_known_by_what_they_carry() {
+    let sure = |kit: Kit| {
+        let mut scene = Scene::new(QUIET, vec2(30.0, 23.0), NORTH, &[(vec2(26.6, 15.0), -NORTH)]);
+        let page = assassins::player::Player::new(vec2(27.0, 21.6), NORTH, kit);
+        scene.world.players[0] = Some(page);
+        scene.hold(Input::NONE, 60 * 4);
+        scene.world.people[1].notice[0]
+    };
+    assert_eq!(sure(KITS[0].1), 0.0, "a light kit is no one's business");
+    assert!(sure(KITS[3].1) >= 0.7, "a rifle and plates are");
+    const { assert!(SIGHT > 10.0) };
+}
+
+#[test]
+fn the_belt_lights_what_helps_and_a_takes_it_out() {
+    let a = Input { a: true, ..Input::NONE };
+    // Hurt, with no one near: the medkit.
+    let mut scene = Scene::new(LOUD, vec2(54.0, 12.0), NORTH, &[]).has(Gear::Medkit);
+    let player = scene.world.players[0].as_mut().expect("one plays");
+    (player.health, player.hurt, player.pick) = (30.0, 60, 0);
+    assert_eq!(scene.world.suggests(0), Some(1));
+    scene.hold(a, 1);
+    assert_eq!(scene.player().pick, 1);
+    // By a lock: the lock gun, and it is quick.
+    let mut scene = Scene::new(QUIET, vec2(17.2, 16.1), NORTH, &[]).has(Gear::LockGun);
+    assert_eq!(scene.world.suggests(0), Some(1));
+    let slow = Task::Pick { door: 0 }.takes();
+    assert!(scene.world.takes(0, Task::Pick { door: 0 }) * 4 < slow);
+    scene.hold(Input::NONE.holding(USE), 40);
+    assert_eq!(scene.count(|event| matches!(event, Event::Picked { .. })), 1);
+    // A guard ahead who knows nothing: a rock. Nothing at all: the next place.
+    let mut scene = Scene::new(QUIET, vec2(4.2, 26.0), NORTH, &[(vec2(4.2, 17.0), NORTH)]);
+    assert_eq!(scene.world.suggests(0), Some(1), "a ringer, which a guest has");
+    scene.world.people.truncate(1);
+    assert_eq!(scene.world.suggests(0), None);
+    scene.hold(a, 1);
+    assert_eq!(scene.player().pick, 1);
+    scene.press(SLOTS[2]);
+    assert_eq!(scene.player().pick, 0);
+}
+
+#[test]
+fn an_empty_gun_gives_way_to_the_other() {
+    let mut scene = Scene::new(LOUD, vec2(54.0, 12.0), NORTH, &[]);
+    let player = scene.world.players[0].as_mut().expect("one plays");
+    (player.arms[0].clip, player.arms[0].spare, player.drawn) = (0, 0, true);
+    scene.press(FIRE);
+    scene.hold(Input::NONE, 20);
+    assert_eq!(scene.player().arm, 1);
+    scene.press(SLOTS[0]);
+    assert_eq!(scene.player().arm, 0);
+    scene.press(SWAP);
+    assert_eq!(scene.player().arm, 1);
+}

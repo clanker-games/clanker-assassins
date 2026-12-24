@@ -439,6 +439,119 @@ fn guns(out: &mut String) {
     p.brick(vec3(10.0, -1.4, -10.0), vec3(15.4, 1.4, 3.4), ink('z'));
     p.brick(vec3(5.0, -1.5, 10.0), vec3(13.0, 1.5, 14.6), ink('z'));
     p.write("rifle", out);
+
+    // Two barrels' worth of steel over a wooden pump, and a wooden stock.
+    let mut p = Part::default();
+    p.brick(vec3(-5.0, -2.2, 3.0), vec3(17.0, 2.2, 10.4), ink('z'));
+    p.brick(vec3(-4.6, -1.5, -7.0), vec3(0.4, 1.5, 3.4), ink('2'));
+    p.brick(vec3(17.0, -1.7, 6.8), vec3(63.0, 1.7, 10.2), ink('e'));
+    p.brick(vec3(17.0, -1.3, 3.4), vec3(56.0, 1.3, 6.4), ink('z'));
+    p.brick(vec3(24.0, -2.7, 2.0), vec3(41.0, 2.7, 7.0), ink('m'));
+    p.brick(vec3(-31.0, -1.9, -1.5), vec3(-14.0, 1.9, 7.4), ink('m'));
+    p.brick(vec3(-15.0, -1.6, 2.4), vec3(-4.0, 1.6, 7.8), ink('2'));
+    p.write("shotgun", out);
+
+    // Short, with a fat muffler as long as itself and a long clip.
+    let mut p = Part::default();
+    p.brick(vec3(-6.0, -2.0, 3.0), vec3(20.0, 2.0, 9.6), ink('s'));
+    p.brick(vec3(-4.2, -1.4, -7.0), vec3(0.6, 1.4, 3.4), ink('e'));
+    p.brick(vec3(20.0, -2.4, 4.4), vec3(44.0, 2.4, 9.2), ink('e'));
+    p.brick(vec3(8.0, -1.3, -15.0), vec3(12.4, 1.3, 3.4), ink('e'));
+    p.brick(vec3(-22.0, -0.7, 7.4), vec3(-6.0, 0.7, 9.0), ink('z'));
+    p.brick(vec3(-23.0, -1.4, 0.0), vec3(-21.0, 1.4, 9.4), ink('z'));
+    p.brick(vec3(2.0, -1.0, 9.6), vec3(8.0, 1.0, 12.8), ink('t'));
+    p.write("carbine", out);
+
+    // As long as an arm and a leg, a thin barrel and a great glass on top.
+    let mut p = Part::default();
+    p.brick(vec3(-6.0, -1.9, 3.0), vec3(26.0, 1.9, 9.0), ink('3'));
+    p.brick(vec3(-4.2, -1.5, -7.0), vec3(0.8, 1.5, 3.4), ink('3'));
+    p.brick(vec3(26.0, -1.6, 4.0), vec3(46.0, 1.6, 7.6), ink('3'));
+    p.brick(vec3(26.0, -0.9, 7.4), vec3(82.0, 0.9, 9.2), ink('e'));
+    p.brick(vec3(82.0, -1.6, 6.8), vec3(88.0, 1.6, 9.9), ink('z'));
+    p.brick(vec3(-32.0, -1.8, -1.0), vec3(-6.0, 1.8, 8.6), ink('3'));
+    p.brick(vec3(-6.0, -1.7, 10.8), vec3(18.0, 1.7, 14.2), ink('e'));
+    p.brick(vec3(18.0, -2.4, 10.0), vec3(24.0, 2.4, 15.0), ink('z'));
+    p.brick(vec3(4.0, -0.8, 9.0), vec3(8.0, 0.8, 11.0), ink('z'));
+    p.write("long_rifle", out);
+
+    // A drum in the middle, a bright barrel, and a handle of wood.
+    let mut p = Part::default();
+    p.brick(vec3(-4.4, -1.4, -6.6), vec3(0.8, 1.4, 4.0), ink('2'));
+    p.brick(vec3(-3.6, -1.3, 3.6), vec3(4.0, 1.3, 8.8), ink('f'));
+    p.brick(vec3(1.4, -2.5, 3.6), vec3(7.4, 2.5, 8.4), ink('z'));
+    p.brick(vec3(7.4, -1.2, 5.4), vec3(22.0, 1.2, 9.0), ink('f'));
+    p.brick(vec3(7.4, -0.8, 3.8), vec3(17.0, 0.8, 5.4), ink('f'));
+    p.brick(vec3(20.0, -0.4, 9.0), vec3(21.8, 0.4, 10.4), ink('t'));
+    p.write("revolver", out);
+
+    // Two thin tubes one over the other, and a dart's tail behind.
+    let mut p = Part::default();
+    p.brick(vec3(-4.4, -1.3, -6.0), vec3(0.6, 1.3, 5.0), ink('w'));
+    p.brick(vec3(-5.0, -1.6, 4.6), vec3(6.0, 1.6, 10.0), ink('h'));
+    p.brick(vec3(6.0, -0.9, 7.6), vec3(24.0, 0.9, 9.4), ink('f'));
+    p.brick(vec3(6.0, -0.9, 4.8), vec3(24.0, 0.9, 6.6), ink('f'));
+    p.brick(vec3(-8.0, -1.0, 7.4), vec3(-5.0, 1.0, 9.4), ink('x'));
+    p.write("dart_pistol", out);
+}
+
+/// What the belt holds, each about its own middle at the foot.
+fn gear(out: &mut String) {
+    let up = vec3(0.0, 0.0, 1.0);
+    let mut write = |name: &str, make: &dyn Fn(&mut Part)| {
+        let mut p = Part::default();
+        make(&mut p);
+        p.write(name, out);
+    };
+    write("rock", &|p| {
+        p.loft(up, &[[0.0, -3.6, 4.4, 3.4, 1.4], [3.0, -5.2, 5.0, 4.4, 1.8], [6.4, -2.6, 3.2, 2.6, 1.0]], ink('f'));
+    });
+    // A ball of smoke, half a meter to each side at a scale of one.
+    write("puff", &|p| {
+        p.loft(up, &[[-50.0, -20.0, 20.0, 20.0, 9.0], [-26.0, -45.0, 45.0, 45.0, 19.0], [8.0, -50.0, 50.0, 50.0, 21.0],
+            [36.0, -34.0, 34.0, 34.0, 14.0], [50.0, -14.0, 14.0, 14.0, 6.0]], ink('f'));
+    });
+    write("ringer", &|p| {
+        p.brick(vec3(-3.8, -7.4, 0.0), vec3(3.8, 7.4, 1.6), ink('e'));
+        p.brick(vec3(-3.2, -5.6, 1.6), vec3(3.2, 6.6, 2.0), ink('w'));
+    });
+    for (name, band) in [("smoke", 'f'), ("flash", 'z')] {
+        write(name, &|p| {
+            p.loft(up, &[[0.0, -3.2, 3.2, 3.2, 1.2], [11.0, -3.2, 3.2, 3.2, 1.2]], ink(band));
+            p.loft(up, &[[3.0, -3.5, 3.5, 3.5, 1.3], [6.0, -3.5, 3.5, 3.5, 1.3]], ink(if name == "smoke" { 'x' } else { 'h' }));
+            p.brick(vec3(-1.2, -1.2, 11.0), vec3(1.2, 1.2, 14.0), ink('e'));
+        });
+    }
+    write("charge", &|p| {
+        p.brick(vec3(-9.0, -7.0, 0.0), vec3(9.0, 7.0, 5.0), ink('v'));
+        p.brick(vec3(-9.4, -1.6, -0.2), vec3(9.4, 1.6, 5.4), ink('e'));
+        p.brick(vec3(-4.0, -4.6, 5.0), vec3(4.0, 4.6, 8.0), ink('e'));
+        p.brick(vec3(2.0, 1.0, 8.0), vec3(3.6, 2.6, 9.4), ink('k'));
+    });
+    write("medkit", &|p| {
+        p.brick(vec3(-6.0, -12.0, 0.0), vec3(6.0, 12.0, 17.0), ink('k'));
+        p.brick(vec3(-6.4, -1.8, 4.0), vec3(6.4, 1.8, 14.0), ink('h'));
+        p.brick(vec3(-6.4, -5.0, 7.2), vec3(6.4, 5.0, 10.8), ink('h'));
+        p.brick(vec3(-1.2, -4.0, 17.0), vec3(1.2, 4.0, 19.4), ink('e'));
+    });
+    write("rounds", &|p| {
+        p.loft(up, &[[0.0, -15.0, 15.0, 26.0, 5.0], [20.0, -14.0, 14.0, 24.0, 6.0], [25.0, -7.0, 7.0, 19.0, 4.0]], ink('3'));
+        p.brick(vec3(-15.6, -13.0, 2.0), vec3(15.6, -9.0, 21.0), ink('n'));
+        p.brick(vec3(-15.6, 9.0, 2.0), vec3(15.6, 13.0, 21.0), ink('n'));
+        p.brick(vec3(-1.6, -9.0, 24.0), vec3(1.6, 9.0, 30.0), ink('e'));
+    });
+    write("jammer", &|p| {
+        p.brick(vec3(-3.0, -5.0, 0.0), vec3(3.0, 5.0, 14.0), ink('s'));
+        for y in [-3.4, 0.0, 3.4] {
+            p.brick(vec3(-0.7, y - 0.7, 14.0), vec3(0.7, y + 0.7, 26.0), ink('e'));
+        }
+        p.brick(vec3(3.0, -2.0, 8.0), vec3(3.5, 2.0, 11.0), ink('t'));
+    });
+    write("lock_gun", &|p| {
+        p.brick(vec3(-3.0, -1.4, -6.0), vec3(1.6, 1.4, 5.0), ink('t'));
+        p.brick(vec3(-5.0, -1.8, 4.6), vec3(9.0, 1.8, 9.0), ink('z'));
+        p.brick(vec3(9.0, -0.4, 6.4), vec3(18.0, 0.4, 7.4), ink('f'));
+    });
 }
 
 fn main() {
@@ -464,6 +577,7 @@ fn main() {
     }
     println!("heads of {:?} triangles, clothes of {:?}", heads.iter().max(), clothes.iter().max());
     guns(&mut out);
+    gear(&mut out);
     println!("{} KB", out.len() / 1024);
     std::fs::write("assets/people.mesh", out).expect("the file is written");
 }

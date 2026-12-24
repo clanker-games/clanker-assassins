@@ -97,7 +97,7 @@ fn a_player_comes_round_to_every_outfit_and_color() {
             seen.push((look.outfit, look.paint));
             look = look.next_paint(1);
         }
-        look = look.next_outfit();
+        look = look.next_outfit(1);
     }
     assert_eq!(look, PLAYERS[0]);
     for (k, one) in seen.iter().enumerate() {

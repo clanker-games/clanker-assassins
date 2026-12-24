@@ -8,6 +8,8 @@ use crate::pages::{Page, Way};
 use crate::people::{Kind, Mind, Person, STEP, shows, steps, wrapped};
 use crate::place::{Leaf, Place, Room, room};
 use crate::player::Player;
+use crate::gear::{STARES, shown};
+use crate::things::{Cloud, clouded};
 
 /// How far a guard sees, how far one who is only there makes anything of what they
 /// see, and the half of the cone they see in, in radians.
@@ -31,6 +33,30 @@ pub struct Noise {
     pub reach: f32,
     /// A shot or a scream: no one goes on as before.
     pub alarming: bool,
+    /// A small thing that wants looking into: one guard goes, and others only turn.
+    pub lure: bool,
+}
+
+impl Noise {
+    /// Feet, or a scuffle.
+    pub fn soft(at: Vec2, reach: f32) -> Noise {
+        Noise { at, reach, alarming: false, lure: false }
+    }
+
+    pub fn shot(at: Vec2, reach: f32) -> Noise {
+        Noise { at, reach, alarming: true, lure: false }
+    }
+}
+
+/// The one of `people` who goes to see what a noise was: the nearest armed one who
+/// hears it and knows nothing yet.
+pub fn nearest_to(people: &[Person], at: Vec2, reach: f32) -> Option<usize> {
+    (people.iter().enumerate())
+        .filter(|(_, person)| person.kind.is_armed() && person.is_unaware() && !matches!(person.mind, Mind::Answer { .. }))
+        .map(|(k, person)| (k, person.pos.distance(at)))
+        .filter(|(_, far)| *far < reach)
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(k, _)| k)
 }
 
 /// A shot someone fires, to be worked out with everyone in it.
@@ -51,6 +77,9 @@ pub struct Around<'a> {
     pub tick: u32,
     pub alarm: Option<u32>,
     pub noises: &'a [Noise],
+    pub clouds: &'a [Cloud],
+    /// No call gets out.
+    pub jammed: bool,
 }
 
 /// What came of a step of thinking.
@@ -65,6 +94,8 @@ pub struct Came {
     pub called: Option<usize>,
     /// The mark is out of the place.
     pub escaped: bool,
+    /// Those whom a dart has put to sleep.
+    pub asleep: Vec<usize>,
 }
 
 impl Around<'_> {
@@ -92,6 +123,9 @@ impl Around<'_> {
         if player.down.is_some() {
             add(1.0);
         }
+        if player.wind > 0 {
+            add(0.9);
+        }
         let shut = if self.page.shut { room != Room::Street } else { !room.is_public() };
         if shut && !by.is_bystander() {
             add(1.35);
@@ -105,6 +139,17 @@ impl Around<'_> {
         worth
     }
 
+    /// What a guest has under a coat or over a shoulder is worth to a guard, a second,
+    /// and how sure that alone makes him: a little of it, nearly sure enough to look, so
+    /// whatever else they do is made out the sooner.
+    pub fn bulge(&self, player: &Player, by: Kind) -> (f32, f32) {
+        let bulk = player.bulk();
+        if self.page.shut || !by.is_armed() {
+            return (0.0, 0.0);
+        }
+        (shown(bulk), if bulk > STARES { 1.0 } else { TURNS - 0.02 })
+    }
+
     /// How well `person` sees one who stands at `pos`, 0 to 1 and over close by.
     fn sees(&self, person: &Person, pos: Vec2, tall: f32, cone: f32) -> f32 {
         let way = pos - person.pos;
@@ -115,7 +160,7 @@ impl Around<'_> {
         let aside = wrapped(way.angle() - person.heading).abs();
         // Out of the corner of the eye only close by.
         let cone = if far < 3.5 { cone + 0.5 } else { cone };
-        if aside > cone || !shows(self.place, self.leaves, person.eye(), pos, tall) {
+        if aside > cone || !shows(self.place, self.leaves, person.eye(), pos, tall) || clouded(self.clouds, person.pos, pos) {
             return 0.0;
         }
         (1.65 - far / 15.0).clamp(0.12, 1.5)
@@ -133,6 +178,9 @@ pub fn step(people: &mut [Person], around: &Around, rng: &mut Rng) -> Came {
     let where_is: Vec<(Vec2, f32, bool)> = (people.iter())
         .map(|person| (person.pos, person.heading, person.is_up() && person.mind == Mind::Calm))
         .collect();
+    // Whom each small noise draws.
+    let drawn: Vec<Option<usize>> =
+        around.noises.iter().map(|noise| if noise.lure { nearest_to(people, noise.at, noise.reach) } else { None }).collect();
     for (id, person) in people.iter_mut().enumerate() {
         person.marked = person.marked.saturating_sub(1);
         match person.mind {
@@ -148,11 +196,31 @@ pub fn step(people: &mut [Person], around: &Around, rng: &mut Rng) -> Came {
             }
             _ => {}
         }
+        if let Some(left) = person.drowsy {
+            person.drowsy = Some(left.saturating_sub(1));
+            if left == 0 {
+                person.drowsy = None;
+                came.asleep.push(id);
+                continue;
+            }
+        }
+        if let Mind::Dazed { from, left, fights } = person.mind {
+            person.speed = (person.speed - 0.12).max(0.0);
+            person.hands = (person.hands + 0.08).min(0.75);
+            person.notice = person.notice.map(|sure| (sure - 0.004).max(0.0));
+            person.mind = match (left, fights) {
+                (0, true) => Mind::Fight { seen: from, ago: 60 },
+                (0, false) if person.kind.is_armed() => Mind::Check { at: from, left: steps(5.0) },
+                (0, false) => Mind::Look { at: from, left: steps(2.0) },
+                _ => Mind::Dazed { from, left: left - 1, fights },
+            };
+            continue;
+        }
         // Each looks round at every fourth step, not all at once.
         if (around.tick as usize + id).is_multiple_of(4) {
             look_round(id, person, around, &bodies, &mut came);
         }
-        hear(person, around, rng);
+        hear(id, person, around, &drawn, rng);
         act(id, person, around, &where_is, rng, &mut came);
         person.hands = (person.hands + if person.mind == Mind::Cower { 0.05 } else { -0.05 }).clamp(0.0, 1.0);
         person.pos = around.place.pushed(person.pos, 0.24, around.leaves, false);
@@ -174,8 +242,11 @@ fn look_round(id: usize, person: &mut Person, around: &Around, bodies: &[(usize,
         let mut notice = person.notice[seat];
         let low = if player.crouched && player.pos.distance(person.pos) > 4.0 { 0.55 } else { 1.0 };
         let more = seen * worth * low;
-        if more > 0.0 {
+        let (bulge, most) = around.bulge(player, person.kind);
+        if more > 0.0 && worth >= bulge {
             notice += more * STEP * 4.0 * 0.85;
+        } else if seen * bulge > 0.0 {
+            notice = notice.max((notice + seen * bulge * STEP * 4.0 * 0.85).min(most));
         } else {
             notice -= 0.10 * STEP * 4.0;
         }
@@ -211,7 +282,7 @@ fn look_round(id: usize, person: &mut Person, around: &Around, bodies: &[(usize,
         }
         let far = person.pos.distance(at);
         let ahead = wrapped((at - person.pos).angle() - person.heading).abs() < CONE;
-        if far < 15.0 && ahead && around.place.sees(person.eye(), at.at_height(0.35), around.leaves) {
+        if far < 15.0 && ahead && !clouded(around.clouds, person.pos, at) && around.place.sees(person.eye(), at.at_height(0.35), around.leaves) {
             if !found {
                 came.found.push((id, body));
                 came.alerted.push(id);
@@ -245,9 +316,16 @@ fn scared(person: &Person, around: &Around) -> Mind {
     }
 }
 
-fn hear(person: &mut Person, around: &Around, rng: &mut Rng) {
-    for noise in around.noises {
+fn hear(id: usize, person: &mut Person, around: &Around, drawn: &[Option<usize>], rng: &mut Rng) {
+    for (noise, drawn) in around.noises.iter().zip(drawn) {
         let far = person.pos.distance(noise.at);
+        // One who hunts for them and sees no one takes any noise for theirs.
+        if let Mind::Fight { ago, .. } = person.mind
+            && noise.lure && ago > 90 && far < noise.reach
+        {
+            person.way.clear();
+            person.mind = Mind::Fight { seen: noise.at, ago: 91 };
+        }
         if far > noise.reach || !person.is_unaware() {
             continue;
         }
@@ -261,6 +339,11 @@ fn hear(person: &mut Person, around: &Around, rng: &mut Rng) {
             if person.kind.is_armed() && far < 14.0 {
                 // So near a shot there is no doubt.
                 person.mind = Mind::Fight { seen: noise.at, ago: 100 };
+            }
+        } else if noise.lure && *drawn != Some(id) {
+            // Someone nearer goes. The others turn a moment, if they are not off already.
+            if person.mind == Mind::Calm {
+                person.mind = Mind::Look { at: noise.at, left: steps(1.8) };
             }
         } else if person.kind.is_armed() {
             let near = noise.at + vec2(rng.range_f32(-0.6, 0.6), rng.range_f32(-0.6, 0.6));
@@ -333,7 +416,11 @@ fn act(id: usize, person: &mut Person, around: &Around, others: &[(Vec2, f32, bo
             person.speed = 0.0;
             person.way.clear();
         }
-        Mind::Held { .. } | Mind::Down { .. } | Mind::Gone => {}
+        Mind::Answer { left } => {
+            person.speed = 0.0;
+            person.mind = if left == 0 { Mind::Calm } else { Mind::Answer { left: left - 1 } };
+        }
+        Mind::Dazed { .. } | Mind::Held { .. } | Mind::Down { .. } | Mind::Gone => {}
     }
 }
 
@@ -417,7 +504,7 @@ fn fight(id: usize, person: &mut Person, around: &Around, mut seen: Vec2, mut ag
     let heavy = person.kind == Kind::Heavy;
     if around.alarm.is_none() {
         let left = person.calling.unwrap_or(CALL);
-        person.calling = Some(left.saturating_sub(1));
+        person.calling = Some(if around.jammed { left.max(1) } else { left.saturating_sub(1) });
         if left == 0 {
             came.called = Some(id);
         }
@@ -432,6 +519,7 @@ fn fight(id: usize, person: &mut Person, around: &Around, mut seen: Vec2, mut ag
         if far < 34.0 && (aside < 1.9 || far < 4.0)
             && target.is_none_or(|(best, _)| far < best)
             && shows(around.place, around.leaves, person.eye(), player.pos, player.tall())
+            && !clouded(around.clouds, person.pos, player.pos)
         {
             target = Some((far, player));
         }

@@ -28,7 +28,7 @@ Low poly, simple shapes and flat colors, the people and the place alike, in the 
 | What it asks | One name, and no one else | A name, a thing to take, and a way out |
 | What it pays for | Only the name dead, no alarm, nothing found | The name, the thing, and the time |
 | What another death costs | A guard a quarter of the pay, a bystander half; three and the page is void | A guard nothing; a bystander a quarter |
-| What it gives | A quiet pistol with two magazines, no armor | A rifle, armor, and a pistol |
+| What the book offers for it | Kits that do not show | Rifles, plates and charges |
 | Who comes when it goes wrong | The guards there are, and the mark runs | More, in waves, and heavier each time |
 | How it is lost | The mark leaves, the page is void, or both are down | Both are down, or a bystander too many |
 
@@ -37,13 +37,13 @@ The two kinds are kept level by four rules, and `tests/balance.rs` holds the fir
 1. **They pay the same.** The most a quiet page and a loud one pay is within a tenth.
 2. **They take about as long.** The two simulated players finish each within a factor of two of the other.
 3. **Neither is won by playing the other.** Shooting through a quiet page voids it. Creeping through a loud one still ends in the hold, since the safe takes its time and is heard.
-4. **The rules of the world are the same.** A guard sees, hears and shoots alike in both; only the page and what the two carry differ.
+4. **The rules of the world are the same.** A guard sees, hears and shoots alike in both; only the page differs, and what the two choose to carry.
 
 ## Two players
 
 A page can be filled alone, but two have what one has not:
 
-- One watches a guard, or draws him off with a thrown coin, while the other goes by.
+- One watches a guard, or draws him off with a rock or a phone, while the other goes by. One puts him off with a rock to the head, and the other takes him from in front.
 - A mark, once seen by one, is seen by the other through the walls for a while.
 - A player who goes down is brought back by the other. Alone there is one second wind, and no more.
 - In the loud page one keeps the drill going and the other keeps the door.
@@ -56,7 +56,46 @@ Where people may be, a guest is a guest: walking about the halls with empty hand
 
 A person has a cone they see in and an eye that fills. It fills faster the nearer, the more in the open and the worse what they see. A third full, they turn and look; full, a guard goes for his gun and three seconds later has called it in, which is the alarm. A guard stopped before he has called has told no one.
 
-They hear, too: a shot across the whole place, a quiet one across a room, running feet and a coin near by. What they hear they go and look at.
+They hear, too: a shot across the whole place, a quiet one across a room, running feet near by, a rock, a phone or a pane of glass. A shot sets them all going. A small noise draws the nearest guard to look, and the others only turn their heads.
+
+## What the two carry
+
+The owner's words of 2026-12-24 for this: "add guns, mechanics like throwing a rock for noise, loadouts, smart inventories". How each works is this plan's, and his to change.
+
+**A kit** is a long gun or none, a side arm, two pieces of gear and something to wear under a coat. The book offers six by name, three made for a quiet page (Guest, Sandman, Ghost) and three for a loud one (Soldier, Breaker, Watcher), and any of them, or one's own, goes to any page. Each of the two keeps a kit for quiet pages and another for loud ones.
+
+**One number is its price**, its bulk. On a quiet page a guest shows it: over 4 a guard is always a little sure of them, so whatever else they do is made out sooner, and over 9 he makes them out for that alone. On a loud page no one minds, and it slows a run. So the rules are the same on both, and a rifle at a private view is a choice and not a thing forbidden.
+
+**The guns** (`src/gear.rs`) differ in what they ask of the one who holds them:
+
+| Gun | For | Against |
+|---|---|---|
+| quiet pistol | heard a room away | eight rounds |
+| pistol | quick | heard by all |
+| revolver | two shots a guard | six rounds, a long reload |
+| dart pistol | puts out, kills no one | three breaths to work, and armor stops it |
+| quiet carbine | quiet, and it does not stop | light on armor |
+| rifle | good at all | bulk, and noise |
+| shotgun | a doorway | little across a hall, loads round by round |
+| long rifle | one shot, and through one into the next | one shot a second, and useless from the hip |
+
+**The gear** has a use on both kinds of page:
+
+| Gear | Quiet | Loud |
+|---|---|---|
+| rock, free, from the ground | the nearest guard goes to see; a head, and he is open from any side | puts a man off his aim |
+| ringer | a phone a guard comes to answer, and stays at | draws those who hunt to an empty room |
+| smoke | past a door that is watched | over a friend who is down |
+| flash | a guard who faces it calls no one | a room full of rifles |
+| charge | every head in the house turns, and a mark who runs, runs to his car | doors, and fifteen seconds off the drill |
+| medkit | a friend up in one second | the same, and the worse off of the two mended |
+| rounds | darts | a bag either draws from |
+| jammer | no call gets out for twenty seconds | no wave sets out for as long |
+| lock gun | locks in half a second | the drill freed as fast |
+
+**The belt sorts itself.** The owner said "smart inventories" and no more; this plan reads it as an inventory that needs no managing. There is no bag to open. Five places stand at the foot of the picture: two guns, rocks, and the two pieces of gear. The place that would help here beats, one button takes it out, and `World::suggests` is the whole of that rule. Rounds that fit go into the guns as one walks over them, rocks into a pocket, an empty gun gives way to the other by itself, and a medkit goes to whichever of the two is worse off.
+
+**A throw shows its end** before it is made: the arc, where it lands, and over whose head the mark stands who will go.
 
 ## The first place
 
@@ -67,4 +106,4 @@ They hear, too: a shot across the whole place, a quiet one across a room, runnin
 
 ## What comes after
 
-Not begun, and the owner's to choose: more pages for the gallery, a second place, clothes to take from people and be taken for them, things bought with the pay, and pages that may be done either way for a different price.
+Not begun, and the owner's to choose: more pages for the gallery, a second place, things bought with the pay, and pages that may be done either way for a different price.

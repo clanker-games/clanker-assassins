@@ -11,7 +11,17 @@ v0.3, dated today, and commits nothing. -->
 
 ## Gameplay
 
+- Eight guns, each good at something: the dart pistol puts people out and kills no one, the shotgun clears a doorway, the long rifle goes through one into the next.
+- Throw a rock and the nearest guard goes to see what fell. It breaks windows, and to a head it leaves him open from any side.
+- Gear for the belt: phones that ring, smoke, flashes, charges, medkits, a bag of rounds, a jammer and a lock gun.
+- Pick a kit for each page in the book, or put your own together. What you carry shows: on a quiet page guards look twice at a guest with a rifle.
+- Guards drop their guns. Rounds that fit go in your pocket as you walk over them, and the gun is yours to take.
+- Windows break, and that is heard.
+
 ## Interface
+
+- The belt at the foot of the picture lights what would help, and one button takes it out.
+- A throw shows where it will land and which guard will go.
 
 ## Fixes
 

@@ -98,6 +98,10 @@ pub struct Stance {
     pub onto: f32,
     /// How far an arm is out to work at something ahead: a lock, a body, a neck.
     pub reach: f32,
+    /// How far its right arm is up to throw, and how far through the throw it is, 0
+    /// wound up and 1 let go.
+    pub toss: f32,
+    pub flung: f32,
     /// How far up its hands are, for one who gives up.
     pub hands_up: f32,
     /// How far the head turns from the heading, for one who looks round.
@@ -126,6 +130,8 @@ impl Stance {
         fall: 0.0,
         onto: 1.0,
         reach: 0.0,
+        toss: 0.0,
+        flung: 0.0,
         hands_up: 0.0,
         look: 0.0,
         clock: 0.0,
@@ -381,6 +387,16 @@ pub fn pose(s: &Stance) -> Pose {
             pole = mix(pole, vec3(-0.3, side * 0.7, -1.0), t);
             hand_way = mix(hand_way, vec3(1.0, side * -0.25, 0.1), t);
             thumb = mix(thumb, vec3(0.0, side * -0.4, 1.0), t);
+        }
+        if s.toss > 0.0 {
+            // The right hand back behind the ear, then out ahead; the left points.
+            let t = ease(s.toss) * if k == 1 { 1.0 } else { 0.7 };
+            let back = if k == 1 { vec3(-20.0, 17.0, 26.0) } else { vec3(34.0, 2.0, 6.0) };
+            let ahead = if k == 1 { vec3(46.0, -6.0, 2.0) } else { vec3(4.0, -12.0, -40.0) };
+            to = mix(to, shoulder + mix(back, ahead, ease(s.flung)), t);
+            pole = mix(pole, vec3(0.1, side, -0.6), t);
+            hand_way = mix(hand_way, mix(vec3(-0.3, side * -0.2, 1.0), vec3(1.0, 0.0, -0.2), ease(s.flung)), t);
+            thumb = mix(thumb, vec3(-0.2, -side, 0.3), t);
         }
         if s.hands_up > 0.0 {
             let t = ease(s.hands_up);

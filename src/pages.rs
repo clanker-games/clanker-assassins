@@ -9,7 +9,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::people::{Kind, Role, Stop, steps, stop};
 use crate::place::{CAR, VAN};
-use crate::player::Arm;
 
 const NORTH: f32 = -FRAC_PI_2;
 const SOUTH: f32 = FRAC_PI_2;
@@ -44,22 +43,6 @@ pub struct Page {
     pub refuge: Vec2,
     /// Every room but the street is shut to anyone who does not belong.
     pub shut: bool,
-}
-
-impl Page {
-    pub fn arms(&self) -> Vec<Arm> {
-        match self.way {
-            Way::Quiet => vec![Arm::new(0, 2)],
-            Way::Loud => vec![Arm::new(2, 5), Arm::new(1, 3)],
-        }
-    }
-
-    pub fn armor(&self) -> f32 {
-        match self.way {
-            Way::Quiet => 0.0,
-            Way::Loud => 100.0,
-        }
-    }
 }
 
 const fn role(kind: Kind, look: u8, round: &'static [Stop], from: usize) -> Role {

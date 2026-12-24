@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 use engine::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use crate::figure::{Hold, Pose, REST};
+use crate::figure::{ARMS, CHEST, CM, Hold, Pose, REST};
 
 /// The heads and the hands, by who they are.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -134,8 +134,8 @@ impl Look {
     }
 
     /// The next outfit a player may wear.
-    pub fn next_outfit(self) -> Look {
-        let next = (self.outfit as usize + 1) % Outfit::PAINTED;
+    pub fn next_outfit(self, by: i32) -> Look {
+        let next = (self.outfit as i32 + by).rem_euclid(Outfit::PAINTED as i32) as usize;
         Look { outfit: Outfit::ALL[next].0, ..self }
     }
 
@@ -213,6 +213,21 @@ pub fn held(hold: Hold, quiet: bool) -> Option<&'static str> {
         (Hold::Pistol, true) => Some("pistol_quiet"),
         (Hold::Rifle, _) => Some("rifle"),
     }
+}
+
+/// Draws a long gun across someone's back.
+pub fn draw_slung(d: &mut DrawList, solid: &'static str, pos: Vec3, pose: &Pose, tag: u32) {
+    let chest = &pose.joints[CHEST];
+    let across = Turn3::about(vec3(1.0, 0.0, 0.0), 0.62) * Turn3::about(vec3(0.0, 1.0, 0.0), 1.45);
+    let at = chest.at + chest.turn.apply(vec3(-17.0, 9.0, 18.0) * CM);
+    d.solid(solid, pos + at).orient(chest.turn * across).tag("held", tag);
+}
+
+/// Draws a piece of gear in someone's right hand.
+pub fn draw_in_hand(d: &mut DrawList, solid: &'static str, pos: Vec3, pose: &Pose, tag: u32) {
+    let hand = &pose.joints[ARMS[1] + 2];
+    let palm = (REST[ARMS[1] + 2].end - REST[ARMS[1] + 2].at) * (0.75 * CM);
+    d.solid(solid, pos + hand.at + hand.turn.apply(palm)).orient(hand.turn).tag("held", tag);
 }
 
 /// Draws a person who stands at `pos` in a scene.

@@ -2,7 +2,8 @@
 //! the book to the pay (`src/bot.rs`), and by what the pages pay.
 //! `cargo run -q --release --example bots -- PAGE` shows what a run came to.
 
-use assassins::bot::{Style, play_out};
+use assassins::bot::{Style, play_out, play_with};
+use assassins::gear::KITS;
 use assassins::pages::{PAGES, Tally, Way, pay, total, void};
 use assassins::{Event, Phase, World};
 use engine::prelude::*;
@@ -110,6 +111,34 @@ fn each_more_who_die_cost_a_quiet_page_dear_and_the_third_voids_it() {
 fn one_alone_can_fill_a_quiet_page() {
     let filled = (1..=SEEDS).filter(|&seed| paid(&came(QUIET, seed, [Style::Away, Style::Asked]).world).is_ok()).count();
     assert!(filled as u64 * 2 >= SEEDS, "{filled} of {SEEDS}");
+}
+
+/// Every kit the Ledger offers fills the kind of page it is for, in both hands, and
+/// no loud one gets by at a quiet page.
+#[test]
+fn every_kit_is_of_use_on_its_own_kind_of_page() {
+    const RUNS: u64 = 8;
+    let filled = |page: u8, k: usize| {
+        let runs = (1..=RUNS).filter(|&seed| {
+            let world = play_with(page, seed, [Style::Asked; 2], [KITS[k].1; 2], LONG, |world, _| {
+                world.check_invariants().unwrap_or_else(|why| panic!("page {page}, kit {k}, seed {seed}, step {}: {why}", world.tick));
+            });
+            paid(&world).is_ok()
+        });
+        runs.count() as u64
+    };
+    std::thread::scope(|scope| {
+        for (k, (name, _)) in KITS.iter().enumerate() {
+            let filled = &filled;
+            scope.spawn(move || {
+                let (quiet, loud) = (filled(QUIET, k), filled(LOUD, k));
+                let own = if k < 3 { quiet } else { loud };
+                assert!(own * 4 >= RUNS * 3, "{name} fills its own {own} times of {RUNS}");
+                assert!(k < 3 || quiet == 0, "{name} fills a quiet page {quiet} times");
+                println!("{name}: quiet {quiet}, loud {loud} of {RUNS}");
+            });
+        }
+    });
 }
 
 #[test]

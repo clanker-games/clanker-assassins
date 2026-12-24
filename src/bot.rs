@@ -5,12 +5,13 @@
 
 use engine::prelude::*;
 
+use crate::gear::{Gear, Kit, thrown};
 use crate::minds::{HEEDS, unit};
 use crate::pages::Way;
 use crate::people::{Kind, Mind, Person, shows, wrapped};
 use crate::place::{Room, SAFE, place, room};
 use crate::player::{Player, Task};
-use crate::{AIM, COIN, CROUCH, Case, DRAW, FIRE, Phase, RELOAD, RUN, USE, World, within};
+use crate::{AIM, CROUCH, Case, DRAW, FIRE, GEAR, Phase, RELOAD, RUN, SLOTS, SWAP, USE, World, within};
 
 /// The most the view turns in a step, in counts of the mouse.
 const TURN: f32 = 30.0;
@@ -144,6 +145,50 @@ impl Bot {
         Self::turn(world, player, (face - player.pos).angle(), -0.05)
     }
 
+    /// Uses the gear at `k` of the belt; what is thrown goes to `at`.
+    fn use_gear(&mut self, world: &World, player: &Player, k: usize, at: Option<Vec2>) -> Input {
+        if usize::from(player.pick) != k {
+            return self.tap(world, Input::NONE, SLOTS[2 + k]);
+        }
+        if !player.belt[k].gear.is_thrown() {
+            return self.tap(world, Input::NONE, GEAR);
+        }
+        let to = at.unwrap_or(player.pos) - player.pos;
+        let (heading, tilt) = (if to.length() > 0.3 { to.angle() } else { player.heading }, throw_tilt(to.length()));
+        let off = wrapped(heading - player.heading).abs() + (tilt - player.tilt).abs();
+        let input = Self::turn(world, player, heading, tilt);
+        // Held while they turn to it, and let go of once it is there.
+        if off < 0.08 && player.wind > 8 {
+            self.tossed = 0;
+            input
+        } else {
+            input.holding(GEAR)
+        }
+    }
+
+    /// The gear that would get them out of what they are in, if they have it.
+    fn in_need(&mut self, world: &World, player: &Player, foe: Option<usize>) -> Option<Input> {
+        if player.wind > 0 {
+            let at = foe.map(|foe| world.people[foe].pos);
+            let gear = player.belt[usize::from(player.pick)].gear;
+            return Some(self.use_gear(world, player, usize::from(player.pick), if gear == Gear::Smoke { None } else { at }));
+        }
+        if player.mend > 0 {
+            return Some(Input { down: true, ..Input::NONE });
+        }
+        let k = world.suggests(self.seat)?;
+        let at = foe.map(|foe| world.people[foe].pos);
+        match player.belt[k].gear {
+            Gear::Medkit | Gear::Rounds | Gear::Jammer => Some(self.use_gear(world, player, k, None)),
+            Gear::Flash if self.tossed > 240 && at.is_some_and(|at| (4.0..11.0).contains(&at.distance(player.pos))) => {
+                Some(self.use_gear(world, player, k, at))
+            }
+            // Between them and one who is down.
+            Gear::Smoke if self.tossed > 240 => Some(self.use_gear(world, player, k, None)),
+            _ => None,
+        }
+    }
+
     fn mark(world: &World) -> Option<&Person> {
         world.people.first().filter(|person| person.is_up())
     }
@@ -151,6 +196,25 @@ impl Bot {
     /// In, by one after the other, the name alone in his office, and out again.
     fn quiet(&mut self, world: &World, player: &Player) -> Input {
         let ground = place();
+        // A guard who has made sure of them is stopped before he has called.
+        let caller = world.people.iter().position(|person| {
+            person.is_up() && person.drowsy.is_none() && (person.calling.is_some() || matches!(person.mind, Mind::Fight { .. }))
+                && person.pos.distance(player.pos) < 20.0
+                && ground.sees(player.eye(), person.chest(), &world.leaves)
+        });
+        self.seen = if caller.is_some() && caller == self.target { self.seen + 1 } else { 0 };
+        self.target = caller;
+        if let Some(input) = self.in_need(world, player, caller) {
+            return input;
+        }
+        if let Some(caller) = caller
+            && player.doing.is_none()
+        {
+            return self.shoot(world, player, caller);
+        }
+        if player.drawn {
+            return self.tap(world, Input::NONE, DRAW);
+        }
         let Some(vale) = Self::mark(world) else {
             // Out as they came, at a guest's pace, unless it has gone wrong.
             return self.walk(world, player, world.page().exit.center(), world.alarm.is_some());
@@ -169,11 +233,18 @@ impl Bot {
         if self.seat == 0 && world.left().count() == 2 {
             // Wren looks at the pictures, and draws off a guard who stands about.
             let guard = world.people.iter().find(|person| person.kind == Kind::Guard && person.mind == Mind::Calm && looks(person));
-            if (alone || door.locked) && player.pos.distance(WATCH) < 0.5 && self.tossed > 600 && player.coins > 0 && guard.is_some() {
+            // A phone that rings holds him longer than a rock.
+            let rings = player.belt.iter().position(|pouch| pouch.gear == Gear::Ringer && pouch.left > 0);
+            let lure = rings.or(if player.belt[0].left > 0 { Some(0) } else { None });
+            let ready = (alone || door.locked) && player.pos.distance(WATCH) < 0.5 && self.tossed > 600 && guard.is_some();
+            if let Some(k) = lure.filter(|_| ready || player.wind > 0) {
+                if usize::from(player.pick) != k {
+                    return self.tap(world, Input::NONE, SLOTS[2 + k]);
+                }
                 let heading = 2.2f32;
                 if wrapped(heading - player.heading).abs() < 0.1 {
                     self.tossed = 0;
-                    return self.tap(world, Input::NONE, COIN);
+                    return self.tap(world, Input::NONE, GEAR);
                 }
                 return Self::turn(world, player, heading, 0.1);
             }
@@ -226,7 +297,47 @@ impl Bot {
         // They step aside while they shoot, and back from one who is close.
         let side = (world.tick / 50 + self.seat as u32) % 4;
         let input = Input { left: side == 0, right: side == 2, down: far < 4.0, ..input };
-        if off < 0.05 && self.seen > REACTS && player.aim > 0.8 { input.holding(FIRE) } else { input }
+        // A shotgun waits until it is of use.
+        let gun = player.held().gun();
+        let near = gun.pellets == 1 || far < 14.0;
+        if off < 0.05 && self.seen > REACTS && player.aim > 0.8 && near {
+            if gun.auto { input.holding(FIRE) } else { self.tap(world, input, FIRE) }
+        } else {
+            Input { up: !near, ..input }
+        }
+    }
+
+    /// With a charge on the belt: on the dock's door or the safe's, then back, then
+    /// again.
+    fn blow(&mut self, world: &World, player: &Player) -> Option<Input> {
+        let set = world.things.iter().find(|thing| thing.gear == Gear::Charge && usize::from(thing.by) == self.seat);
+        if let Some(set) = set {
+            let at = set.at.ground();
+            let clear = world.left().all(|(_, them)| them.pos.distance(at) > 4.6);
+            if clear || self.tossed > 420 {
+                let k = player.belt.iter().position(|pouch| pouch.gear == Gear::Charge)?;
+                return Some(self.use_gear(world, player, k, None));
+            }
+            // By the wall beside it, out of its way.
+            let back = if at.distance(SAFE) < 3.0 { vec2(47.4, 13.8) } else { vec2(54.3, 21.6) };
+            return Some(self.walk(world, player, back, true));
+        }
+        if self.style == Style::Wild {
+            return None;
+        }
+        let k = player.belt.iter().position(|pouch| pouch.gear == Gear::Charge && pouch.left > 0)?;
+        let locked = world.leaves[place().door("dock")].locked;
+        let safe = world.drill.on && !world.drill.blown && !world.drill.open && world.drill.turned > 120;
+        let (at, face) = if locked { (DOCK, vec2(52.0, 11.9)) } else if safe { (SAFE + vec2(0.0, 0.9), SAFE) } else { return None };
+        if player.pos.distance(at) > 0.45 {
+            return Some(self.walk(world, player, at, true));
+        }
+        let heading = (face - player.pos).angle();
+        if wrapped(heading - player.heading).abs() > 0.1 {
+            return Some(Self::turn(world, player, heading, -0.05));
+        }
+        self.tossed = 0;
+        Some(self.use_gear(world, player, k, None))
     }
 
     /// The name, the safe and the van, through whoever is there.
@@ -238,12 +349,22 @@ impl Bot {
         if player.crouched {
             return self.tap(world, Input::NONE, CROUCH);
         }
-        if player.doing.is_none()
-            && let Some(foe) = foe
+        if let Some(foe) = foe
+            && player.doing.is_none()
         {
+            if let Some(input) = self.in_need(world, player, Some(foe)) {
+                return input;
+            }
             return self.shoot(world, player, foe);
         }
+        if let Some(input) = self.in_need(world, player, foe) {
+            return input;
+        }
         let arm = player.held();
+        // The long gun again, once there is time.
+        if player.arms.len() > 1 && player.arm == 1 && player.arms[0].spare > 0 {
+            return self.tap(world, Input::NONE, SWAP);
+        }
         if arm.clip * 2 < arm.gun().clip && arm.spare > 0 && player.reload == 0 {
             return self.tap(world, Input::NONE, RELOAD);
         }
@@ -260,12 +381,17 @@ impl Bot {
             let next = next.min_by(|a, b| a.pos.distance(player.pos).total_cmp(&b.pos.distance(player.pos)));
             return next.map_or(Input::NONE, |next| self.walk(world, player, next.pos, true));
         }
+        if let Some(input) = self.blow(world, player) {
+            return input;
+        }
         if world.leaves[ground.door("dock")].locked {
             let dock = |task| matches!(task, Task::Pick { .. });
-            if self.seat == 0 || world.left().count() == 1 {
+            // Whoever has no charge stands back for the one who has.
+            let charges = world.left().any(|(_, them)| them.has(Gear::Charge));
+            if !charges && (self.seat == 0 || world.left().count() == 1) {
                 return self.work(world, player, DOCK, vec2(52.0, 11.9), dock);
             }
-            return self.walk(world, player, vec2(54.4, 13.4), true);
+            return self.walk(world, player, if charges { vec2(54.6, 18.0) } else { vec2(54.4, 13.4) }, true);
         }
         if world.done() {
             if within(world.page().exit, player.pos) && player.pos.distance(vec2(54.0, 23.0)) < 1.5 {
@@ -296,10 +422,31 @@ impl Bot {
     }
 }
 
-/// What two bots come to on a page: the world as it ends, or after `most` steps.
-pub fn play_out(page: u8, seed: u64, styles: [Style; 2], most: u32, mut each: impl FnMut(&World, &[crate::Event])) -> World {
+/// How far up to look for a throw to come down `far` away.
+pub fn throw_tilt(far: f32) -> f32 {
+    let lands = |tilt: f32| {
+        let (sin, cos) = trig::sin_cos(tilt);
+        let vel = thrown(vec3(cos, 0.0, sin));
+        // From the height of a hand to the floor.
+        let time = (vel.z + (vel.z * vel.z + 2.0 * 11.0 * 1.6).max(0.0).sqrt()) / 11.0;
+        vel.x * time
+    };
+    let tilts = (0..60).map(|k| -1.05 + k as f32 * 0.028);
+    tilts.min_by(|a, b| (lands(*a) - far).abs().total_cmp(&(lands(*b) - far).abs())).unwrap_or(0.0)
+}
+
+/// What two bots come to on a page with the kits a player begins with: the world as
+/// it ends, or after `most` steps.
+pub fn play_out(page: u8, seed: u64, styles: [Style; 2], most: u32, each: impl FnMut(&World, &[crate::Event])) -> World {
+    let way = crate::pages::PAGES[page as usize].way;
+    play_with(page, seed, styles, [Kit::first(way, 0), Kit::first(way, 1)], most, each)
+}
+
+/// The same with `kits`.
+pub fn play_with(page: u8, seed: u64, styles: [Style; 2], kits: [Kit; 2], most: u32, mut each: impl FnMut(&World, &[crate::Event])) -> World {
     let tuning = crate::Tuning { page, ..crate::Tuning::default() };
     let mut world = World::new(seed, tuning);
+    world.kits = kits.map(|kit| [kit; 2]);
     let mut bots = [Bot::new(0, styles[0]), Bot::new(1, styles[1])];
     let mut events = Vec::new();
     for _ in 0..most {

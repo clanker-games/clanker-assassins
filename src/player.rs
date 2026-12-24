@@ -5,6 +5,7 @@ use engine::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::figure::{Hold, Stance, stride_length};
+use crate::gear::{Arm, Gear, Kit, Pouch, runs};
 use crate::people::{STEP, steps, wrapped};
 use crate::place::{Leaf, Met, Place};
 
@@ -18,76 +19,6 @@ pub const DRAG: f32 = 1.2;
 /// How long one who is down has before it is over, and how long alone.
 pub const BLEED: u32 = steps(40.0);
 pub const ALONE: u32 = steps(6.0);
-
-/// A gun, and what it does.
-#[derive(Clone, Copy, Debug)]
-pub struct Gun {
-    pub name: &'static str,
-    pub hold: Hold,
-    pub quiet: bool,
-    pub clip: u16,
-    /// Steps between shots, and whether it goes on while the trigger is held.
-    pub every: u32,
-    pub auto: bool,
-    pub damage: f32,
-    /// How far a shot strays, in radians: aimed, and from the hip.
-    pub strays: (f32, f32),
-    /// How far a shot kicks the view up.
-    pub kick: f32,
-    pub reload: u32,
-    /// How far it is heard, in meters.
-    pub heard: f32,
-}
-
-pub const QUIET: Gun = Gun {
-    name: "quiet pistol",
-    hold: Hold::Pistol,
-    quiet: true,
-    clip: 8,
-    every: 16,
-    auto: false,
-    damage: 48.0,
-    strays: (0.004, 0.035),
-    kick: 0.014,
-    reload: steps(1.6),
-    heard: 6.0,
-};
-pub const PISTOL: Gun = Gun { name: "pistol", quiet: false, clip: 12, every: 11, damage: 42.0, heard: 45.0, ..QUIET };
-pub const RIFLE: Gun = Gun {
-    name: "rifle",
-    hold: Hold::Rifle,
-    quiet: false,
-    clip: 30,
-    every: 6,
-    auto: true,
-    damage: 34.0,
-    strays: (0.009, 0.05),
-    kick: 0.007,
-    reload: steps(2.1),
-    heard: 60.0,
-};
-
-/// A gun a player carries.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Arm {
-    /// Which of [`GUNS`].
-    pub gun: u8,
-    pub clip: u16,
-    pub spare: u16,
-}
-
-pub const GUNS: [Gun; 3] = [QUIET, PISTOL, RIFLE];
-
-impl Arm {
-    pub fn new(gun: u8, clips: u16) -> Arm {
-        let clip = GUNS[gun as usize].clip;
-        Arm { gun, clip, spare: clip * clips.saturating_sub(1) }
-    }
-
-    pub fn gun(&self) -> &'static Gun {
-        &GUNS[self.gun as usize % GUNS.len()]
-    }
-}
 
 /// What a hand held on `use` works at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -103,6 +34,12 @@ pub enum Task {
     Grab { person: u8 },
     Drop,
     Hide { bin: u8 },
+    /// A gun on the floor, by its number.
+    Arm { drop: u8 },
+    /// A bag of rounds, by its number among the things.
+    Fill { thing: u8 },
+    /// The name on the page, who lies there and only sleeps.
+    Finish { person: u8 },
 }
 
 impl Task {
@@ -119,12 +56,15 @@ impl Task {
             Task::Grab { .. } => 0.4,
             Task::Drop => 0.05,
             Task::Hide { .. } => 1.2,
+            Task::Arm { .. } => 0.35,
+            Task::Fill { .. } => 0.7,
+            Task::Finish { .. } => 1.4,
         })
     }
 
     /// Whether one who sees it knows it for what it is.
     pub fn is_foul(self) -> bool {
-        !matches!(self, Task::Revive { .. } | Task::Lift)
+        !matches!(self, Task::Revive { .. } | Task::Lift | Task::Fill { .. })
     }
 }
 
@@ -168,7 +108,20 @@ pub struct Player {
     /// `use` has done something and is not let go of yet.
     pub spent: bool,
     pub dragging: Option<u8>,
-    pub coins: u8,
+    /// What they came with, the belt beside the guns, and the place of it in hand.
+    pub kit: Kit,
+    pub belt: [Pouch; 3],
+    pub pick: u8,
+    /// Steps they have wound up to throw, and since they threw.
+    pub wind: u32,
+    pub threw: u32,
+    /// Steps until a medkit has done its work, until they may stoop for another
+    /// rock, and until they see again after a flash.
+    pub mend: u32,
+    pub stoops: u32,
+    pub blind: u32,
+    /// How many shoot at them now.
+    pub drawn_foes: u8,
     pub case: bool,
     /// Whether a guard knows their face.
     pub wanted: bool,
@@ -176,7 +129,7 @@ pub struct Player {
 }
 
 impl Player {
-    pub fn new(pos: Vec2, heading: f32, arms: Vec<Arm>, armor: f32) -> Player {
+    pub fn new(pos: Vec2, heading: f32, kit: Kit) -> Player {
         Player {
             pos,
             vel: Vec2::ZERO,
@@ -189,12 +142,12 @@ impl Player {
             aim: 0.0,
             drawn: false,
             arm: 0,
-            arms,
+            arms: kit.arms(),
             until: 0,
             reload: 0,
             fired: 9999,
             health: 100.0,
-            armor,
+            armor: kit.armor.holds(),
             hurt: 9999,
             hurt_from: pos,
             down: None,
@@ -203,7 +156,15 @@ impl Player {
             doing: None,
             spent: false,
             dragging: None,
-            coins: 4,
+            kit,
+            belt: kit.belt(),
+            pick: 0,
+            wind: 0,
+            threw: 9999,
+            mend: 0,
+            stoops: 0,
+            blind: 0,
+            drawn_foes: 0,
             case: false,
             wanted: false,
             fall: 0.0,
@@ -216,6 +177,31 @@ impl Player {
 
     pub fn held(&self) -> &Arm {
         &self.arms[self.arm as usize % self.arms.len()]
+    }
+
+    /// Takes the gun numbered `k` in hand.
+    pub fn change_to(&mut self, k: usize) {
+        self.arm = k as u8;
+        self.drawn = true;
+        self.reload = 0;
+        self.until = 14;
+    }
+
+    /// What they carry now weighs, guns taken from the floor with it.
+    pub fn bulk(&self) -> u8 {
+        let guns: u8 = self.arms.iter().map(|arm| arm.gun().bulk).sum();
+        let gear: u8 = self.belt.iter().filter(|pouch| pouch.is_ready()).map(|pouch| pouch.gear.facts().bulk).sum();
+        guns + gear + if self.armor > 0.0 { self.kit.armor.bulk() } else { 0 }
+    }
+
+    pub fn has(&self, gear: Gear) -> bool {
+        self.belt.iter().any(|pouch| pouch.gear == gear && (pouch.left > 0 || gear == Gear::LockGun))
+    }
+
+    /// Where a thing leaves the hand.
+    pub fn throws_from(&self) -> Vec3 {
+        let right = Vec2::from_angle(self.heading).perpendicular();
+        self.pos.at_height(1.62 - 0.55 * self.crouch) + (right * 0.2).at_height(0.0) + self.looks() * 0.3
     }
 
     pub fn speed(&self) -> f32 {
@@ -269,7 +255,7 @@ impl Player {
         let ahead = Vec2::from_angle(self.heading);
         let go = (ahead * -input.axis_y() + ahead.perpendicular() * input.axis_x()).normalized();
         let busy = self.doing.is_some();
-        let aiming = aim && self.drawn && self.dragging.is_none() && !busy;
+        let aiming = aim && self.drawn && self.dragging.is_none() && !busy && self.wind == 0 && self.mend == 0;
         self.aim = (self.aim + if aiming { 0.11 } else { -0.09 }).clamp(0.0, 1.0);
         self.crouch = (self.crouch + if self.crouched { 0.09 } else { -0.09 }).clamp(0.0, 1.0);
         let pace = if busy {
@@ -281,7 +267,7 @@ impl Player {
         } else if self.crouched {
             CREEP
         } else if run {
-            RUN
+            RUN * runs(self.bulk())
         } else {
             WALK
         };
@@ -293,7 +279,7 @@ impl Player {
             self.stride -= 1.0;
         }
         // The body turns to where they aim, or to where they go.
-        let ready = self.aim > 0.0 || self.fired < 40;
+        let ready = self.aim > 0.0 || self.fired < 40 || self.wind > 0 || self.threw < 20;
         let toward = if ready || self.dragging.is_some() {
             Some(self.heading)
         } else if self.speed() > 0.3 {
@@ -309,7 +295,8 @@ impl Player {
 
     pub fn stance(&self, clock: f32) -> Stance {
         let gun = self.held().gun();
-        let ready = self.drawn && self.dragging.is_none() && self.fall == 0.0;
+        let throws = self.wind > 0 || self.threw < 22;
+        let ready = self.drawn && self.dragging.is_none() && self.fall == 0.0 && !throws;
         let along = if self.speed() > 0.1 { wrapped(self.vel.angle() - self.facing) } else { 0.0 };
         let raised = if self.fired < 30 { self.aim.max(1.0 - self.fired as f32 / 30.0) } else { self.aim };
         Stance {
@@ -323,7 +310,9 @@ impl Player {
             hold: if ready { gun.hold } else { Hold::Nothing },
             fall: self.fall,
             onto: 1.0,
-            reach: if self.doing.is_some() || self.dragging.is_some() { 1.0 } else { 0.0 },
+            reach: if self.doing.is_some() || self.dragging.is_some() || self.mend > 0 { 1.0 } else { 0.0 },
+            toss: if self.wind > 0 { (self.wind as f32 / 10.0).min(1.0) } else { 1.0 - (self.threw as f32 / 22.0).min(1.0) },
+            flung: if self.wind > 0 { 0.0 } else { (self.threw as f32 / 6.0).min(1.0) },
             look: wrapped(self.heading - self.facing).clamp(-1.0, 1.0) * (1.0 - self.aim),
             clock,
             ..Stance::STILL
