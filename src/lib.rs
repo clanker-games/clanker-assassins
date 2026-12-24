@@ -980,6 +980,8 @@ impl World {
                 self.loose_lamp(events);
             }
             match met {
+                // Eight pellets in a wall are one sound, or two, not eight at once.
+                Some(Met::Wall) if events.iter().filter(|event| matches!(event, Event::Struck { .. })).count() > 1 => {}
                 Some(Met::Wall) => events.push(Event::Struck { x: to.x, y: to.y }),
                 Some(Met::Person(k, head)) => {
                     // Guards' own shots do no harm to those on their side.
