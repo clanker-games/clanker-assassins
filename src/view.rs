@@ -107,7 +107,7 @@ fn sea(d: &mut DrawList, shore: f32, tick: u32) {
 }
 
 /// Everything of the place that stands still.
-fn draw_place(d: &mut DrawList, ground: &Place, broken: &[bool], eye: Vec3, tick: u32) {
+fn draw_place(d: &mut DrawList, ground: &Place, broken: &[bool], eye: Vec3, tick: u32, dark: bool) {
     let mut pane = 0;
     for (which, on) in ground.rooms() {
         let floor = Color::hex(match which {
@@ -244,7 +244,8 @@ fn draw_place(d: &mut DrawList, ground: &Place, broken: &[bool], eye: Vec3, tick
                 shape(part(5) * 0.6 - 0.3, part(6) * 0.5 - 0.1, 0.12 + part(7) * 0.2, 0.12 + part(8) * 0.24, 0.12, two);
             }
             Trim::Lamp => {
-                d.block(at, size, Color::hex(0xff_ea_c0)).no_shadow().shine(1.0);
+                let out = dark && ground.room(hung.at.ground()).is_inside();
+                d.block(at, size, Color::hex(if out { 0x4a_4c_54 } else { 0xff_ea_c0 })).no_shadow().shine(if out { 0.0 } else { 1.0 });
             }
             Trim::Carpet => {
                 d.block(at, size, Color::hex(0x8c_28_34)).no_shadow();
@@ -337,7 +338,7 @@ fn draw_traps(d: &mut DrawList, world: &World) {
         d.block(at(x, y, 0.1), vec3(wide, 0.07, 0.07) * M, brass).turn(angle).tag("lamp", 0);
         let tip = at(cos * wide * 0.95, sin * wide * 0.95, 0.24);
         let glass = d.block(tip, vec3(0.13, 0.13, 0.2) * M, Color::hex(if lies == 0.0 { 0xff_ea_c0 } else { 0x9a_94_84 }));
-        glass.turn(angle).no_shadow().shine(if lies == 0.0 { 1.0 } else { 0.0 });
+        glass.turn(angle).no_shadow().shine(if lies == 0.0 && !world.is_dark() { 1.0 } else { 0.0 });
     }
     draw_winch(d, world, hangs);
     if world.page().way == crate::pages::Way::Quiet
@@ -391,6 +392,24 @@ fn draw_load(d: &mut DrawList, world: &World, foot: f32, hangs: bool) {
     }
 }
 
+/// The box of the house's power, its lever and the lamp on it.
+fn draw_fuses(d: &mut DrawList, world: &World) {
+    let spots = &world.ground().spots;
+    let (at, out) = (spots.fuses, spots.fuses_out);
+    let turn = out.angle();
+    d.block(at.at_height(1.4) * M, vec3(0.2, 0.56, 0.78) * M, Color::hex(0x6a_72_70)).turn(turn).tag("fuses", 0);
+    let front = at + out * 0.13;
+    d.block((front + out.perpendicular() * 0.12).at_height(if world.is_dark() { 1.26 } else { 1.52 }) * M, vec3(0.12, 0.08, 0.2) * M, Color::hex(0xc0_40_30))
+        .turn(turn).no_shadow();
+    let lamp = Color::hex(if world.is_dark() { 0xff_40_30 } else { 0x60_ff_80 });
+    d.block((front - out.perpendicular() * 0.12).at_height(1.62) * M, vec3(0.08, 0.08, 0.08) * M, lamp).turn(turn).no_shadow().shine(1.0);
+    // The bolt that says what it is.
+    for (side, up, tilt) in [(-0.1f32, 1.42, 0.5f32), (-0.13, 1.3, 0.5)] {
+        d.block((front + out.perpendicular() * side).at_height(up) * M, vec3(0.03, 0.05, 0.15) * M, Color::hex(0xf0_c0_30))
+            .orient(Turn3::about_z(turn) * Turn3::about(vec3(1.0, 0.0, 0.0), tilt)).no_shadow();
+    }
+}
+
 /// The box that holds what hangs, with a crank on it.
 fn draw_winch(d: &mut DrawList, world: &World, hangs: bool) {
     use crate::traps::Lamp;
@@ -437,17 +456,21 @@ fn draw_by(world: &World, seat: usize, camera: Camera3, d: &mut DrawList) {
     let mood = &ground.spots.mood;
     let horizon = if ground.spots.ground == Ground::Halden { world.tuning.bg_color } else { mood.horizon };
     let eye = camera.from * (1.0 / M);
+    // With the lamps out a room is as blue as the night, but no blacker than one can play in.
+    let gloom = world.is_dark() && ground.room(eye.ground()).is_inside();
+    let (warm, shade) = if gloom { (Color::rgba(22, 40, 92, 168), Color::rgba(8, 12, 38, 205)) } else { (mood.warm, mood.shade) };
     d.clear(horizon);
     d.scene(camera)
         .light(mood.light)
         .soft()
-        .tint(mood.warm, mood.shade)
+        .tint(warm, shade)
         .haze(horizon, 26.0 * M, 70.0 * M)
         .sky(mood.above, horizon)
         .shadows(13.0 * M);
-    draw_place(d, ground, &world.panes, eye, world.tick);
+    draw_place(d, ground, &world.panes, eye, world.tick, world.is_dark());
     draw_doors(d, world);
     draw_traps(d, world);
+    draw_fuses(d, world);
 
     if world.phase == Phase::On {
         draw_all(world, seat, d, eye);

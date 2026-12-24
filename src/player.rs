@@ -51,6 +51,8 @@ pub enum Task {
     Pour,
     /// The great lamp's winch.
     Winch,
+    /// The box that has the house's power.
+    Fuses,
     /// One who looks at the sea from the edge of a quay.
     Push { person: u8 },
 }
@@ -76,6 +78,7 @@ impl Task {
             Task::Tin => 0.8,
             Task::Pour => 0.7,
             Task::Winch => 0.7,
+            Task::Fuses => 0.8,
             Task::Push { .. } => 0.4,
         })
     }

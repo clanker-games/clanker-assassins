@@ -119,6 +119,10 @@ What hangs, falls on a loud page too, on whoever is under it.
 
 A loud page has the same tenth more for a pair of whom neither went down.
 
+## The lamps
+
+A box on an outside wall, where no guest has any business, has the power of the house (`dark.rs`). With it off a guard indoors sees less than half as far and shoots nearly twice as wide, on a quiet page and a loud one. The nearest guard who has nothing on his hands goes out to it and has it on again in a moment, so it is a way to move a man as well, and if none can it comes back after a minute.
+
 ## Those who come
 
 A loud page is a fight with people who mean to win it (`minds.rs`):

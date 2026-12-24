@@ -526,6 +526,7 @@ fn hand(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
         Task::Tin => "take the rat poison".to_string(),
         Task::Pour => "pour it in his glass".to_string(),
         Task::Winch => "let it down".to_string(),
+        Task::Fuses => "put out the lights".to_string(),
         Task::Push { person: id } => format!("push {} in the sea", person(id)),
         Task::Finish { person: id } => format!("kill {}", person(id)),
     };

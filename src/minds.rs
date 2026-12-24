@@ -3,6 +3,7 @@
 
 use engine::prelude::*;
 
+use crate::dark::{BLIND_AIM, DIM_SIGHT};
 use crate::figure::ease;
 use crate::pages::{Page, Way};
 use crate::people::{Kind, Mind, Person, STEP, shows, steps, wrapped};
@@ -85,6 +86,8 @@ pub struct Around<'a> {
     pub clouds: &'a [Cloud],
     /// No call gets out.
     pub jammed: bool,
+    /// The lamps indoors are out.
+    pub dark: bool,
     /// Where one stands to stop the drill, while it turns.
     pub drill: Option<Vec2>,
 }
@@ -115,7 +118,7 @@ impl Around<'_> {
     /// How much what a player does is worth a look, by who looks, a second.
     pub fn worth(&self, player: &Player, by: Kind, far: f32) -> f32 {
         // One of the staff at a glass is about their work.
-        let works = player.passes_as_staff() && player.doing.is_some_and(|doing| matches!(doing.task, Task::Pour | Task::Tin | Task::Winch));
+        let works = player.passes_as_staff() && player.doing.is_some_and(|doing| matches!(doing.task, Task::Pour | Task::Tin | Task::Winch | Task::Fuses));
         let room = self.place.room(player.pos);
         let mut worth: f32 = 0.0;
         let mut add = |more: f32| worth = worth.max(more);
@@ -182,7 +185,8 @@ impl Around<'_> {
     fn sees(&self, person: &Person, pos: Vec2, tall: f32, cone: f32) -> f32 {
         let way = pos - person.pos;
         let far = way.length();
-        if far > if person.kind.is_armed() { SIGHT } else { HEEDS } {
+        let dark = self.dark && self.place.room(pos).is_inside() && self.place.room(person.pos).is_inside();
+        if far > if person.kind.is_armed() { SIGHT } else { HEEDS } * if dark { DIM_SIGHT } else { 1.0 } {
             return 0.0;
         }
         let aside = wrapped(way.angle() - person.heading).abs();
@@ -191,7 +195,7 @@ impl Around<'_> {
         if aside > cone || !shows(self.place, self.leaves, person.eye(), pos, tall) || clouded(self.clouds, person.pos, pos) {
             return 0.0;
         }
-        (1.65 - far / 15.0).clamp(0.12, 1.5)
+        (1.65 - far / 15.0).clamp(0.12, 1.5) * if dark { 0.6 } else { 1.0 }
     }
 }
 
@@ -747,6 +751,8 @@ fn fight(
     };
     // Wide of one who moves, and wider the farther off.
     let strays = 0.028 + 0.012 * player.speed() + if player.crouched { 0.008 } else { 0.0 };
+    let dark = around.dark && around.place.room(player.pos).is_inside();
+    let strays = if dark { strays * BLIND_AIM } else { strays };
     let aside = rng.range_f32(-strays, strays) + rng.range_f32(-strays, strays);
     let up = (rng.range_f32(-strays, strays) + rng.range_f32(-strays, strays)) * 0.7;
     let toward = unit(line);

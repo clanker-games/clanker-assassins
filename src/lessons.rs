@@ -24,7 +24,7 @@ struct Of<const S: usize>;
 
 impl<const S: usize> Of<S> {
     const ALL: &'static [Lesson<World>] = &[
-        Lesson::new("friend_down", |w| friend_down::<S>(w), &[
+        Lesson::new("friend_down", friend_down::<S>, &[
             Step::new("friend_down_up", "beside them to bring them back, before their time runs out", |w| !friend_down::<S>(w)).key("hold {use}"),
         ]),
         Lesson::new("shield", |w| near::<S>(w, 24.0, |person| person.kind == Kind::Shield && person.shield > 0.0), &[
@@ -54,10 +54,10 @@ impl<const S: usize> Of<S> {
             Step::new("belt_used", "takes out what would help here: the place on your belt that is lit", |w| !loud(w) || !lit::<S>(w)).key("{a}"),
         ]),
         Lesson::new("start_quiet", |w| quiet(w) && me::<S>(w).is_some(), &[
-            Step::new("start_quiet_seen", "Keep to where guests may be, and wait until he is alone", |w| !quiet(w) || w.tally.steps > steps(14.0)),
+            Step::new("start_quiet_seen", "Keep to where guests may be, and wait until he is alone", |w| !quiet(w) || w.tally.steps > steps(9.0)),
         ]),
         Lesson::new("start_loud", |w| loud(w) && me::<S>(w).is_some(), &[
-            Step::new("start_loud_seen", "Once the bell goes more come, and keep coming. Stay by each other", |w| !loud(w) || w.tally.steps > steps(14.0)),
+            Step::new("start_loud_seen", "Once the bell goes more come, and keep coming. Stay by each other", |w| !loud(w) || w.tally.steps > steps(9.0)),
         ]),
         Lesson::new("rock", |w| quiet(w) && guard_ahead::<S>(w), &[
             Step::new("rock_thrown", "to aim a rock and let go: the nearest guard goes to see what fell", |w| {

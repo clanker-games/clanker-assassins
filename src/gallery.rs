@@ -62,6 +62,8 @@ pub const SPOTS: Spots = Spots {
     wide_lamp: 0.8,
     edge: None,
     winch: WINCH,
+    fuses: vec2(52.27, 17.4),
+    fuses_out: vec2(1.0, 0.0),
     tin: Some(TIN),
     glass: Some(GLASS_AT),
     stage: Stage { from: vec3(29.75, 40.5, 1.4), to: vec3(29.75, 34.0, 1.06), stand: vec3(30.02, 36.3, 0.03) },

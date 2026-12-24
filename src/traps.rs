@@ -58,12 +58,13 @@ pub enum Trap {
     Tin,
     Glass,
     Winch,
+    Fuses,
     /// An edge someone looks out from.
     Edge,
 }
 
 impl Trap {
-    pub const ALL: [Trap; 4] = [Trap::Tin, Trap::Glass, Trap::Winch, Trap::Edge];
+    pub const ALL: [Trap; 5] = [Trap::Tin, Trap::Glass, Trap::Winch, Trap::Fuses, Trap::Edge];
 
     /// Where it is, in a place that has it.
     pub fn at(self, spots: &Spots) -> Option<Vec2> {
@@ -71,6 +72,7 @@ impl Trap {
             Trap::Tin => spots.tin,
             Trap::Glass => spots.glass.map(Vec3::ground),
             Trap::Winch => Some(spots.winch),
+            Trap::Fuses => Some(spots.fuses),
             Trap::Edge => spots.edge,
         }
     }
@@ -80,6 +82,7 @@ impl Trap {
             Trap::Tin => "rat poison",
             Trap::Glass => "his glass",
             Trap::Winch => "the winch",
+            Trap::Fuses => "fuse box",
             Trap::Edge => "the rail",
         }
     }
@@ -95,6 +98,7 @@ impl World {
             Trap::Tin => quiet && spots.tin.is_some() && !self.traps.tin_taken && !self.tally.mark,
             Trap::Glass => quiet && spots.glass.is_some() && has && !self.traps.glass && !self.tally.mark,
             Trap::Winch => self.traps.lamp == Lamp::Up,
+            Trap::Fuses => self.dark == 0,
             Trap::Edge => quiet && !self.tally.mark,
         }
     }

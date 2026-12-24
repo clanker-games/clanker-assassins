@@ -636,3 +636,32 @@ fn those_who_come_throw_a_flash_at_one_who_hides_and_say_so() {
     assert!(hides(NORTH) > 0 || hides(-NORTH) > 0, "one way or the other it is before their eyes");
     assert!(hides(NORTH) == 0 || hides(-NORTH) == 0, "and who turns from it sees on");
 }
+
+#[test]
+fn with_the_lamps_out_a_guard_sees_half_as_far_and_one_goes_to_mend_it() {
+    let spots = &place().spots;
+    let before = spots.fuses + spots.fuses_out * 0.65;
+    // One stands in the east gallery and looks at a player who runs there, eleven meters off.
+    let sure = |dark: bool| {
+        let mut scene = Scene::new(QUIET, vec2(42.4, 17.0), NORTH, &[(vec2(42.4, 28.0), NORTH)]).arm(1);
+        if dark {
+            scene.world.dark = assassins::dark::LASTS;
+        }
+        scene.hold(Input::NONE, 30);
+        scene.world.people[1].notice[0]
+    };
+    assert!(sure(false) > 0.4 && sure(true) == 0.0, "{} and {}", sure(false), sure(true));
+
+    let mut scene = Scene::new(QUIET, before, WEST, &[(vec2(56.0, 28.0), NORTH), (vec2(42.4, 28.0), NORTH)]);
+    scene.world.people[1].heading = std::f32::consts::FRAC_PI_2;
+    assert_eq!(scene.world.task(0), Some(Task::Fuses));
+    scene.press(USE);
+    scene.hold(Input::NONE.holding(USE), 60);
+    assert!(scene.world.is_dark() && scene.count(|event| matches!(event, Event::PowerCut { .. })) == 1);
+    assert!(matches!(scene.mind(1), Mind::Check { .. }) && scene.mind(2) == Mind::Calm, "the nearest goes, and he alone");
+    // Out of his way, the lamps come on again once he is there.
+    scene.world.players[0].as_mut().expect("one plays").pos = vec2(4.0, 40.0);
+    scene.hold(Input::NONE, steps(25.0));
+    assert!(!scene.world.is_dark() && scene.world.alarm.is_none(), "{} {:?} {:?}", scene.world.dark, scene.world.people[1].pos, scene.world.people[1].mind);
+    assert_eq!(scene.count(|event| matches!(event, Event::PowerBack { .. })), 1);
+}

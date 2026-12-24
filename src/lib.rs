@@ -23,6 +23,7 @@ use traps::{Trap, Traps};
 
 pub mod belt;
 pub mod bot;
+pub mod dark;
 pub mod figure;
 pub mod gallery;
 pub mod gear;
@@ -156,6 +157,9 @@ pub enum Event {
     BagAway { by: u8 },
     /// Someone went into the sea.
     Splash { x: f32, y: f32 },
+    /// The lamps indoors go out, and come on again.
+    PowerCut { x: f32, y: f32 },
+    PowerBack { x: f32, y: f32 },
     Wave { number: u8 },
     Filled { pay: i32 },
     Void,
@@ -247,6 +251,8 @@ pub struct World {
     /// Steps for which no call gets out.
     pub jam: u32,
     pub traps: Traps,
+    /// Steps the lamps indoors are still out.
+    pub dark: u32,
     /// What each of the two has been told.
     #[serde(default)]
     pub lessons: [Lessons; SEATS],
@@ -347,6 +353,7 @@ impl World {
         self.blasts.clear();
         self.drops.clear();
         self.traps = Traps::SET;
+        self.dark = 0;
     }
 
     fn fresh(&self, seat: usize) -> Player {
@@ -504,7 +511,7 @@ impl World {
                 return Some(Task::Lift);
             }
         }
-        for (trap, task) in [(Trap::Tin, Task::Tin), (Trap::Glass, Task::Pour), (Trap::Winch, Task::Winch)] {
+        for (trap, task) in [(Trap::Tin, Task::Tin), (Trap::Glass, Task::Pour), (Trap::Winch, Task::Winch), (Trap::Fuses, Task::Fuses)] {
             if self.is_set(seat, trap) && trap.at(&ground.spots).is_some_and(|at| near(at, 1.45)) {
                 return Some(task);
             }
@@ -672,6 +679,7 @@ impl World {
                 events.push(Event::SetDown { by, x: at.x, y: at.y });
             }
             Task::Winch => self.loose_lamp(events),
+            Task::Fuses => self.cut_power(noises, events),
             Task::Push { person } => self.push(person as usize, noises, events),
             Task::Arm { drop } => self.take_gun(seat, drop as usize, events),
             Task::Fill { thing } => self.fill_from(seat, thing as usize, events),
@@ -1315,6 +1323,7 @@ impl World {
         }
         self.step_things(&mut noises, events);
         self.step_traps(&mut noises, events);
+        self.step_dark(events);
         if self.page().way == Way::Loud {
             self.step_loud(&mut noises, events);
         }
@@ -1344,6 +1353,7 @@ impl World {
             noises: &noises,
             clouds: &self.clouds,
             jammed: self.jam > 0,
+            dark: self.is_dark(),
             drill: (self.drill.on && !self.drill.open && !self.drill.jammed).then_some(self.ground().spots.safe + vec2(0.0, 0.7)),
         };
         let came = minds::step(&mut self.people, &around, &mut self.rng);
@@ -1485,6 +1495,7 @@ impl Game for World {
             panes: vec![false; start.panes.len()],
             jam: 0,
             traps: Traps::SET,
+            dark: 0,
             lessons: Default::default(),
             leaving: 0,
             tuning,
@@ -1599,6 +1610,8 @@ impl Game for World {
             Event::CaseTaken { .. } => "case",
             Event::BagAway { .. } => "bag_away",
             Event::Splash { .. } => "splash",
+            Event::PowerCut { .. } => "power_cut",
+            Event::PowerBack { .. } => "power_back",
             Event::Wave { .. } => "wave",
             Event::Filled { .. } => "filled",
             Event::Void => "void",
@@ -1624,6 +1637,8 @@ impl Game for World {
             | Event::Asleep { x, y, .. }
             | Event::Glass { x, y }
             | Event::Splash { x, y }
+            | Event::PowerCut { x, y }
+            | Event::PowerBack { x, y }
             | Event::Blocked { x, y }
             | Event::ShieldBroke { x, y }
             | Event::Tossed { x, y }

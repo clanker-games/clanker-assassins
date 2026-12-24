@@ -61,6 +61,8 @@ pub const SPOTS: Spots = Spots {
     hangs: 4.4,
     wide_lamp: 0.95,
     winch: CRANE,
+    fuses: vec2(32.27, 22.6),
+    fuses_out: vec2(1.0, 0.0),
     tin: None,
     glass: None,
     edge: Some(RAIL),

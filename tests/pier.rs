@@ -62,6 +62,7 @@ fn everyone_on_every_page_has_room_to_stand_and_ways_to_go() {
         for stone in ground.spots.stones {
             reach(*stone, "stones");
         }
+        reach(ground.spots.fuses + ground.spots.fuses_out * 0.65, "the fuse box");
         for come in ground.spots.come_in {
             reach(come, "those who come");
         }

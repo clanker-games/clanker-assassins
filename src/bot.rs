@@ -118,6 +118,8 @@ pub struct Bot {
     target: Option<usize>,
     seen: u32,
     tossed: u32,
+    /// Whether they have been at the box of the house's power.
+    cut: bool,
 }
 
 impl Bot {
@@ -133,6 +135,7 @@ impl Bot {
             target: None,
             seen: 0,
             tossed: 0,
+            cut: false,
         }
     }
 
@@ -607,6 +610,12 @@ impl Bot {
     fn loud(&mut self, world: &World, player: &Player) -> Input {
         let post = post(world);
         let ground = world.ground();
+        // First the lamps, where the box is on their way in.
+        let fuses = ground.spots.fuses;
+        self.cut |= world.is_dark() || world.alarm.is_some() || player.pos.distance(fuses) > 9.0;
+        if !self.cut && self.seat == 1 && world.page().way == Way::Loud && !player.wanted {
+            return self.work(world, player, fuses + ground.spots.fuses_out * 0.65, fuses, |task| task == Task::Fuses);
+        }
         let foe = self.foe(world, player);
         self.seen = if foe.is_some() && foe == self.target { self.seen + 1 } else { 0 };
         self.target = foe;

@@ -257,6 +257,9 @@ pub struct Spots {
     pub wide_lamp: f32,
     pub edge: Option<Vec2>,
     pub winch: Vec2,
+    /// The box of the house's power on an outside wall, and the way out from the wall.
+    pub fuses: Vec2,
+    pub fuses_out: Vec2,
     pub tin: Option<Vec2>,
     pub glass: Option<Vec3>,
     pub stage: Stage,
