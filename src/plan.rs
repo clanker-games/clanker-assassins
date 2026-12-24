@@ -45,6 +45,7 @@ pub fn draw(world: &World, seat: usize, d: &mut DrawList) {
         crate::place::Ground::Halden => "THE HALDEN GALLERY",
         crate::place::Ground::Pier => "PIER NINE",
         crate::place::Ground::Lodge => "KESTREL LODGE",
+        crate::place::Ground::Room(_) => world.page().name,
     };
     d.text(vec2(from.x, all.y + 7.0), title, PRINT).tag("plan", 0);
 
@@ -111,13 +112,17 @@ pub fn draw(world: &World, seat: usize, d: &mut DrawList) {
         }
     };
     let page = world.page();
-    let out = on(page.exit.center());
-    square(d, out, 4.0, PRINT);
-    square(d, out, 3.0, GREEN);
+    if ground.holds(page.exit.center()) {
+        let out = on(page.exit.center());
+        square(d, out, 4.0, PRINT);
+        square(d, out, 3.0, GREEN);
+    }
     for bin in spots.bins {
         square(d, on(bin.at), 2.0, Color::hex(0x6c_58_40));
     }
-    square(d, on(spots.fuses), 2.0, AMBER);
+    if ground.holds(spots.fuses) {
+        square(d, on(spots.fuses), 2.0, AMBER);
+    }
     for (lens, mount) in world.lenses.iter().zip(spots.cameras) {
         if quiet && !lens.broken {
             arrow(d, on(mount.at.ground()), mount.facing, 3.0, BLUE);

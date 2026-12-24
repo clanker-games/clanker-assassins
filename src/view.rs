@@ -148,6 +148,9 @@ fn draw_place(d: &mut DrawList, ground: &Place, panes: &[Pane], eye: Vec3, tick:
             Room::Reception => 0x8c_7c_6c,
             Room::Kitchen => 0x9c_a0_a0,
             Room::LiftHouse => 0x6a_6c_70,
+            Room::Floor => 0x8c_88_80,
+            Room::Closed => 0x7c_66_60,
+            Room::Court => 0x60_64_66,
             Room::Sea | Room::Drop => continue,
             _ => 0x60_6a_6c,
         };
@@ -372,6 +375,9 @@ fn draw_traps(d: &mut DrawList, world: &World) {
     use crate::traps::Lamp;
     let spots = &world.ground().spots;
     let lamp = spots.lamp;
+    if !world.ground().holds(lamp) {
+        return draw_glass(d, world);
+    }
     let (foot, hangs) = match world.traps.lamp {
         Lamp::Up => (spots.hangs, true),
         Lamp::Falls { at, .. } => (at.max(0.0), false),
@@ -402,6 +408,12 @@ fn draw_traps(d: &mut DrawList, world: &World) {
         glass.turn(angle).no_shadow().shine(if lies == 0.0 && !world.is_dark() { 1.0 } else { 0.0 });
     }
     draw_winch(d, world, hangs);
+    draw_glass(d, world);
+}
+
+/// The mark's own glass, and the tin.
+fn draw_glass(d: &mut DrawList, world: &World) {
+    let spots = &world.ground().spots;
     if world.page().way == crate::pages::Way::Quiet
         && let (Some(tin), Some(glass)) = (spots.tin, spots.glass)
     {
@@ -475,6 +487,9 @@ fn draw_cameras(d: &mut DrawList, world: &World) {
 fn draw_fuses(d: &mut DrawList, world: &World) {
     let spots = &world.ground().spots;
     let (at, out) = (spots.fuses, spots.fuses_out);
+    if !world.ground().holds(at) {
+        return;
+    }
     let turn = out.angle();
     d.block(at.at_height(1.4) * M, vec3(0.2, 0.56, 0.78) * M, Color::hex(0x6a_72_70)).turn(turn).tag("fuses", 0);
     let front = at + out * 0.13;
@@ -707,13 +722,15 @@ fn draw_all(world: &World, seat: usize, d: &mut DrawList, eye: Vec3) {
         }
     }
     draw_papers(d, world);
+    crate::training::draw_boards(d, world);
     for (k, case) in world.cases.iter().enumerate() {
         if let Case::Floor { at } = case {
             draw_case(d, world, at.at_height(0.17), 0.7 + k as f32);
         }
     }
     // Those that are away lie in the boat.
-    for k in 0..world.cases.iter().filter(|case| **case == Case::Away).count() {
+    let boat = world.training.is_none();
+    for k in 0..world.cases.iter().filter(|case| boat && **case == Case::Away).count() {
         let out = world.page().exit.center();
         draw_case(d, world, vec3(out.x + 2.0 - 0.5 * k as f32, out.y + 3.6, 0.9), 0.3 * k as f32);
     }

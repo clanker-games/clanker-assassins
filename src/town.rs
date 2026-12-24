@@ -319,6 +319,8 @@ pub fn draw(d: &mut DrawList, ground: &Place, eye: Vec3, tick: u32, over: Sky) {
                 d.solid("poplar", vec3(x, 33.4, 1.3) * M).scale(0.42).turn(x);
             }
         }
+        // Nothing is to be seen from a training room but the night.
+        Ground::Room(_) => {}
         Ground::Lodge => heights(d, eye, tick, over),
         Ground::Pier => {
             sky(d, eye, over != Sky::Night);

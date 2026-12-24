@@ -104,6 +104,9 @@ const LODGE: Post = Post {
 /// The same place when the work is in the house: its front door is not locked.
 const HOUSE: Post = Post { dock: "front", out: vec2(10.6, 38.0), ..LODGE };
 
+/// In a training room there is no such work.
+const SCHOOL: Post = Post { dock: "", out: vec2(8.0, 8.0), ..LODGE };
+
 pub(crate) fn post(world: &World) -> &'static Post {
     if !world.page().papers.is_empty() {
         return &HOUSE;
@@ -112,6 +115,7 @@ pub(crate) fn post(world: &World) -> &'static Post {
         Ground::Halden => &HALDEN,
         Ground::Pier => &PIER,
         Ground::Lodge => &LODGE,
+        Ground::Room(_) => &SCHOOL,
     }
 }
 
@@ -222,12 +226,12 @@ impl Bot {
     }
 
     /// Presses `act` anew: held one step in two.
-    pub(crate) fn tap(&self, world: &World, input: Input, act: Act) -> Input {
+    pub fn tap(&self, world: &World, input: Input, act: Act) -> Input {
         if world.prev_inputs[self.seat].held(act) { input } else { input.holding(act) }
     }
 
     /// Turns the view to `heading` and `tilt`.
-    pub(crate) fn turn(world: &World, player: &Player, heading: f32, tilt: f32) -> Input {
+    pub fn turn(world: &World, player: &Player, heading: f32, tilt: f32) -> Input {
         let speed = world.tuning.look_speed * (1.0 - 0.45 * player.aim);
         let counts = |by: f32| (by / speed).clamp(-TURN, TURN) as i16;
         let look = (counts(wrapped(heading - player.heading)), counts(player.tilt - tilt));
@@ -235,7 +239,7 @@ impl Bot {
     }
 
     /// Walks to `to`, looking where they go.
-    pub(crate) fn walk(&mut self, world: &World, player: &Player, to: Vec2, run: bool) -> Input {
+    pub fn walk(&mut self, world: &World, player: &Player, to: Vec2, run: bool) -> Input {
         if player.pos.distance(to) < 0.35 {
             return Input::NONE;
         }
@@ -267,7 +271,7 @@ impl Bot {
     }
 
     /// Goes to `at` and holds `use` there for `task`, facing `face`.
-    pub(crate) fn work(&mut self, world: &World, player: &Player, at: Vec2, face: Vec2, wanted: impl Fn(Task) -> bool) -> Input {
+    pub fn work(&mut self, world: &World, player: &Player, at: Vec2, face: Vec2, wanted: impl Fn(Task) -> bool) -> Input {
         let ours = player.doing.is_some_and(|doing| wanted(doing.task)) || world.task(self.seat).is_some_and(&wanted);
         if ours && !player.spent {
             return Input::NONE.holding(USE);
@@ -279,7 +283,7 @@ impl Bot {
     }
 
     /// Uses the gear at `k` of the belt; what is thrown goes to `at`.
-    fn use_gear(&mut self, world: &World, player: &Player, k: usize, at: Option<Vec2>) -> Input {
+    pub fn use_gear(&mut self, world: &World, player: &Player, k: usize, at: Option<Vec2>) -> Input {
         if usize::from(player.pick) != k {
             return self.tap(world, Input::NONE, SLOTS[2 + k]);
         }
@@ -386,7 +390,7 @@ impl Bot {
                 (1, Ground::Pier) => self.at_the_sea(world, player, vale),
                 (_, Ground::Halden) => self.beside(world, player),
                 (1, Ground::Lodge) => self.at_the_ledge(world, player, vale),
-                (_, Ground::Pier | Ground::Lodge) => self.walk(world, player, at.watch, false),
+                (_, Ground::Pier | Ground::Lodge | Ground::Room(_)) => self.walk(world, player, at.watch, false),
             };
         }
         let door = &world.leaves[ground.door(at.private)];

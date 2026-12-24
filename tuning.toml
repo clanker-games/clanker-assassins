@@ -3,6 +3,7 @@
 bg_color = "#1b2436"    # the sky low over the gallery's street; the pier has its own in src/pier.rs
 page = 0                # the page the book opens on: 0 Private View, 1 Closing Time, 2 Night Ferry, 3 Dead Freight, 4 Double Entry, 5 Cold Call, 6 Whiteout
 begin = false           # true begins that page at once, with no book: for trying things
+room = 0                # a training room to open on in place of a page: 1 to 19, and 0 for none
 odds = 1                # how hard the book opens: 0 easy, 1 fair, 2 hard
 look_speed = 0.0024     # radians the view turns a count of the mouse
 view_angle = 0.95       # radians the view sees from top to bottom

@@ -277,7 +277,10 @@ pub fn throw(world: &World, seat: usize, player: &Player, camera: &Camera3, d: &
     };
     let gear = player.belt[usize::from(player.pick) % 3].gear;
     let mut said = gear.name().to_string();
-    if gear == Gear::Rock {
+    let meets = world.rock_meets(seat).filter(|_| gear == Gear::Rock);
+    if let Some((_, head)) = meets {
+        said = if head { "on the head: he sees nothing for a while" } else { "not the head: he is put off for a moment" }.to_string();
+    } else if gear == Gear::Rock {
         let goes = world.drawn_by(end.ground(), crate::things::ROCK_HEARD);
         said = match world.hears_rock(end.ground()) {
             0 => "no guard comes for it".to_string(),

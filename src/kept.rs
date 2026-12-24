@@ -10,7 +10,7 @@ use crate::look::Look;
 use crate::pages::{Odds, PAGES, Page, Tally};
 use crate::player::Turns;
 use crate::people::steps;
-use crate::{SEATS, World, lessons};
+use crate::{SEATS, World, lessons, training};
 
 /// What earns a stamp on a page: one way to have done it that is worth coming back for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -113,6 +113,9 @@ pub struct Kept {
     /// Whether someone comes along with one who plays alone.
     #[serde(default = "yes")]
     pub with: bool,
+    /// The training rooms gone through, by their names.
+    #[serde(default)]
+    pub learnt: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -137,6 +140,7 @@ impl Kept {
             lessons: world.lessons[0].clone(),
             turns: world.turns[0],
             with: world.with,
+            learnt: training::names(world.learnt),
         }
     }
 
@@ -146,6 +150,7 @@ impl Kept {
         world.page = self.page % PAGES.len() as u8;
         world.odds = self.odds;
         world.with = self.with;
+        world.learnt = training::learnt(&self.learnt);
         world.looks = self.looks;
         world.turns[0] = self.turns.faster(0);
         world.kits = self.kits.map(|kits| kits.map(Kit::mended));

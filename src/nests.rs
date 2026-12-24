@@ -71,7 +71,7 @@ impl World {
 
     pub(crate) fn step_nests(&mut self, events: &mut Vec<Event>) {
         let nests = self.ground().spots.nests;
-        if self.page().way != Way::Loud || self.waves < self.odds.marksmen() || nests.is_empty() {
+        if self.page().way != Way::Loud || self.waves < self.hard().marksmen() || nests.is_empty() {
             self.nest_due = FIRST;
             return;
         }

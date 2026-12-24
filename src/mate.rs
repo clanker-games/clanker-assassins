@@ -80,6 +80,15 @@ impl Reply {
 }
 
 impl World {
+    /// Whether someone made of code is to come along: as the first player has it in the
+    /// book, or as the training room they are in needs it.
+    fn wants_mate(&self) -> bool {
+        match &self.training {
+            Some(run) if self.phase == Phase::On => run.course().with,
+            _ => self.with,
+        }
+    }
+
     /// Puts the one who comes along into the second seat for as long as no one else
     /// has it, and takes them out again.
     pub(crate) fn step_mate(&mut self, inputs: &mut [Input; SEATS]) {
@@ -97,7 +106,7 @@ impl World {
             }
             return;
         }
-        if !self.with || self.players[0].is_none() {
+        if !self.wants_mate() || self.players[0].is_none() {
             if self.mate.take().is_some() {
                 self.woken[1] = false;
                 inputs[1] = Input::AWAY;
@@ -347,7 +356,7 @@ impl Bot {
                 self.work(world, player, at, at, |task| task == Task::Grab { person })
             }
             Order::Pick { door } => {
-                if world.page().way == Way::Loud && door as usize == ground.door(post(world).dock)
+                if world.page().way == Way::Loud && ground.doors[door as usize].name == post(world).dock
                     && let Some(input) = self.blow(world, player)
                 {
                     return input;

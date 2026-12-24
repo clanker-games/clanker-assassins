@@ -24,6 +24,9 @@ const FLASHES: u32 = steps(1.1);
 /// The same for one thrown at the two, who are given the time to turn away.
 const WARNS: u32 = steps(1.8);
 pub const RINGS: u32 = steps(2.0);
+/// How near a ringer whoever goes to look answers it: they stop a little short of where
+/// they think it is.
+const ANSWERS: f32 = 2.6;
 /// How long a phone rings, and a cloud hangs.
 const RINGS_FOR: u32 = steps(24.0);
 pub const CLOUD_FOR: u32 = steps(9.0);
@@ -155,6 +158,22 @@ impl World {
             }
         }
         places
+    }
+
+    /// Whom a rock thrown now by `seat` would meet on its way, and whether by the head.
+    pub fn rock_meets(&self, seat: usize) -> Option<(usize, bool)> {
+        let player = self.player(seat)?;
+        let (mut at, mut vel) = (player.throws_from(), thrown(player.looks()));
+        for _ in 1..150 {
+            let flown = fly(self.ground(), &self.leaves, at, vel);
+            let up = self.people.iter().enumerate().filter(|(_, person)| person.is_up());
+            let met = up.filter_map(|(k, person)| struck(at, flown.at, person.pos, person.tall()).map(|(_, head)| (k, head))).next();
+            if met.is_some() || flown.knocks || flown.vel == Vec3::ZERO {
+                return met;
+            }
+            (at, vel) = (flown.at, flown.vel);
+        }
+        None
     }
 
     /// The guard who would go to see what made a noise at `at`: the nearest who
@@ -313,7 +332,7 @@ impl World {
                 }
                 // Whoever came to see answers it, and listens to no one there.
                 let answers = self.people.iter_mut().find(|person| {
-                    person.kind.is_armed() && matches!(person.mind, Mind::Check { .. }) && person.pos.distance(at) < 1.7
+                    person.kind.is_armed() && matches!(person.mind, Mind::Check { .. }) && person.pos.distance(at) < ANSWERS
                 });
                 if since >= RINGS
                     && let Some(person) = answers

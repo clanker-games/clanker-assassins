@@ -23,6 +23,7 @@ use cameras::Lens;
 use fires::Fire;
 use nests::Marksman;
 use pings::Ping;
+use training::Run;
 use things::{Blast, Cloud, Drop, Thing};
 use traps::{Trap, Traps};
 use windows::{Climb, Pane};
@@ -51,8 +52,11 @@ pub mod plan;
 pub mod pier;
 pub mod pings;
 pub mod player;
+pub mod rooms;
+pub mod school;
 pub mod things;
 pub mod town;
+pub mod training;
 pub mod traps;
 pub mod view;
 pub mod windows;
@@ -95,6 +99,8 @@ pub struct Tuning {
     /// The page a match opens on, and whether it is begun at once.
     pub page: u8,
     pub begin: bool,
+    /// A training room in place of the page, from 1; 0 for none.
+    pub room: u8,
     /// Easy 0, fair 1, hard 2.
     pub odds: u8,
     pub look_speed: f32,
@@ -221,6 +227,12 @@ pub enum Event {
     /// A new stamp comes down on the page.
     Stamped,
     Void,
+    /// A board of a training room is hit, and falls.
+    Board { by: u8, x: f32, y: f32 },
+    /// A step of a training room is done, one has to be done again, and a whole room is.
+    Passed,
+    Again,
+    Learnt { room: u8 },
     Joined { seat: u32 },
     Left { seat: u32 },
 }
@@ -361,6 +373,12 @@ pub struct World {
     pub lessons: [Lessons; SEATS],
     /// Steps everyone left has stood at the way out, the page's work done.
     pub leaving: u32,
+    /// The training room the book is open at or the two are in, if it is not a page.
+    #[serde(default)]
+    pub training: Option<Run>,
+    /// The training rooms that have been gone through, a bit for each.
+    #[serde(default)]
+    pub learnt: u32,
 }
 
 /// A shot to be worked out: who fired it, if one of the people, and with what gun.
@@ -383,7 +401,15 @@ pub fn within(rect: Rect, at: Vec2) -> bool {
 
 impl World {
     pub fn page(&self) -> &'static Page {
-        &PAGES[self.page as usize % PAGES.len()]
+        match &self.training {
+            Some(run) => &run.course().page,
+            None => &PAGES[self.page as usize % PAGES.len()],
+        }
+    }
+
+    /// How hard it is made now: a training room is the same on any odds.
+    pub fn hard(&self) -> Odds {
+        if self.training.is_some() { Odds::Fair } else { self.odds }
     }
 
     /// The place of the page the book is open at.
@@ -404,6 +430,9 @@ impl World {
 
     /// The kit a seat takes to the page the book is open at.
     pub fn kit(&self, seat: usize) -> &Kit {
+        if let Some(run) = &self.training {
+            return run.kit();
+        }
         &self.kits[seat % SEATS][self.page().way as usize]
     }
 
@@ -433,7 +462,8 @@ impl World {
             return;
         }
         let left = self.marks_left().count();
-        self.tally.mark = left == 0;
+        // In a training room there may be none at all.
+        self.tally.mark = left == 0 && (self.training.is_none() || self.people.iter().any(|person| person.kind == Kind::Mark));
         if left == 1 && self.page().twins.is_some() && self.hears.is_none() {
             self.hears = Some(match (self.left().count(), &self.mate) {
                 (1, _) => pages::HEARS_ALONE,
@@ -467,7 +497,7 @@ impl World {
 
     /// What the page asks is done, but for getting away.
     pub fn done(&self) -> bool {
-        self.tally.mark
+        self.training.is_none() && self.tally.mark
             && match self.page().way {
                 Way::Quiet => true,
                 Way::Loud => self.tally.loot >= self.page().loot.least,
@@ -476,6 +506,9 @@ impl World {
 
     /// Sets the page's people and the two where it begins.
     pub fn open_page(&mut self) {
+        if self.training.is_some() {
+            return self.open_room();
+        }
         let page = self.page();
         self.phase = Phase::On;
         let extra = (self.odds == Odds::Hard).then_some(&page.extra);
@@ -533,7 +566,10 @@ impl World {
 
     fn fresh(&self, seat: usize) -> Player {
         let page = self.page();
-        let (at, heading) = page.starts[seat];
+        let (at, heading) = match &self.training {
+            Some(run) => run.start(seat),
+            None => page.starts[seat],
+        };
         let mut player = Player::new(at, heading, *self.kit(seat));
         if seat == 1 && self.mate.is_some() && page.way == Way::Quiet {
             // They come along without what would show.
@@ -580,6 +616,9 @@ impl World {
         let Phase::Book { mut ready } = self.phase else {
             return;
         };
+        if self.step_list(pressed, &mut ready, events) {
+            return;
+        }
         let mut turned = false;
         for (seat, pressed) in pressed.iter().enumerate().filter(|(seat, _)| self.players[*seat].is_some()) {
             let by = i32::from(pressed.down) - i32::from(pressed.up) + pressed.wheel.signum();
@@ -639,23 +678,32 @@ impl World {
         }
         if turned {
             ready = [false; SEATS];
-            // The picture behind the book is of the page's own place, and those of the
-            // page before are not in it.
-            self.clear_place();
-            self.people.clear();
-            self.cases.clear();
-            self.traces.clear();
-            for seat in 0..SEATS {
-                if self.players[seat].is_some() {
-                    self.players[seat] = Some(self.fresh(seat));
-                }
-            }
+            self.turn_leaf();
         }
         self.phase = Phase::Book { ready };
-        let here = (0..SEATS).filter(|&seat| self.players[seat].is_some());
-        if here.clone().next().is_some() && here.clone().all(|seat| ready[seat]) {
+        if self.all_ready(ready) {
             self.open_page();
             events.push(Event::Opened { page: self.page });
+        }
+    }
+
+    /// Whether everyone who is there has said they are ready.
+    pub(crate) fn all_ready(&self, ready: [bool; SEATS]) -> bool {
+        let mut here = (0..SEATS).filter(|&seat| self.players[seat].is_some()).peekable();
+        here.peek().is_some() && here.all(|seat| ready[seat])
+    }
+
+    /// The picture behind the book is of the page's own place, and those of the page
+    /// before are not in it.
+    pub(crate) fn turn_leaf(&mut self) {
+        self.clear_place();
+        self.people.clear();
+        self.cases.clear();
+        self.traces.clear();
+        for seat in 0..SEATS {
+            if self.players[seat].is_some() {
+                self.players[seat] = Some(self.fresh(seat));
+            }
         }
     }
 
@@ -801,7 +849,7 @@ impl World {
     /// Lets go of whoever a seat holds, who turns on them, or runs.
     fn let_go(&mut self, seat: usize) {
         let at = self.players[seat].as_ref().map_or(Vec2::ZERO, |player| player.pos);
-        let page = &PAGES[self.page as usize % PAGES.len()];
+        let page = self.page();
         for person in self.people.iter_mut().filter(|person| person.mind == (Mind::Held { by: seat as u8 })) {
             person.mind = match person.kind {
                 Kind::Mark => minds::run_off(page),
@@ -881,7 +929,7 @@ impl World {
                 }
             }
             Task::Subdue { person: id } => {
-                let alive = PAGES[self.page as usize % PAGES.len()].alive;
+                let alive = self.page().alive;
                 let person = &mut self.people[id as usize];
                 let dead = person.kind == Kind::Mark && !alive;
                 person.put_down(dead, at);
@@ -1015,6 +1063,7 @@ impl World {
             Person(usize, bool),
             Player(usize),
             Marksman(bool),
+            Board(usize, bool),
         }
         let mut through: [Option<usize>; 2] = [person, None];
         loop {
@@ -1052,6 +1101,13 @@ impl World {
             {
                 share = at;
                 met = Some(Met::Marksman(head));
+            }
+            if by.is_some()
+                && let Some((k, at, head)) = self.training.as_ref().and_then(|run| run.meets(from, far))
+                && at < share
+            {
+                share = at;
+                met = Some(Met::Board(k, head));
             }
             let to = from + toward * (reach * share);
             let red = matches!(met, Some(Met::Person(..) | Met::Player(_) | Met::Marksman(_)));
@@ -1101,7 +1157,8 @@ impl World {
                     }
                 }
                 Some(Met::Marksman(head)) => self.hit_marksman(by.unwrap_or(0), head, if gun.is_dart() { 999.0 } else { damage }, events),
-                Some(Met::Player(seat)) => self.hurt(seat, damage * self.odds.hits(), from.ground(), events),
+                Some(Met::Board(k, head)) => self.hit_board(by.unwrap_or(0), k, head, events),
+                Some(Met::Player(seat)) => self.hurt(seat, damage * self.hard().hits(), from.ground(), events),
                 None => {}
             }
             return;
@@ -1335,6 +1392,7 @@ impl World {
                 share = share.min(met);
             }
         }
+        share = share.min(self.training.as_ref().and_then(|run| run.meets(start, far)).map_or(1.0, |(_, met, _)| met));
         let aimed = start + looks * (70.0 * share);
         let line = minds::unit(aimed - muzzle);
         let right = line.ground().perpendicular().normalized();
@@ -1510,7 +1568,8 @@ impl World {
             }
         }
         self.step_fires(events);
-        let Some(since) = self.alarm else {
+        // To a training room come those it has asked for, and no more.
+        let Some(since) = self.alarm.filter(|_| self.training.is_none()) else {
             return;
         };
         // A jammer stops the clock too, and one step is not to count twice.
@@ -1618,9 +1677,9 @@ impl World {
         }
     }
 
-    fn judge(&mut self, escaped: bool, events: &mut Vec<Event>) {
+    /// A bag brought to the way out is away, and a hand free for the next.
+    pub(crate) fn bags_away(&mut self, events: &mut Vec<Event>) {
         let page = self.page();
-        // A bag brought to the way out is away, and a hand free for the next.
         for (seat, player) in self.players.iter().enumerate().filter_map(|(seat, player)| Some((seat, player.as_ref()?))) {
             if page.loot.count > 1 && player.is_up() && within(page.exit, player.pos)
                 && let Some(case) = self.cases.iter_mut().find(|case| **case == Case::With { seat: seat as u8 })
@@ -1629,6 +1688,32 @@ impl World {
                 events.push(Event::BagAway { by: seat as u8 });
             }
         }
+    }
+
+    /// Whoever sleeps, is wanted alive and is at the car is as good as in it.
+    pub(crate) fn bring_in(&mut self, events: &mut Vec<Event>) {
+        let page = self.page();
+        let Some(name) = self.people.first().filter(|name| page.alive && !self.tally.mark && name.sleeps()) else {
+            return;
+        };
+        let by = name.dragged;
+        let there = by.and_then(|by| self.player(usize::from(by))).is_some_and(|player| within(page.exit, player.pos));
+        if there || within(page.exit, name.pos) {
+            self.tally.mark = true;
+            (self.people[0].hidden, self.people[0].dragged) = (true, None);
+            for player in self.players.iter_mut().flatten().filter(|player| player.dragging == Some(0)) {
+                player.dragging = None;
+            }
+            events.push(Event::BagAway { by: by.unwrap_or(0) });
+        }
+    }
+
+    fn judge(&mut self, escaped: bool, events: &mut Vec<Event>) {
+        if self.training.is_some() {
+            return self.step_room(escaped, events);
+        }
+        let page = self.page();
+        self.bags_away(events);
         let away = |case: &&Case| matches!(case, Case::Away) || page.loot.count == 1 && matches!(case, Case::With { .. });
         if page.papers.is_empty() {
             self.tally.loot = self.cases.iter().filter(away).count() as u8;
@@ -1636,22 +1721,10 @@ impl World {
         if let Some(why) = void(page.way, &self.tally) {
             return self.end(Some(why), events);
         }
-        if page.alive && !self.tally.mark {
-            if self.people[0].is_dead() {
-                return self.end(Some("DEAD, AND WORTH NOTHING"), events);
-            }
-            // Whoever sleeps and is at the car is as good as in it.
-            let by = self.people[0].dragged;
-            let there = by.and_then(|by| self.player(usize::from(by))).is_some_and(|player| within(page.exit, player.pos));
-            if self.people[0].sleeps() && (there || within(page.exit, self.people[0].pos)) {
-                self.tally.mark = true;
-                (self.people[0].hidden, self.people[0].dragged) = (true, None);
-                for player in self.players.iter_mut().flatten().filter(|player| player.dragging == Some(0)) {
-                    player.dragging = None;
-                }
-                events.push(Event::BagAway { by: by.unwrap_or(0) });
-            }
+        if page.alive && !self.tally.mark && self.people[0].is_dead() {
+            return self.end(Some("DEAD, AND WORTH NOTHING"), events);
         }
+        self.bring_in(events);
         if escaped && !self.tally.mark {
             return self.end(Some("THE NAME ON THE PAGE GOT AWAY"), events);
         }
@@ -1825,7 +1898,7 @@ impl World {
             clouds: &self.clouds,
             jammed: self.jam > 0,
             dark: self.is_dark(),
-            wary: self.odds.wary(),
+            wary: self.hard().wary(),
             tend: &tend,
         };
         let sent = if self.page().way == Way::Quiet { cameras::step(&mut self.lenses, &mut self.people, &around) } else { Vec::new() };
@@ -2004,8 +2077,11 @@ impl Game for World {
             dark: 0,
             lessons: Default::default(),
             leaving: 0,
+            training: tuning.room.checked_sub(1).map(Run::at),
+            learnt: 0,
             tuning,
         };
+        world.clear_place();
         world.players[0] = Some(world.fresh(0));
         if world.tuning.begin {
             world.open_page();
@@ -2050,10 +2126,13 @@ impl Game for World {
                 let made = self.mate.is_some();
                 let held = (0..SEATS).filter(|&seat| self.players[seat].is_some() && !(made && seat == 1)).all(|seat| inputs[seat].start);
                 self.quits = if held { self.quits.saturating_add(1) } else { 0 };
-                if self.quits >= QUITS && self.phase == Phase::On {
+                if self.quits >= QUITS && self.phase == Phase::On && self.training.is_some() {
+                    self.leave_room();
+                } else if self.quits >= QUITS && self.phase == Phase::On {
                     self.end(Some("LET GO"), events);
                 }
             }
+            Phase::Over { .. } if self.training.is_some() => self.step_learnt(&pressed, events),
             Phase::Over { since, new, .. } => {
                 *since += 1;
                 if (0..new.count_ones()).any(|k| *since == kept::lands(k)) {
@@ -2070,7 +2149,8 @@ impl Game for World {
             }
         }
         self.count_deeds(&events[before..]);
-        for seat in 0..SEATS {
+        // What a first player is told on a page waits while they are in a training room.
+        for seat in (0..SEATS).filter(|_| self.training.is_none()) {
             let mut told = std::mem::take(&mut self.lessons[seat]);
             told.step(lessons::of(seat), self);
             self.lessons[seat] = told;
@@ -2088,7 +2168,7 @@ impl Game for World {
 
     /// As a page is begun, with the kits it was begun with, and as it is over.
     fn saves(event: &Event) -> bool {
-        matches!(event, Event::Opened { .. } | Event::Filled { .. } | Event::Void | Event::Turned { .. })
+        matches!(event, Event::Opened { .. } | Event::Filled { .. } | Event::Void | Event::Turned { .. } | Event::Learnt { .. })
     }
 
     fn save(&self) -> Option<Save> {
@@ -2186,6 +2266,10 @@ impl Game for World {
             Event::CameraSaw { .. } => "camera_saw",
             Event::CameraBroke { .. } => "camera_broke",
             Event::Pointed { .. } => "pointed",
+            Event::Board { by, .. } if own(by) => "hit",
+            Event::Passed => "stamp",
+            Event::Again => "wonders",
+            Event::Learnt { .. } => "filled",
             Event::Wave { .. } => "wave",
             Event::Marksman { .. } => "marksman",
             Event::Lined { seat } if own(seat) => "lined",
@@ -2271,7 +2355,7 @@ impl Game for World {
             let place = self.ground();
             let inside = if place.room(player.pos).is_inside() { 0.22 } else { 1.0 };
             match self.page().ground {
-                Ground::Halden => {}
+                Ground::Halden | Ground::Room(_) => {}
                 Ground::Pier => {
                     let far = (36.0 - player.pos.y).max(0.0);
                     voices.play("sea").level(0.75 * inside * (1.0 - far / 46.0).max(0.25)).since(self.tally.steps.into());
@@ -2331,8 +2415,11 @@ impl Game for World {
                 return Err(format!("person {k} is held by player {by}, who does not hold them"));
             }
         }
-        if self.phase == Phase::On && self.mark().is_none() {
+        if self.phase == Phase::On && self.training.is_none() && self.mark().is_none() {
             return Err("the page has no mark".to_string());
+        }
+        if let Some(run) = &self.training {
+            run.check()?;
         }
         if self.tally.steps > HASTE * 100 {
             return Err("a page has gone on for hours".to_string());
@@ -2345,9 +2432,10 @@ impl Game for World {
         goals.reach("page_open", self.phase == Phase::On);
         goals.reach("alarm", self.alarm.is_some());
         goals.reach("mark_dead", self.tally.mark);
-        goals.reach("filled", matches!(self.phase, Phase::Over { why: None, .. }));
+        goals.reach("filled", self.training.is_none() && matches!(self.phase, Phase::Over { why: None, .. }));
         goals.reach("void", matches!(self.phase, Phase::Over { why: Some(_), .. }));
         self.lessons[0].goals(lessons::of(0), goals);
+        training::goals(self, goals);
     }
 
     /// A stretch of walking, with a look round, a shot, a hand on something.

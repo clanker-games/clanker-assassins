@@ -12,7 +12,7 @@ use engine::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::cameras::Mount;
-use crate::{gallery, lodge, pier};
+use crate::{gallery, lodge, pier, training};
 
 /// Units of the scene a meter.
 pub const M: f32 = 8.0;
@@ -151,6 +151,10 @@ pub enum Room {
     Kitchen,
     Suite,
     Drop,
+    /// Of a training room: where one begins, where no guest may be, and one with no roof.
+    Floor,
+    Closed,
+    Court,
 }
 
 impl Room {
@@ -158,7 +162,7 @@ impl Room {
     pub fn is_public(self) -> bool {
         matches!(self, Room::Street | Room::Garden | Room::Foyer | Room::Hall | Room::West | Room::East | Room::Road
             | Room::Tickets | Room::Waiting | Room::Quay | Room::Point | Room::Drive | Room::Terrace | Room::Lookout | Room::Pines
-            | Room::Great | Room::Dining | Room::Library | Room::Reception)
+            | Room::Great | Room::Dining | Room::Library | Room::Reception | Room::Floor | Room::Court)
     }
 
     /// Whether even those who work there keep out of it.
@@ -168,13 +172,13 @@ impl Room {
 
     /// Open to all, even where the house is shut.
     pub fn is_street(self) -> bool {
-        matches!(self, Room::Street | Room::Road | Room::Drive)
+        matches!(self, Room::Street | Room::Road | Room::Drive | Room::Floor | Room::Court)
     }
 
     pub fn is_inside(self) -> bool {
         !matches!(self, Room::Street | Room::Garden | Room::Lane | Room::Yard | Room::Road | Room::Service | Room::Quay
             | Room::Point | Room::Berth | Room::Boxes | Room::Sea | Room::Drive | Room::Terrace | Room::Lookout | Room::Pines
-            | Room::Pad | Room::LiftYard | Room::Drop)
+            | Room::Pad | Room::LiftYard | Room::Drop | Room::Court)
     }
 
     /// Whether one is in it, on it or at it.
@@ -226,6 +230,9 @@ impl Room {
             Room::Kitchen => "the kitchen",
             Room::Suite => "the suite",
             Room::Drop => "the drop",
+            Room::Floor => "the training floor",
+            Room::Closed => "a closed room",
+            Room::Court => "the court",
         }
     }
 }
@@ -244,6 +251,8 @@ pub enum Ground {
     Halden,
     Pier,
     Lodge,
+    /// A training room, by its number.
+    Room(u8),
 }
 
 /// The room where a mark is alone, and where whoever minds him waits meanwhile.
@@ -484,13 +493,22 @@ impl Building {
 
 /// The place `ground`, made once and the same for everyone.
 pub fn place(ground: Ground) -> &'static Place {
-    static PLACES: OnceLock<[Place; 3]> = OnceLock::new();
-    &PLACES.get_or_init(|| {
-        [
-            Place::new(gallery::SPOTS, gallery::build()), Place::new(pier::SPOTS, pier::build()),
-            Place::new(lodge::SPOTS, lodge::build()),
-        ]
-    })[ground as usize]
+    static PLACES: [OnceLock<Place>; 3 + training::COUNT] = [const { OnceLock::new() }; 3 + training::COUNT];
+    let at = match ground {
+        Ground::Halden => 0,
+        Ground::Pier => 1,
+        Ground::Lodge => 2,
+        Ground::Room(room) => 3 + usize::from(room) % training::COUNT,
+    };
+    PLACES[at].get_or_init(|| match ground {
+        Ground::Halden => Place::new(gallery::SPOTS, gallery::build()),
+        Ground::Pier => Place::new(pier::SPOTS, pier::build()),
+        Ground::Lodge => Place::new(lodge::SPOTS, lodge::build()),
+        Ground::Room(_) => {
+            let course = &training::COURSES[at - 3];
+            Place::new(course.spots, course.raise())
+        }
+    })
 }
 
 /// Places a step off whatever is as high as a chest, all round it.

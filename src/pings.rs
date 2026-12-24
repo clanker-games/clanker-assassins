@@ -37,6 +37,8 @@ impl World {
         let eye = eye + looks * (player.eye() - eye).dot(looks).max(0.0);
         let to = eye + looks * FAR;
         let met = ground.ray(eye, to, &self.leaves).map_or(1.0, |met| met.share);
+        // The floor stops it as a wall does.
+        let met = if to.z < 0.0 { met.min(eye.z / (eye.z - to.z)) } else { met };
         let mut at = eye + looks * (FAR * met - 0.05);
         let near = self.people.iter().enumerate().filter(|(_, person)| !person.hidden).filter_map(|(k, person)| {
             let middle = person.pos.at_height(if person.is_up() { person.tall() * 0.6 } else { 0.3 });

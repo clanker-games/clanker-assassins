@@ -1,6 +1,6 @@
 //! Draws a moment of the game as the window does: `cargo run -q --release --example
-//! frame -- PAGE SCRIPT OUT [SEAT] [WIDTH HEIGHT]`, PAGE a page's number or `book`,
-//! SCRIPT as `cargo sim run --input` takes it.
+//! frame -- PAGE SCRIPT OUT [SEAT] [WIDTH HEIGHT]`, PAGE a page's number, `book`, or
+//! `room3` for a training room, SCRIPT as `cargo sim run --input` takes it.
 
 use assassins::{Tuning, World};
 use engine::assets::Assets;
@@ -10,7 +10,8 @@ use gpu::{Renderer, headless};
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let tuning = Tuning { begin: args[0] != "book", page: args[0].parse().unwrap_or(0), ..Tuning::default() };
+    let room = args[0].strip_prefix("room").map_or(0, |room| room.parse().expect("a room's number, from 1"));
+    let tuning = Tuning { begin: args[0] != "book", page: args[0].parse().unwrap_or(0), room, ..Tuning::default() };
     let script = Script::parse_for::<World>(&args[1]).unwrap_or_else(|error| panic!("{error:?}"));
     let run = Run::<World>::new(1, tuning, script);
     let mut runner = run.runner();
