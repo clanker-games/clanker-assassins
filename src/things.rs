@@ -273,10 +273,12 @@ impl World {
             }
             (thing.at, thing.vel) = (flown.at, flown.vel);
             let at = thing.at.ground();
-            if thing.at.z < 0.6 && ground.room(at) == Room::Sea {
-                // Gone, with a splash that is heard.
-                noises.push(Noise { at, reach: ROCK_HEARD, alarming: false, lure: true });
-                events.push(Event::Splash { x: at.x, y: at.y });
+            if thing.at.z < 0.6 && matches!(ground.room(at), Room::Sea | Room::Drop) {
+                // Gone, with a splash that is heard, or down where no one hears.
+                if ground.room(at) == Room::Sea {
+                    noises.push(Noise { at, reach: ROCK_HEARD, alarming: false, lure: true });
+                    events.push(Event::Splash { x: at.x, y: at.y });
+                }
                 return false;
             }
             if flown.knocks && thing.left > 0 {

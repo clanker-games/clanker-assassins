@@ -174,6 +174,8 @@ const BODIES: &[Body] = &[
     Body { beard: Some('d'), ..body("dock_1", 'b', Hair::Cap, '1', 'm') },
     body("ilse", 'a', Hair::Bob, 'f', 'e'),
     Body { glasses: true, ..body("anton", 'a', Hair::Short, 'f', 'e') },
+    body("krag", 'a', Hair::Knot, 'h', 'e'),
+    Body { beard: Some('x'), ..body("stroud", 'a', Hair::Cap, 's', 'e') },
 ];
 
 /// The colors an outfit comes in, by their names in `src/look.rs`.
@@ -622,7 +624,10 @@ fn gear(out: &mut String) {
 }
 
 /// The letters of the signs, five dots wide and seven high.
-const LETTERS: [(char, [&str; 7]); 9] = [
+const LETTERS: [(char, [&str; 7]); 12] = [
+    ('K', ["#...#", "#..#.", "#.#..", "##...", "#.#..", "#..#.", "#...#"]),
+    ('S', [".####", "#....", "#....", ".###.", "....#", "....#", "####."]),
+    ('T', ["#####", "..#..", "..#..", "..#..", "..#..", "..#..", "..#.."]),
     ('H', ["#...#", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"]),
     ('A', [".###.", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"]),
     ('L', ["#....", "#....", "#....", "#....", "#....", "#....", "#####"]),
@@ -694,6 +699,100 @@ fn town(out: &mut String) {
     write("poplar", &|p| {
         p.loft(up, &[[0.0, -12.0, 12.0, 12.0, 4.0], [120.0, -8.0, 8.0, 8.0, 3.0]], ink('2'));
         p.loft(up, &[[80.0, -30.0, 30.0, 30.0, 12.0], [180.0, -75.0, 75.0, 75.0, 32.0], [340.0, -60.0, 60.0, 60.0, 26.0], [560.0, -4.0, 4.0, 4.0, 1.0]], ('5', -5));
+    });
+    // Firs under snow, a tall one and a broad one, about a meter and a half wide each way.
+    for (name, tall, wide) in [("fir_a", 760.0, 150.0), ("fir_b", 520.0, 170.0)] {
+        write(name, &|p| {
+            p.loft(up, &[[0.0, -18.0, 18.0, 18.0, 6.0], [180.0, -12.0, 12.0, 12.0, 4.0]], ink('2'));
+            for k in 0..4 {
+                let t = k as f32 / 4.0;
+                let (foot, half) = (tall * (0.2 + 0.76 * t * 0.86), wide * (1.0 - t * 0.78));
+                let high = tall * 0.29;
+                p.loft(up, &[[foot, -half, half, half, half * 0.42], [foot + high, -half * 0.12, half * 0.12, half * 0.12, half * 0.04]], ('5', -8 + k * 2));
+                // What lies on it, a little up and in from its rim.
+                p.loft(up, &[[foot + high * 0.34, -half * 0.76, half * 0.72, half * 0.74, half * 0.32], [foot + high * 1.03, -half * 0.1, half * 0.1, half * 0.1, half * 0.04]], ('h', 8));
+            }
+        });
+    }
+    // Mountains, sixty meters across: rock, and snow from halfway up.
+    for (name, lean, tall) in [("peak_a", 500.0, 4600.0), ("peak_b", -700.0, 3600.0)] {
+        write(name, &|p| {
+            let cut = |t: f32, wide: f32| [tall * t, -wide + lean * t, wide * 0.92 + lean * t, wide * 0.8, wide * 0.3];
+            p.loft(up, &[cut(-0.4, 4400.0), cut(0.18, 2800.0), cut(0.46, 1500.0)], ('q', 10));
+            p.loft(up, &[cut(0.44, 1590.0), cut(0.7, 760.0), cut(1.0, 60.0)], ('h', 6));
+            p.loft(up, &[cut(0.16, 1500.0), cut(0.52, 1380.0), cut(0.66, 400.0)].map(|[z, a, b, h, o]| [z, a - 900.0, b - 1300.0, h * 0.8, o * 0.8]), ('h', 2));
+        });
+    }
+    // The lodge's roof, over thirty six meters by twenty two, its ridge along x, with snow
+    // on it, and boards in its gables.
+    write("lodge_roof", &|p| {
+        let (half, deep, rise) = (1800.0, 1100.0, 620.0);
+        let inside = vec3(0.0, 0.0, 200.0);
+        for x in [-half, half] {
+            p.side(&[vec3(x, -deep, 0.0), vec3(x, deep, 0.0), vec3(x, 0.0, rise)], inside, ('m', -4));
+        }
+        let (a, b, low, high) = (-half - 120.0, half + 120.0, -40.0, rise + 40.0);
+        for side in [-1.0f32, 1.0] {
+            let (eave, ridge) = (side * (deep + 120.0), 0.0);
+            let slab = |p: &mut Part, foot: f32, thick: f32, out: f32, ink: Ink| {
+                let (e, z) = (eave + side * out, low + foot);
+                let corners = [vec3(a - out, e, z), vec3(b + out, e, z), vec3(b + out, ridge, high + foot), vec3(a - out, ridge, high + foot)];
+                let over = corners.map(|c| c + vec3(0.0, 0.0, thick));
+                let middle = (corners[0] + over[2]) * 0.5;
+                p.side(&over, middle, ink);
+                p.side(&corners, middle, ink);
+                p.side(&[corners[0], corners[1], over[1], over[0]], middle, ink);
+                p.side(&[corners[1], corners[2], over[2], over[1]], middle, ink);
+                p.side(&[corners[3], corners[0], over[0], over[3]], middle, ink);
+            };
+            slab(p, 0.0, 26.0, 0.0, ('2', 2));
+            slab(p, 26.0, 46.0, -14.0, ('h', 8));
+        }
+        // Windows in the gables, and a chimney over the fire.
+        for x in [-half, half] {
+            let out = x.signum();
+            for y in [-340.0f32, 0.0, 340.0] {
+                let (from, to) = (x + out * 3.0, x + out * 9.0);
+                p.brick(vec3(from.min(to), y - 90.0, 70.0), vec3(from.max(to), y + 90.0, 230.0 + if y == 0.0 { 90.0 } else { 0.0 }), ink('d'));
+            }
+        }
+        p.brick(vec3(480.0, -1060.0, 0.0), vec3(700.0, -880.0, 900.0), ('f', -12));
+        p.brick(vec3(465.0, -1075.0, 900.0), vec3(715.0, -865.0, 940.0), ('h', 6));
+    });
+    // A helicopter on its skids, nose along x, and its rotor about its own middle.
+    write("helicopter", &|p| {
+        let along = vec3(1.0, 0.0, 0.0);
+        p.brick(vec3(-150.0, -95.0, 70.0), vec3(130.0, 95.0, 235.0), ink('k'));
+        p.side(&[vec3(130.0, -95.0, 70.0), vec3(130.0, 95.0, 70.0), vec3(250.0, 60.0, 95.0), vec3(250.0, -60.0, 95.0)], vec3(150.0, 0.0, 150.0), ink('k'));
+        p.side(&[vec3(130.0, -95.0, 235.0), vec3(130.0, 95.0, 235.0), vec3(250.0, 60.0, 95.0), vec3(250.0, -60.0, 95.0)], vec3(100.0, 0.0, 100.0), ('q', 10));
+        for side in [-1.0f32, 1.0] {
+            let y = side * 95.0;
+            p.side(&[vec3(130.0, y, 70.0), vec3(130.0, y, 235.0), vec3(250.0, side * 60.0, 95.0)], vec3(150.0, 0.0, 130.0), ('q', 6));
+            p.brick(vec3(-70.0, y.min(y + side * 4.0), 140.0), vec3(110.0, y.max(y + side * 4.0), 215.0), ink('p'));
+            p.brick(vec3(-150.0, y.min(y + side * 5.0), 104.0), vec3(125.0, y.max(y + side * 5.0), 120.0), ink('h'));
+            let s = side * 110.0;
+            p.brick(vec3(-150.0, s - 7.0, 0.0), vec3(170.0, s + 7.0, 14.0), ink('e'));
+            for x in [-90.0, 90.0] {
+                p.brick(vec3(x - 6.0, s - 6.0, 10.0), vec3(x + 6.0, s + 6.0, 76.0), ink('e'));
+            }
+        }
+        let _ = along;
+        p.brick(vec3(-560.0, -22.0, 165.0), vec3(-150.0, 22.0, 215.0), ink('k'));
+        p.brick(vec3(-600.0, -8.0, 170.0), vec3(-530.0, 8.0, 330.0), ink('h'));
+        p.brick(vec3(-60.0, -40.0, 235.0), vec3(60.0, 40.0, 275.0), ('k', -8));
+        p.brick(vec3(-8.0, -8.0, 275.0), vec3(8.0, 8.0, 310.0), ink('e'));
+    });
+    write("rotor", &|p| {
+        p.brick(vec3(-480.0, -14.0, -3.0), vec3(480.0, 14.0, 3.0), ink('e'));
+        p.brick(vec3(-14.0, -480.0, -3.0), vec3(14.0, 480.0, 3.0), ink('e'));
+        p.brick(vec3(-480.0, -15.0, -4.0), vec3(-420.0, 15.0, 4.0), ink('h'));
+        p.brick(vec3(420.0, -15.0, -4.0), vec3(480.0, 15.0, 4.0), ink('h'));
+    });
+    write("lift_cabin", &|p| {
+        p.brick(vec3(-110.0, -90.0, 0.0), vec3(110.0, 90.0, 90.0), ink('k'));
+        p.brick(vec3(-106.0, -86.0, 90.0), vec3(106.0, 86.0, 170.0), ink('p'));
+        p.brick(vec3(-114.0, -94.0, 170.0), vec3(114.0, 94.0, 200.0), ink('h'));
+        p.brick(vec3(-6.0, -6.0, 200.0), vec3(6.0, 6.0, 380.0), ink('e'));
     });
     // A disc with its flat side toward where it hangs from, along x.
     write("moon", &|p| {

@@ -67,7 +67,7 @@ impl<const S: usize> Of<S> {
             Step::new("belt_used", "takes out what would help here: the place on your belt that is lit", |w| !loud(w) || !lit::<S>(w)).key("{a}"),
         ]),
         Lesson::new("start_quiet", |w| quiet(w) && me::<S>(w).is_some(), &[
-            Step::new("start_quiet_seen", "Keep to where guests may be, and wait until he is alone", |w| !quiet(w) || w.tally.steps > steps(9.0)),
+            Step::new("start_quiet_seen", "Keep to where guests may be, and wait until the name is alone", |w| !quiet(w) || w.tally.steps > steps(9.0)),
         ]),
         Lesson::new("start_loud", |w| loud(w) && me::<S>(w).is_some(), &[
             Step::new("start_loud_seen", "Once the bell goes more come, and keep coming. Stay by each other", |w| !loud(w) || w.tally.steps > steps(9.0)),
@@ -77,6 +77,11 @@ impl<const S: usize> Of<S> {
         ]),
         Lesson::new("point", |w| w.phase == Phase::On && w.left().count() == 2 && w.tally.steps > steps(18.0) && me::<S>(w).is_some(), &[
             Step::new("point_out", "shows the other what you look at", |w| w.pings[S].is_some() || w.phase != Phase::On || w.tally.steps > steps(28.0)).key("{point}"),
+        ]),
+        Lesson::new("ridge", |w| quiet(w) && w.is_drowned() && me::<S>(w).is_some(), &[
+            Step::new("ridge_past", "While the snow rolls no one hears a shot or a fall. It comes each minute", |w| {
+                !quiet(w) || w.guns_in().is_some_and(|left| (steps(40.0)..steps(52.0)).contains(&left))
+            }),
         ]),
         Lesson::new("rock", |w| quiet(w) && guard_ahead::<S>(w), &[
             Step::new("rock_thrown", "to aim a rock and let go: the nearest guard goes to see what fell", |w| {

@@ -1,0 +1,89 @@
+//! The third place: the wall over the valley, the guns on the ridge over which no one
+//! hears a thing, and a helicopter that has to come.
+
+use assassins::lodge::{LEDGE, PAD};
+use assassins::pages::{PAGES, ROLLS};
+use assassins::people::{Kind, Mind, steps};
+use assassins::player::Task;
+use assassins::{AIM, Case, Event, FIRE, Phase, Tuning, USE, World};
+use engine::prelude::*;
+
+const PARTY: u8 = 5;
+const STORM: u8 = 6;
+const NORTH: f32 = -std::f32::consts::FRAC_PI_2;
+
+fn begin(page: u8, at: Vec2, heading: f32) -> World {
+    let mut world = World::new(3, Tuning { page, begin: true, ..Tuning::default() });
+    world.step_players(&[Input::NONE; 2], &mut Vec::new());
+    let player = world.players[0].as_mut().expect("one plays");
+    (player.pos, player.heading, player.facing, player.tilt) = (at, heading, heading, 0.0);
+    world
+}
+
+fn run(world: &mut World, input: Input, count: u32) -> Vec<Event> {
+    let mut events = Vec::new();
+    for _ in 0..count {
+        world.step_players(&[input, Input::AWAY], &mut events);
+        world.check_invariants().expect("all is as it may be");
+    }
+    events
+}
+
+#[test]
+fn over_the_wall_there_is_no_splash_and_no_body() {
+    let mut world = begin(PARTY, LEDGE + vec2(0.0, 0.9), NORTH);
+    world.people.truncate(1);
+    let mark = &mut world.people[0];
+    (mark.pos, mark.heading, mark.wait, mark.stop) = (LEDGE, NORTH, u32::MAX, 2);
+    mark.way.clear();
+    assert_eq!(world.task(0), Some(Task::Push { person: 0 }));
+    let events = run(&mut world, Input::NONE.holding(USE), 90);
+    assert!(events.iter().any(|event| matches!(event, Event::Fell { .. })));
+    assert!(!events.iter().any(|event| matches!(event, Event::Splash { .. })));
+    assert!(world.tally.mark && world.tally.mishap && world.people[0].hidden);
+}
+
+#[test]
+fn while_the_snow_rolls_no_one_hears_a_shot() {
+    // A guard in the pines with his back to a player who fires a loud gun at a tree.
+    let hears = |since: u32| {
+        let mut world = begin(PARTY, vec2(5.0, 27.0), NORTH);
+        let guard = world.people.iter().find(|person| person.kind == Kind::Guard && person.minds.is_none()).expect("a guard").clone();
+        world.people = vec![world.people[0].clone(), guard];
+        world.people[0].pos = vec2(28.0, 40.0);
+        world.people[0].wait = u32::MAX;
+        let guard = &mut world.people[1];
+        (guard.pos, guard.heading, guard.wait) = (vec2(5.4, 11.0), NORTH, u32::MAX);
+        guard.way.clear();
+        let player = world.players[0].as_mut().expect("one plays");
+        player.arms = vec![assassins::gear::Arm::new(assassins::gear::RIFLE)];
+        player.drawn = true;
+        // The other way, so that he is not hit.
+        player.heading = -NORTH;
+        world.tally.steps = since;
+        run(&mut world, Input::NONE.holding(AIM).holding(FIRE), 3);
+        assert!(world.players[0].as_ref().is_some_and(|player| player.arms[0].clip < 30));
+        world.people[1].mind != Mind::Calm
+    };
+    let every = assassins::lodge::SPOTS.guns.expect("they go");
+    assert!(hears(steps(20.0)), "a shot is heard");
+    assert!(!hears(every + 4), "and not under the roll of it");
+    assert!(hears(every + ROLLS + 1), "which soon is past");
+}
+
+#[test]
+fn the_pad_is_held_until_the_helicopter_is_down() {
+    let mut world = begin(STORM, PAD.center(), NORTH);
+    world.people.clear();
+    let mut mark = World::new(3, Tuning { page: STORM, begin: true, ..Tuning::default() }).people[0].clone();
+    mark.mind = Mind::Down { dead: true };
+    world.people.push(mark);
+    (world.tally.mark, world.drill.on, world.drill.open) = (true, true, true);
+    world.cases = vec![Case::With { seat: 0 }];
+    let ride = PAGES[STORM as usize].ride.expect("it has to come");
+    let events = run(&mut world, Input::NONE, ride - 10);
+    assert_eq!(world.phase, Phase::On, "not before it is there");
+    assert_eq!(events.iter().filter(|event| matches!(event, Event::Rotor)).count(), 1);
+    run(&mut world, Input::NONE, steps(4.0));
+    assert!(matches!(world.phase, Phase::Over { why: None, .. }), "{:?}", world.phase);
+}

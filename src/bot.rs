@@ -82,10 +82,28 @@ const PIER: Post = Post {
     out: vec2(59.6, 34.0),
 };
 
+const LODGE: Post = Post {
+    private: "private",
+    by: vec2(41.6, 20.9),
+    door: vec2(41.6, 22.0),
+    faces: -1.6,
+    watch: vec2(40.2, 16.9),
+    lure: 3.1,
+    past: None,
+    dock: "lift",
+    dock_by: vec2(54.8, 23.0),
+    dock_at: vec2(54.8, 22.0),
+    off: [vec2(52.6, 26.6), vec2(55.0, 28.6)],
+    back: [vec2(53.0, 28.4), vec2(52.2, 16.6)],
+    hold: [(vec2(56.8, 15.4), vec2(54.8, 22.0)), (vec2(55.0, 16.4), vec2(50.0, 16.7))],
+    out: vec2(52.6, 7.4),
+};
+
 fn post(world: &World) -> &'static Post {
     match world.page().ground {
         Ground::Halden => &HALDEN,
         Ground::Pier => &PIER,
+        Ground::Lodge => &LODGE,
     }
 }
 
@@ -328,7 +346,8 @@ impl Bot {
                 (1, Ground::Halden) => self.by_bad_luck(world, player, vale),
                 (1, Ground::Pier) => self.at_the_sea(world, player, vale),
                 (_, Ground::Halden) => self.beside(world, player),
-                (_, Ground::Pier) => self.walk(world, player, at.watch, false),
+                (1, Ground::Lodge) => self.at_the_ledge(world, player, vale),
+                (_, Ground::Pier | Ground::Lodge) => self.walk(world, player, at.watch, false),
             };
         }
         let door = &world.leaves[ground.door(at.private)];
@@ -514,6 +533,16 @@ impl Bot {
             return self.work(world, player, post, winch, |task| task == Task::Winch);
         }
         Self::turn(world, player, -1.57, 0.0)
+    }
+
+    /// At the end of the terrace when she comes to look over the wall.
+    fn at_the_ledge(&mut self, world: &World, player: &Player, mark: &Person) -> Input {
+        let ledge = world.ground().spots.edge.unwrap_or(mark.pos);
+        if mark.pos.distance(ledge) < 0.8 && mark.way.is_empty() {
+            let behind = mark.pos - Vec2::from_angle(mark.heading) * 0.9;
+            return self.work(world, player, behind, mark.pos, |task| matches!(task, Task::Push { .. }));
+        }
+        self.walk(world, player, vec2(44.6, 6.8), false)
     }
 
     /// Through the staff's door when no guard looks, and at the winch or the tin.

@@ -33,6 +33,7 @@ pub mod gallery;
 pub mod gear;
 pub mod hud;
 pub mod lessons;
+pub mod lodge;
 pub mod look;
 pub mod minds;
 pub mod nests;
@@ -175,6 +176,12 @@ pub enum Event {
     BagAway { by: u8 },
     /// Someone went into the sea.
     Splash { x: f32, y: f32 },
+    /// Someone goes over a wall with nothing behind it.
+    Fell { x: f32, y: f32 },
+    /// The guns on the ridge bring the snow down.
+    Ridge,
+    /// The helicopter is on its way in.
+    Rotor,
     /// The lamps indoors go out, and come on again.
     PowerCut { x: f32, y: f32 },
     PowerBack { x: f32, y: f32 },
@@ -288,6 +295,8 @@ pub struct World {
     /// One with a long rifle over a loud page, and steps until the next.
     pub marksman: Option<Marksman>,
     pub nest_due: u32,
+    /// Steps since what takes the two away was called.
+    pub called: u32,
     /// Steps the lamps indoors are still out.
     pub dark: u32,
     /// What each of the two has been told.
@@ -436,6 +445,7 @@ impl World {
         self.pings = [None; SEATS];
         self.marksman = None;
         self.nest_due = 0;
+        self.called = 0;
         self.lenses = vec![Lens::default(); self.ground().spots.cameras.len()];
     }
 
@@ -1364,12 +1374,36 @@ impl World {
             return self.end(Some("BOTH ARE DOWN"), events);
         }
         let all_out = self.left().all(|(_, player)| player.is_up() && within(page.exit, player.pos));
-        self.leaving = if self.done() && all_out { self.leaving + 1 } else { 0 };
+        if self.drill.open && page.ride.is_some() {
+            self.called = self.called.saturating_add(1);
+            if self.rides_in() == Some(pages::NEARS) {
+                events.push(Event::Rotor);
+            }
+        }
+        let there = self.rides_in().is_none_or(|left| left == 0);
+        self.leaving = if self.done() && all_out && there { self.leaving + 1 } else { 0 };
         // Longer where there is more to go back for.
         let more = self.cases.iter().any(|case| *case != Case::Away) && page.loot.count > 1;
         if self.leaving >= if more { steps(5.0) } else { steps(1.5) } {
             self.end(None, events);
         }
+    }
+
+    /// Steps until the guns on the ridge go again, where there are any.
+    pub fn guns_in(&self) -> Option<u32> {
+        let every = self.ground().spots.guns?;
+        Some(every - self.tally.steps % every)
+    }
+
+    /// Whether their roll is over all else now.
+    pub fn is_drowned(&self) -> bool {
+        self.ground().spots.guns.is_some_and(|every| self.tally.steps >= every && self.tally.steps % every < pages::ROLLS)
+    }
+
+    /// Steps until what takes the two away is there, on a page where it has to come.
+    pub fn rides_in(&self) -> Option<u32> {
+        let ride = self.page().ride?;
+        Some(ride.saturating_sub(self.called))
     }
 
     /// Neither the two nor those who fight stand in one another: each gives way, a little at each step, so
@@ -1469,6 +1503,15 @@ impl World {
             }
         }
 
+        // While the snow comes down on the ridge no one hears a thing.
+        if let Some(every) = self.ground().spots.guns
+            && self.tally.steps.is_multiple_of(every)
+        {
+            events.push(Event::Ridge);
+        }
+        if self.is_drowned() {
+            noises.clear();
+        }
         let around = Around {
             place: self.ground(),
             leaves: &self.leaves,
@@ -1636,6 +1679,7 @@ impl Game for World {
             pings: [None; SEATS],
             marksman: None,
             nest_due: 0,
+            called: 0,
             plans: [0; SEATS],
             dark: 0,
             lessons: Default::default(),
@@ -1759,6 +1803,9 @@ impl Game for World {
             Event::CaseTaken { .. } => "case",
             Event::BagAway { .. } => "bag_away",
             Event::Splash { .. } => "splash",
+            Event::Fell { .. } => "fell",
+            Event::Ridge => "ridge",
+            Event::Rotor => "rotor",
             Event::PowerCut { .. } => "power_cut",
             Event::PowerBack { .. } => "power_back",
             Event::CameraSaw { .. } => "camera_saw",
@@ -1793,6 +1840,7 @@ impl Game for World {
             | Event::Asleep { x, y, .. }
             | Event::Glass { x, y }
             | Event::Splash { x, y }
+            | Event::Fell { x, y }
             | Event::PowerCut { x, y }
             | Event::PowerBack { x, y }
             | Event::CameraBroke { x, y }

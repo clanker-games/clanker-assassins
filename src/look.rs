@@ -34,10 +34,12 @@ pub enum Body {
     Dock1,
     Ilse,
     Anton,
+    Krag,
+    Stroud,
 }
 
 impl Body {
-    pub const ALL: [(Body, &'static str); 21] = [
+    pub const ALL: [(Body, &'static str); 23] = [
         (Body::Wren, "wren"),
         (Body::Sable, "sable"),
         (Body::Guard0, "guard_0"),
@@ -59,6 +61,8 @@ impl Body {
         (Body::Dock1, "dock_1"),
         (Body::Ilse, "ilse"),
         (Body::Anton, "anton"),
+        (Body::Krag, "krag"),
+        (Body::Stroud, "stroud"),
     ];
 }
 
@@ -177,14 +181,16 @@ pub const GUARDS: [Look; 3] = [
 pub const HEAVIES: [Look; 2] =
     [look(Body::Heavy0, Outfit::Armor, Paint::Olive), look(Body::Heavy1, Outfit::Armor, Paint::Olive)];
 /// The names on the pages: Vale in a wine suit, Brandt in a long cream coat, Roth in a
-/// teal one, Hale in orange, and the Marrs in wine, both of them.
-pub const MARKS: [Look; 6] = [
+/// teal one, Hale in orange, and the Marrs in wine, both of them. Krag is in lilac, and Stroud in olive.
+pub const MARKS: [Look; 8] = [
     look(Body::Vale, Outfit::Suit, Paint::Wine),
     look(Body::Brandt, Outfit::Coat, Paint::Cream),
     look(Body::Roth, Outfit::Coat, Paint::Teal),
     look(Body::Hale, Outfit::Hood, Paint::Orange),
     look(Body::Ilse, Outfit::Dress, Paint::Wine),
     look(Body::Anton, Outfit::Coat, Paint::Wine),
+    look(Body::Krag, Outfit::Coat, Paint::Lilac),
+    look(Body::Stroud, Outfit::Hood, Paint::Olive),
 ];
 /// Those who are only there.
 pub const GUESTS: [Look; 6] = [

@@ -141,6 +141,9 @@ fn sign(d: &mut DrawList, words: &str, at: Vec3, tall: f32, back: bool) {
             'P' => "letter_p",
             'I' => "letter_i",
             'R' => "letter_r",
+            'K' => "letter_k",
+            'S' => "letter_s",
+            'T' => "letter_t",
             _ => continue,
         };
         let aside = (k as f32 - (words.len() as f32 - 1.0) / 2.0) * step;
@@ -179,8 +182,102 @@ fn sky(d: &mut DrawList, eye: Vec3, dawn: bool) {
     d.solid("moon", far(-2.0, 0.5, 140.0)).turn(-2.0).no_shadow().shine(0.6);
 }
 
+/// The mountains, the woods and the valley round the lodge, and the lodge's own roof.
+fn heights(d: &mut DrawList, eye: Vec3, tick: u32, storm: bool) {
+    let snow = Color::hex(0xd4_dc_ea);
+    let mut block = |low: Vec3, high: Vec3, color: Color| {
+        d.block((low + high) * (0.5 * M), (high - low) * M, color).no_shadow();
+    };
+    // The ledge it stands on, and the valley floor a long way down.
+    block(vec3(-70.0, 2.9, -4.0), vec3(130.0, 130.0, -0.26), snow);
+    block(vec3(-70.0, 2.4, -26.0), vec3(130.0, 3.0, -0.3), Color::hex(0x5c_64_78));
+    block(vec3(-160.0, -190.0, -28.0), vec3(220.0, 2.0, -26.0), snow);
+    block(vec3(-160.0, -64.0, -26.0), vec3(220.0, -54.0, -25.8), Color::hex(0x7c_a4_c4));
+    // Woods beyond the wire, and in the valley.
+    for k in 0..86usize {
+        let (pick, more) = (odd(k, 21), odd(k, 22));
+        let far = 2.4 + (pick % 100) as f32 * 0.17;
+        let share = (more % 1000) as f32 / 1000.0;
+        let at = match k % 3 {
+            0 => vec2(-far, 5.0 + share * 56.0),
+            1 => vec2(62.0 + far + if (12.0..30.0).contains(&(5.0 + share * 56.0)) { 5.0 } else { 0.0 }, 5.0 + share * 56.0),
+            _ => vec2(-14.0 + share * 90.0, 47.4 + far + if (36.0..46.0).contains(&(-14.0 + share * 90.0)) { 6.0 } else { 0.0 }),
+        };
+        let name = if pick % 5 < 3 { "fir_a" } else { "fir_b" };
+        d.solid(name, at.at_height(-0.3) * M).turn(k as f32).scale(0.85 + (pick / 128 % 10) as f32 * 0.06).no_shadow();
+    }
+    for k in 0..40usize {
+        let (pick, more) = (odd(k, 23), odd(k, 24));
+        let at = vec3((pick % 1500) as f32 * 0.1 - 45.0, -10.0 - (more % 400) as f32 * 0.1, -26.0);
+        d.solid(if k.is_multiple_of(2) { "fir_a" } else { "fir_b" }, at * M).turn(k as f32).no_shadow();
+    }
+    // Mountains: as far off as is seen, and they do not come nearer.
+    for (k, (angle, scale)) in [
+        (-1.95f32, 1.5f32), (-1.35, 1.15), (-0.85, 1.4), (-2.55, 1.2), (-0.2, 1.0), (3.05, 1.05), (0.7, 0.8), (2.3, 0.85), (1.5, 0.7),
+    ].into_iter().enumerate().filter(|_| !storm) {
+        let (sin, cos) = trig::sin_cos(angle);
+        let at = vec3(31.0 + eye.x * 0.5 - 15.0 + cos * 118.0, 23.0 + eye.y * 0.5 - 12.0 + sin * 118.0, if sin < -0.3 { -26.0 } else { -10.0 });
+        d.solid(if k.is_multiple_of(2) { "peak_a" } else { "peak_b" }, at * M).turn(angle + k as f32).scale(scale).no_shadow().shine(0.16);
+    }
+    for (k, at) in crate::lodge::TREES.into_iter().enumerate() {
+        d.solid(if k.is_multiple_of(3) { "fir_b" } else { "fir_a" }, at.at_height(0.9) * M).turn(k as f32 * 1.7).scale(0.86);
+    }
+    // The roofs, the chimney's smoke, and the name.
+    d.solid("lodge_roof", vec3(28.0, 21.0, 3.6) * M).no_shadow();
+    for k in 0..6 {
+        let gone = ((tick as f32 / 220.0) + k as f32 / 6.0).fract();
+        let at = vec3(33.9 + gone * gone * 6.0, 11.3 + gone * 1.2, 13.4 + gone * 7.0);
+        d.solid("puff", at * M).turn(k as f32).scale(0.7 + gone * 2.2).no_shadow();
+    }
+    let mut block = |low: Vec3, high: Vec3, color: u32| {
+        d.block((low + high) * (0.5 * M), (high - low) * M, Color::hex(color)).no_shadow();
+    };
+    block(vec3(49.4, 11.4, 3.8), vec3(60.6, 22.6, 4.1), 0x5a_44_3a);
+    block(vec3(49.6, 11.6, 4.1), vec3(60.4, 22.4, 4.6), 0xe0_e8_f4);
+    // The cable: its tower over the drop, two ropes, and a cabin on its way.
+    for (x, y) in [(52.6, 1.4), (55.2, 1.4)] {
+        block(vec3(x - 0.15, y - 0.15, -26.0), vec3(x + 0.15, y + 0.15, 9.0), 0x50_58_66);
+    }
+    block(vec3(51.6, 1.1, 8.8), vec3(56.2, 1.7, 9.2), 0x50_58_66);
+    block(vec3(23.6, 33.34, 3.34), vec3(32.4, 33.46, 4.96), 0x3a_28_20);
+    let (from, to) = (vec3(53.9, 12.0, 5.0), vec3(60.0, -110.0, 40.0));
+    let way = to - from;
+    let turn = Turn3::about_z(way.ground().angle()) * Turn3::about(vec3(0.0, 1.0, 0.0), -trig::atan2(way.z, way.ground().length()));
+    for side in [-1.5f32, 1.5] {
+        let off = vec3(side, 0.0, 4.0);
+        d.block((from + way * 0.5 + off) * M, vec3(way.length(), 0.05, 0.05) * M, Color::hex(0x30_36_40)).orient(turn).no_shadow();
+    }
+    let gone = (tick % 3000) as f32 / 3000.0;
+    for (side, share) in [(-1.5f32, 0.1 + gone * 0.8), (1.5, 0.9 - gone * 0.8)] {
+        d.solid("lift_cabin", (from + way * share + vec3(side, 0.0, 0.2)) * M).turn(1.57).no_shadow();
+    }
+    sign(d, "KESTREL", vec3(28.0, 33.5, 3.58), 1.15, false);
+}
+
+/// Snow in the air round `eye`, outdoors: `thick` flakes that the wind drives.
+pub fn snowfall(d: &mut DrawList, ground: &Place, eye: Vec3, tick: u32, thick: usize, wind: f32) {
+    let time = tick as f32 / 60.0;
+    let round = |v: f32, wide: f32| v - (v / wide).floor() * wide;
+    for k in 0..thick {
+        let pick = |salt: usize| (odd(k, salt) % 1000) as f32 / 1000.0;
+        let fast = 0.8 + pick(33) * 0.5;
+        let (sway, _) = trig::sin_cos(time * 1.3 + k as f32);
+        let wide = 18.0;
+        let x = eye.x + round(pick(30) * wide + time * wind * fast + sway * 0.2 - eye.x, wide) - wide / 2.0;
+        let y = eye.y + round(pick(31) * wide + time * wind * 0.35 * fast - eye.y, wide) - wide / 2.0;
+        let z = round(pick(32) * 8.0 - time * (1.0 + wind * 0.25) * fast, 8.0);
+        let at = vec3(x, y, z);
+        // None under a roof, nor right before the eye.
+        if ground.room(at.ground()).is_inside() || (at - eye).length() < 1.2 {
+            continue;
+        }
+        let size = 0.035 + pick(34) * 0.03;
+        d.block(at * M, vec3(size * (1.0 + wind * 0.22), size, size) * M, Color::hex(0xf4_f8_ff)).no_shadow().shine(0.25);
+    }
+}
+
 /// All that is beyond the walls of `ground`, seen from `eye`.
-pub fn draw(d: &mut DrawList, ground: &Place, eye: Vec3) {
+pub fn draw(d: &mut DrawList, ground: &Place, eye: Vec3, tick: u32, storm: bool) {
     // The balconies, each before a dark door of the house it is on.
     for &nest in ground.spots.nests.iter().filter(|nest| !ground.holds(nest.ground())) {
         let out = if nest.y < 0.0 { vec2(0.0, 1.0) } else if nest.x > ground.spots.wide { vec2(-1.0, 0.0) } else if nest.x < 0.0 { vec2(1.0, 0.0) } else { vec2(0.0, -1.0) };
@@ -215,6 +312,7 @@ pub fn draw(d: &mut DrawList, ground: &Place, eye: Vec3) {
                 d.solid("poplar", vec3(x, 33.4, 1.3) * M).scale(0.42).turn(x);
             }
         }
+        Ground::Lodge => heights(d, eye, tick, storm),
         Ground::Pier => {
             sky(d, eye, true);
             row(d, vec2(-6.0, -1.2), east, 78.0, south, 6, 2);

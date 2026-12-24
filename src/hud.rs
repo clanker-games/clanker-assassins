@@ -498,6 +498,18 @@ fn asked(world: &World, player: &Player, d: &mut DrawList) {
         let others = world.tally.guards + world.tally.bystanders;
         say(d, vec2(20.0, y), &format!("Others dead: {others} of the 3 that void it"), RED);
     }
+    if let Some(left) = world.rides_in().filter(|_| world.drill.open) {
+        let text = if left > 0 { format!("Helicopter in {}", left / 60 + 1) } else { "The helicopter is down: go".to_string() };
+        say_mid(d, 320.0, 44.0, &text, if left > 0 { AMBER } else { GREEN });
+    }
+    if page.way == Way::Quiet && world.alarm.is_none() {
+        // The guns on the ridge: a moment before, and while no one hears.
+        match world.guns_in() {
+            _ if world.is_drowned() => say_mid(d, 320.0, 32.0, "The snow comes down: no one hears a thing", GREEN),
+            Some(left) if left < steps(5.0) => say_mid(d, 320.0, 32.0, &format!("The guns on the ridge in {}", left / 60 + 1), AMBER),
+            _ => {}
+        }
+    }
     if let Some(since) = world.alarm {
         if since < steps(6.0) && since / 20 % 2 == 0 || since >= steps(6.0) {
             say_mid(d, 320.0, 10.0, "ALARM", RED);
@@ -514,7 +526,8 @@ fn asked(world: &World, player: &Player, d: &mut DrawList) {
     if world.leaving > 0 {
         say_mid(d, 320.0, 60.0, "GOING", GREEN);
     } else if world.done() && crate::within(page.exit, player.pos) {
-        say_mid(d, 320.0, 60.0, "Waiting for the other", INK);
+        let what = if world.rides_in().is_some_and(|left| left > 0) { "Hold here until it is down" } else { "Waiting for the other" };
+        say_mid(d, 320.0, 60.0, what, INK);
     }
 }
 
@@ -582,7 +595,7 @@ fn hand(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
         Task::Fill { .. } => "fill up on rounds".to_string(),
         Task::Dress { .. } => "change".to_string(),
         Task::Tin => "take the rat poison".to_string(),
-        Task::Pour => "pour it in his glass".to_string(),
+        Task::Pour => "pour it in the glass".to_string(),
         Task::Winch => "let it down".to_string(),
         Task::Fuses => "put out the lights".to_string(),
         Task::Push { person: id } => format!("push {} in the sea", person(id)),

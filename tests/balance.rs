@@ -13,6 +13,8 @@ const LOUD: u8 = 1;
 const FERRY: u8 = 2;
 const FREIGHT: u8 = 3;
 const MARRS: u8 = 4;
+const PARTY: u8 = 5;
+const STORM: u8 = 6;
 const SEEDS: u64 = 12;
 /// Ten minutes, in steps: longer than any page takes.
 const LONG: u32 = 60 * 600;
@@ -49,7 +51,7 @@ fn paid(world: &World) -> Result<i32, String> {
 #[test]
 fn two_fill_the_quiet_pages_without_a_soul_the_wiser() {
     // Not every evening: a guard may come by at the wrong moment, as for people.
-    for page in [QUIET, FERRY] {
+    for page in [QUIET, FERRY, PARTY] {
         let whole = (1..=SEEDS).filter(|&seed| {
             let came = came(page, seed, [Style::Asked; 2]);
             let tally = came.world.tally;
@@ -67,7 +69,7 @@ fn two_fill_the_quiet_pages_without_a_soul_the_wiser() {
 #[test]
 fn two_fill_the_loud_pages_through_whoever_comes() {
     let (mut downs, mut revived) = (0, 0);
-    for page in [LOUD, FREIGHT] {
+    for page in [LOUD, FREIGHT, STORM] {
         let mut filled = 0;
         for seed in 1..=SEEDS {
             let came = came(page, seed, [Style::Asked; 2]);
@@ -85,7 +87,7 @@ fn two_fill_the_loud_pages_through_whoever_comes() {
 
 #[test]
 fn shooting_through_a_quiet_page_does_not_fill_it() {
-    for (page, seed) in [QUIET, FERRY, MARRS].into_iter().flat_map(|page| (1..=SEEDS).map(move |seed| (page, seed))) {
+    for (page, seed) in [QUIET, FERRY, MARRS, PARTY].into_iter().flat_map(|page| (1..=SEEDS).map(move |seed| (page, seed))) {
         let came = came(page, seed, [Style::Wild; 2]);
         assert!(paid(&came.world).is_err(), "page {page}, seed {seed} paid {:?}", paid(&came.world));
     }
@@ -100,7 +102,7 @@ fn both_pay_the_same_at_best_and_take_about_as_long() {
         let steps: u32 = (1..=SEEDS).map(|seed| came(page, seed, [Style::Asked; 2]).world.tally.steps).sum();
         steps as f32 / SEEDS as f32
     };
-    for (quiet, loud) in [(QUIET, LOUD), (FERRY, FREIGHT)] {
+    for (quiet, loud) in [(QUIET, LOUD), (FERRY, FREIGHT), (PARTY, STORM)] {
         let (quiet, loud) = (time(quiet), time(loud));
         assert!(quiet < loud * 2.0 && loud < quiet * 2.0, "{} s and {} s", quiet / 60.0, loud / 60.0);
     }
@@ -121,7 +123,7 @@ fn each_more_who_die_cost_a_quiet_page_dear_and_the_third_voids_it() {
 
 #[test]
 fn one_alone_can_fill_a_quiet_page() {
-    for page in [QUIET, FERRY, MARRS] {
+    for page in [QUIET, FERRY, MARRS, PARTY] {
         let filled = (1..=SEEDS).filter(|&seed| paid(&came(page, seed, [Style::Away, Style::Asked]).world).is_ok()).count();
         assert!(filled as u64 * 2 >= SEEDS, "page {page}: {filled} of {SEEDS}");
     }
@@ -145,9 +147,9 @@ fn every_kit_is_of_use_on_its_own_kind_of_page() {
         for (k, (name, _)) in KITS.iter().enumerate() {
             let filled = &filled;
             scope.spawn(move || {
-                let came = [QUIET, LOUD, FERRY, FREIGHT].map(|page| filled(page, k));
+                let came = [QUIET, LOUD, FERRY, FREIGHT, PARTY, STORM].map(|page| filled(page, k));
                 println!("{name}: {came:?} of {RUNS}");
-                for [quiet, loud] in [[came[0], came[1]], [came[2], came[3]]] {
+                for [quiet, loud] in [[came[0], came[1]], [came[2], came[3]], [came[4], came[5]]] {
                     let own = if k < 3 { quiet } else { loud };
                     assert!(own * 3 >= RUNS * 2, "{name} fills its own {own} times of {RUNS}");
                     assert!(k < 3 || quiet == 0, "{name} fills a quiet page {quiet} times");
@@ -171,10 +173,11 @@ fn a_run_comes_to_the_same_world_twice() {
 /// and that pays.
 #[test]
 fn bad_luck_fills_a_quiet_page_too_and_pays_more() {
-    for page in [QUIET, FERRY] {
+    for page in [QUIET, FERRY, PARTY] {
         let best = total(&pay(&PAGES[page as usize], &Tally::best(&PAGES[page as usize])));
         assert_eq!(best, 110_000);
         for style in [Style::Lamp, Style::Poison] {
+            // At the lodge the two know only the wall over the valley.
             // The lamp in the hall hangs over so many that the two have to run for it.
             let least = if (page, style) == (QUIET, Style::Lamp) { 1 } else { best };
             let worlds = (1..=8).map(|seed| came(page, seed, [style; 2]).world);

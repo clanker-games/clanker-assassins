@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::people::{Kind, Role, Stop, steps, stop};
 use crate::gallery::{CAR, VAN};
-use crate::pier;
+use crate::{lodge, pier};
 use crate::place::Ground;
 
 const NORTH: f32 = -FRAC_PI_2;
@@ -53,6 +53,8 @@ pub struct Page {
     /// When the mark leaves for the refuge of his own accord, if he does: a page with
     /// an hour to be done by.
     pub sails: Option<u32>,
+    /// How long after the safe is open what takes the two away comes, if it has to come.
+    pub ride: Option<u32>,
     pub loot: Loot,
     /// Two names in place of one, who are the first two of the roles: once one is dead
     /// the other hears of it before long, and runs.
@@ -213,7 +215,60 @@ const FREIGHT: &[Role] = &[
     role(Kind::Clerk, 3, &[stop(39.0, 26.0, NORTH, ALWAYS)], 0),
 ];
 
-pub const PAGES: [Page; 5] = [
+const KRAG: &[Stop] = &[
+    stop(15.1, 15.0, WEST, 14.0),
+    stop(28.0, 16.4, NORTH, 9.0),
+    stop(43.0, 3.9, NORTH, 20.0),
+    stop(41.0, 29.6, SOUTH, 30.0),
+    stop(33.9, 12.8, NORTH, 10.0),
+];
+
+/// A party in the snow: Krag, her minder, five guards, four who work there and six who
+/// were asked.
+const PARTY: &[Role] = &[
+    role(Kind::Mark, 6, KRAG, 0),
+    Role { kind: Kind::Guard, look: 1, round: KRAG, from: 0, minds: Some(0) },
+    role(Kind::Guard, 0, &[stop(26.0, 34.2, SOUTH, 34.0), stop(30.4, 30.4, NORTH, 12.0)], 0),
+    role(Kind::Guard, 2, &[stop(16.6, 20.8, NORTH, 9.0), stop(20.4, 14.4, EAST, 8.0), stop(19.6, 8.4, NORTH, 9.0)], 1),
+    role(Kind::Guard, 1, &[stop(39.6, 20.4, NORTH, 8.0), stop(36.8, 13.2, WEST, 8.0), stop(24.4, 24.0, SOUTH, 9.0), stop(43.8, 11.4, SOUTH, 9.0)], 0),
+    role(Kind::Guard, 0, &[stop(12.2, 30.6, NORTH, 9.0), stop(20.6, 24.4, WEST, 9.0), stop(4.4, 26.4, NORTH, 9.0), stop(6.0, 11.4, SOUTH, 9.0)], 0),
+    role(Kind::Guard, 2, &[stop(48.4, 17.0, NORTH, 9.0), stop(55.0, 23.6, SOUTH, 9.0), stop(48.6, 30.4, NORTH, 9.0), stop(55.2, 16.6, NORTH, 8.0)], 0),
+    role(Kind::Clerk, 1, &[stop(12.2, 15.0, EAST, ALWAYS)], 0),
+    role(Kind::Clerk, 0, &[stop(31.8, 25.0, NORTH, ALWAYS)], 0),
+    role(Kind::Clerk, 0, &[stop(15.6, 28.4, NORTH, 22.0), stop(12.4, 24.6, EAST, 16.0), stop(18.8, 25.2, SOUTH, 14.0)], 0),
+    role(Kind::Clerk, 2, &[stop(52.8, 19.6, NORTH, 24.0), stop(53.4, 24.4, WEST, 16.0)], 0),
+    role(Kind::Guest, 0, &[stop(32.6, 16.8, NORTH, 26.0), stop(22.0, 6.8, NORTH, 16.0)], 0),
+    role(Kind::Guest, 1, &[stop(15.0, 8.4, NORTH, 30.0), stop(15.2, 13.2, WEST, 14.0)], 0),
+    role(Kind::Guest, 2, &[stop(42.8, 12.0, NORTH, 24.0), stop(44.4, 15.6, NORTH, 14.0)], 0),
+    role(Kind::Guest, 3, &[stop(31.6, 7.2, NORTH, 24.0), stop(25.2, 14.6, EAST, 15.0)], 0),
+    role(Kind::Guest, 4, &[stop(25.4, 29.4, EAST, 18.0), stop(22.4, 34.6, SOUTH, 20.0)], 0),
+    role(Kind::Guest, 5, &[stop(16.2, 17.0, NORTH, 20.0), stop(30.6, 20.6, WEST, 16.0)], 0),
+];
+
+const STROUD: &[Stop] = &[stop(55.6, 19.6, NORTH, 20.0), stop(57.2, 14.6, NORTH, 16.0), stop(52.6, 17.0, EAST, 10.0)];
+
+/// The storm after: Stroud, nine of his own, and two who could not leave.
+const STORM: &[Role] = &[
+    role(Kind::Mark, 7, STROUD, 0),
+    Role { kind: Kind::Guard, look: 1, round: STROUD, from: 0, minds: Some(0) },
+    role(Kind::Guard, 0, &[stop(49.2, 24.4, SOUTH, 12.0), stop(48.8, 16.6, SOUTH, 12.0)], 0),
+    role(Kind::Guard, 2, &[stop(54.4, 25.2, SOUTH, 14.0), stop(58.8, 23.2, WEST, 12.0)], 0),
+    role(Kind::Guard, 1, &[stop(55.4, 16.6, SOUTH, 14.0), stop(56.4, 20.6, WEST, 14.0)], 0),
+    role(Kind::Guard, 0, &[stop(50.4, 8.2, SOUTH, 13.0), stop(53.8, 5.0, WEST, 12.0)], 0),
+    role(Kind::Guard, 2, &[stop(44.4, 24.4, SOUTH, 12.0), stop(39.4, 28.2, EAST, 12.0)], 0),
+    role(Kind::Guard, 1, &[stop(28.0, 19.2, EAST, 12.0), stop(36.6, 17.0, EAST, 12.0)], 0),
+    role(Kind::Guard, 0, &[stop(42.0, 38.0, EAST, 16.0), stop(28.0, 35.0, EAST, 14.0)], 0),
+    role(Kind::Guard, 2, &[stop(38.6, 8.4, EAST, 14.0), stop(30.0, 6.0, EAST, 12.0)], 0),
+    role(Kind::Clerk, 0, &[stop(15.6, 28.4, NORTH, ALWAYS)], 0),
+    role(Kind::Clerk, 1, &[stop(12.2, 15.0, EAST, ALWAYS)], 0),
+];
+
+/// How long the roll of the snow on the ridge is over all else, and how long before it
+/// lands a helicopter is heard.
+pub const ROLLS: u32 = steps(2.5);
+pub const NEARS: u32 = steps(9.0);
+
+pub const PAGES: [Page; 7] = [
     Page {
         name: "PRIVATE VIEW",
         ground: Ground::Halden,
@@ -235,6 +290,7 @@ pub const PAGES: [Page; 5] = [
         refuge: vec2(46.0, 39.4),
         shut: false,
         sails: None,
+        ride: None,
         loot: NOTHING,
         twins: None,
     },
@@ -259,6 +315,7 @@ pub const PAGES: [Page; 5] = [
         refuge: vec2(9.6, 13.8),
         shut: true,
         sails: None,
+        ride: None,
         loot: Loot { count: 1, least: 1, name: "case" },
         twins: None,
     },
@@ -283,6 +340,7 @@ pub const PAGES: [Page; 5] = [
         refuge: pier::GANGWAY,
         shut: false,
         sails: Some(steps(420.0)),
+        ride: None,
         loot: NOTHING,
         twins: None,
     },
@@ -307,6 +365,7 @@ pub const PAGES: [Page; 5] = [
         refuge: vec2(62.4, 7.4),
         shut: true,
         sails: None,
+        ride: None,
         loot: Loot { count: 4, least: 2, name: "bag" },
         twins: None,
     },
@@ -331,8 +390,59 @@ pub const PAGES: [Page; 5] = [
         refuge: vec2(46.0, 39.4),
         shut: false,
         sails: None,
+        ride: None,
         loot: NOTHING,
         twins: Some(["Ilse Marr", "Anton Marr"]),
+    },
+    Page {
+        name: "COLD CALL",
+        ground: Ground::Lodge,
+        way: Way::Quiet,
+        mark: "Ottoline Krag",
+        hour: "Kestrel Lodge, the last week of the year",
+        asks: [
+            "She sold a village walls against the snow",
+            "and never built them. Nine died. Now she",
+            "gives a party over the same valley. Her,",
+            "no one else, and out by the front door.",
+        ],
+        word: "Each minute the guns on the ridge bring the snow down, and while it rolls no one hears a thing, not even a shot. She likes the view from the wall at the end of the terrace.",
+        roles: PARTY,
+        extra: role(Kind::Guard, 0, &[stop(36.4, 18.2, WEST, 11.0), stop(24.6, 23.6, SOUTH, 12.0)], 0),
+        starts: [(vec2(14.0, 38.8), EAST), (vec2(13.0, 36.8), EAST)],
+        exit: lodge::CAR,
+        exit_name: "the car",
+        refuge: vec2(44.2, 39.4),
+        shut: false,
+        sails: None,
+        ride: None,
+        loot: NOTHING,
+        twins: None,
+    },
+    Page {
+        name: "WHITEOUT",
+        ground: Ground::Lodge,
+        way: Way::Loud,
+        mark: "Emil Stroud",
+        hour: "Kestrel Lodge, in the storm after",
+        asks: [
+            "He keeps order for those who pay, and",
+            "keeps their names in a safe by the cable.",
+            "Kill him, drill it, and hold the pad: the",
+            "helicopter comes when the safe is open.",
+        ],
+        word: "No one sees far in this. Whoever is on a tower sees farther than you. The cable house has two ways in, and the pad has crates enough for two.",
+        roles: STORM,
+        extra: role(Kind::Guard, 0, &[stop(54.6, 23.4, SOUTH, 12.0), stop(48.6, 20.4, SOUTH, 12.0)], 0),
+        starts: [(vec2(54.0, 30.4), NORTH), (vec2(55.8, 30.4), NORTH)],
+        exit: lodge::PAD,
+        exit_name: "the pad",
+        refuge: vec2(43.6, 26.8),
+        shut: true,
+        sails: None,
+        ride: Some(steps(32.0)),
+        loot: Loot { count: 1, least: 1, name: "case" },
+        twins: None,
     },
 ];
 

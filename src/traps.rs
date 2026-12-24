@@ -80,10 +80,10 @@ impl Trap {
     pub fn name(self) -> &'static str {
         match self {
             Trap::Tin => "rat poison",
-            Trap::Glass => "his glass",
+            Trap::Glass => "the name's glass",
             Trap::Winch => "the winch",
             Trap::Fuses => "fuse box",
-            Trap::Edge => "the rail",
+            Trap::Edge => "the edge",
         }
     }
 }
@@ -172,13 +172,17 @@ impl World {
         Some(k as u8)
     }
 
-    /// Over the edge, and the sea has them.
+    /// Over the edge, and the sea has them, or the valley.
     pub(crate) fn push(&mut self, k: usize, noises: &mut Vec<Noise>, events: &mut Vec<Event>) {
         self.mishap(k, events);
         let person = &mut self.people[k];
         person.hidden = true;
         person.pos += Vec2::from_angle(person.heading) * 1.4;
         let at = person.pos;
+        if self.ground().room(at) == crate::place::Room::Drop {
+            events.push(Event::Fell { x: at.x, y: at.y });
+            return;
+        }
         noises.push(Noise { at, reach: 11.0, alarming: false, lure: true });
         events.push(Event::Splash { x: at.x, y: at.y });
     }

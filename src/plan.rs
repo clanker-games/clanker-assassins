@@ -44,6 +44,7 @@ pub fn draw(world: &World, seat: usize, d: &mut DrawList) {
     let title = match spots.ground {
         crate::place::Ground::Halden => "THE HALDEN GALLERY",
         crate::place::Ground::Pier => "PIER NINE",
+        crate::place::Ground::Lodge => "KESTREL LODGE",
     };
     d.text(vec2(from.x, all.y + 7.0), title, PRINT).tag("plan", 0);
 
@@ -54,15 +55,15 @@ pub fn draw(world: &World, seat: usize, d: &mut DrawList) {
     let rooms: Vec<(Room, Rect)> = ground.rooms().collect();
     for (room, over) in rooms.iter().rev() {
         let color = match room {
-            Room::Sea => 0x8c_a8_bc,
+            Room::Sea | Room::Drop => 0x8c_a8_bc,
             room if barred(*room) => if room.is_inside() { 0xe0_a8_94 } else { 0xd8_b0_98 },
             room if room.is_inside() => 0xf4_ec_d8,
-            Room::Garden => 0xb8_c8_98,
+            Room::Garden | Room::Pines => 0xb8_c8_98,
             _ => 0xcc_c4_b0,
         };
         d.rect(space(vec2(over.x, over.y), vec2(over.right(), over.bottom())), Color::hex(color)).tag("plan", 0);
     }
-    for solid in ground.solids.iter().filter(|solid| solid.stuff != Stuff::Water && solid.low.z < 0.9) {
+    for solid in ground.solids.iter().filter(|solid| !matches!(solid.stuff, Stuff::Water | Stuff::Drop) && solid.low.z < 0.9) {
         let color = match solid.stuff {
             Stuff::Glass => BLUE,
             _ if solid.high.z > 2.4 => PRINT,

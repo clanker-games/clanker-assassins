@@ -73,7 +73,7 @@ impl World {
             return "here";
         };
         match person.kind {
-            Kind::Mark => "him",
+            Kind::Mark => "the name",
             _ if person.is_down() => "this one",
             Kind::Guard => "guard",
             Kind::Heavy => "rifle",

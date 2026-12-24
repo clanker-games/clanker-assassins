@@ -12,7 +12,8 @@ v0.3, dated today, and commits nothing. -->
 ## Gameplay
 
 - A second place, Pier Nine at first light, with two pages. Night Ferry is quiet, with a clock: Casimir Roth sails in seven minutes. Dead Freight is loud: drill the safe in the customs shed and carry the bags to the boat, one each at a time. Two will do, four pay best.
-- Double Entry, a third quiet page, has two names on it. Take both at one time: twenty seconds after the first, the other hears of it and is gone.
+- A third place, Kestrel Lodge in the snow, with two pages. Cold Call is quiet: each minute the guns on the ridge bring the snow down, and while it rolls no one hears a shot. Whiteout is loud: drill the safe, then hold the pad until the helicopter lands.
+- Double Entry, another quiet page, has two names on it. Take both at one time: twenty seconds after the first, the other hears of it and is gone.
 - Roth can have bad luck too: he leans on a rail over the sea, and he stands under a crane.
 - Eight guns, each good at something: the dart pistol puts people out and kills no one, the shotgun clears a doorway, the long rifle goes through one into the next.
 - Throw a rock and the nearest guard goes to see what fell. It breaks windows, and to a head it leaves him open from any side.

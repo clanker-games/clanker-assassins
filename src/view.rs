@@ -66,6 +66,9 @@ fn color(stuff: Stuff, tall: f32) -> Color {
         Stuff::Container(k) => [0xb0_48_38, 0x34_70_88, 0xc8_88_38, 0x4c_7c_54, 0x8a_90_98][k as usize % 5],
         Stuff::Fence => 0x6a_74_7c,
         Stuff::Water => 0x2c_4c_68,
+        Stuff::Log => 0x84_54_34,
+        Stuff::Pine => 0xa8_80_54,
+        Stuff::Snow | Stuff::Drop => 0xd8_e0_ee,
     })
 }
 
@@ -123,10 +126,17 @@ fn draw_place(d: &mut DrawList, ground: &Place, broken: &[bool], eye: Vec3, tick
             Room::Baggage | Room::Shed => 0x6c_6a_68,
             Room::Quay | Room::Point => 0x90_84_74,
             Room::Service | Room::Boxes | Room::Berth => 0x5c_60_66,
-            Room::Sea => continue,
+            Room::Drive | Room::Pines | Room::LiftYard | Room::Pad => 0xc8_d2_e4,
+            Room::Terrace | Room::Lookout => 0xbc_c6_d8,
+            Room::Great | Room::Dining | Room::Library | Room::Suite => 0x6c_4a_34,
+            Room::Reception => 0x8c_7c_6c,
+            Room::Kitchen => 0x9c_a0_a0,
+            Room::LiftHouse => 0x6a_6c_70,
+            Room::Sea | Room::Drop => continue,
             _ => 0x60_6a_6c,
         });
-        block(d, vec3(on.x, on.y, -0.25), vec3(on.right(), on.bottom(), 0.0), floor);
+        // A house's floor is a little over the ground it stands on.
+        block(d, vec3(on.x, on.y, -0.25), vec3(on.right(), on.bottom(), if which.is_inside() { 0.01 } else { 0.0 }), floor);
         if which.is_inside() {
             // A ceiling keeps the sky out, and lets the light by.
             let ceiling = (vec3(on.x, on.y, WALL), vec3(on.right(), on.bottom(), WALL + 0.2));
@@ -199,6 +209,16 @@ fn draw_place(d: &mut DrawList, ground: &Place, broken: &[bool], eye: Vec3, tick
                 }
             }
             Stuff::Water => sea(d, solid.low.y, tick),
+            Stuff::Drop => {}
+            // The seams between the logs.
+            Stuff::Log if size.z > 1.0 * M && size.x.max(size.y) > 0.8 * M => {
+                d.block(at, size, color);
+                let count = (size.z / (0.6 * M)) as i32;
+                for k in 1..=count {
+                    let up = vec3(at.x, at.y, solid.low.z * M + k as f32 * 0.6 * M);
+                    d.block(up, vec3(size.x + if size.x < size.y { 0.12 } else { 0.0 }, size.y + if size.x < size.y { 0.0 } else { 0.12 }, 0.34), Color::hex(0x5c_38_26)).no_shadow();
+                }
+            }
             // Ribs down its sides, and doors at its end.
             Stuff::Container(paint) => {
                 d.block(at, size, color);
@@ -246,6 +266,11 @@ fn draw_place(d: &mut DrawList, ground: &Place, broken: &[bool], eye: Vec3, tick
             Trim::Lamp => {
                 let out = dark && ground.room(hung.at.ground()).is_inside();
                 d.block(at, size, Color::hex(if out { 0x4a_4c_54 } else { 0xff_ea_c0 })).no_shadow().shine(if out { 0.0 } else { 1.0 });
+            }
+            Trim::Fire => {
+                let (lick, _) = trig::sin_cos(tick as f32 * 0.21 + hung.at.x * 9.0);
+                let size = vec3(size.x, size.y, size.z * (1.0 + lick * 0.22));
+                d.block(vec3(at.x, at.y, 0.2 * M + size.z / 2.0), size, Color::hex(if hung.size.z > 0.6 { 0xff_a0_38 } else { 0xff_d0_60 })).no_shadow().shine(1.0);
             }
             Trim::Carpet => {
                 d.block(at, size, Color::hex(0x8c_28_34)).no_shadow();
@@ -432,7 +457,7 @@ fn draw_fuses(d: &mut DrawList, world: &World) {
 fn draw_winch(d: &mut DrawList, world: &World, hangs: bool) {
     use crate::traps::Lamp;
     let winch = world.ground().spots.winch;
-    let front = if world.ground().spots.ground == Ground::Pier { 0.16 } else { -0.16 };
+    let front = if world.ground().spots.ground == Ground::Halden { -0.16 } else { 0.16 };
     d.block(winch.at_height(1.25) * M, vec3(0.42, 0.22, 0.5) * M, Color::hex(0x5a_60_66)).tag("winch", 0);
     let spin = if hangs { 0.4 } else { world.tick as f32 * if matches!(world.traps.lamp, Lamp::Falls { .. }) { 0.6 } else { 0.0 } };
     let crank = Turn3::about(vec3(0.0, 1.0, 0.0), spin);
@@ -472,8 +497,19 @@ pub fn draw_from(world: &World, from: Vec3, to: Vec3, angle: f32, d: &mut DrawLi
 fn draw_by(world: &World, seat: usize, camera: Camera3, d: &mut DrawList) {
     let ground = world.ground();
     let mood = &ground.spots.mood;
-    let horizon = if ground.spots.ground == Ground::Halden { world.tuning.bg_color } else { mood.horizon };
+    let storm = ground.spots.ground == Ground::Lodge && world.page().way == crate::pages::Way::Loud;
+    let (horizon, above) = match ground.spots.ground {
+        Ground::Halden => (world.tuning.bg_color, mood.above),
+        _ if storm => (Color::hex(0xb8_c0_ce), Color::hex(0x8c_98_ac)),
+        _ => (mood.horizon, mood.above),
+    };
     let eye = camera.from * (1.0 / M);
+    // Far over the valley on a clear day, and not across the yard in a storm.
+    let (near, far) = match ground.spots.ground {
+        _ if storm => (8.0, 46.0),
+        Ground::Lodge => (40.0, 190.0),
+        _ => (26.0, 70.0),
+    };
     // With the lamps out a room is as blue as the night, but no blacker than one can play in.
     let gloom = world.is_dark() && ground.room(eye.ground()).is_inside();
     let (warm, shade) = if gloom { (Color::rgba(22, 40, 92, 168), Color::rgba(8, 12, 38, 205)) } else { (mood.warm, mood.shade) };
@@ -482,11 +518,16 @@ fn draw_by(world: &World, seat: usize, camera: Camera3, d: &mut DrawList) {
         .light(mood.light)
         .soft()
         .tint(warm, shade)
-        .haze(horizon, 26.0 * M, 70.0 * M)
-        .sky(mood.above, horizon)
+        .haze(horizon, near * M, far * M)
+        .sky(above, horizon)
         .shadows(13.0 * M);
     draw_place(d, ground, &world.panes, eye, world.tick, world.is_dark());
-    crate::town::draw(d, ground, eye);
+    crate::town::draw(d, ground, eye, world.tick, storm);
+    if ground.spots.ground == Ground::Lodge {
+        let (thick, wind) = if storm { (300, 7.0) } else { (90, 0.7) };
+        crate::town::snowfall(d, ground, eye, world.tick, thick, wind);
+        draw_ride(d, world);
+    }
     draw_doors(d, world);
     draw_traps(d, world);
     draw_fuses(d, world);
@@ -647,6 +688,20 @@ fn draw_marksman(d: &mut DrawList, world: &World, clock: f32) {
         d.block((from + to) * (0.5 * M), vec3(way.length(), wide, wide) * M, Color::hex(0xff_30_28)).orient(turn).no_shadow().shine(1.0);
         d.block(to * M, vec3(0.09, 0.09, 0.09) * M, Color::hex(0xff_50_40)).no_shadow().shine(1.0);
     }
+}
+
+/// The helicopter: in over the valley, and down beside where the two wait.
+fn draw_ride(d: &mut DrawList, world: &World) {
+    let Some(left) = world.rides_in().filter(|left| *left < crate::pages::NEARS) else {
+        return;
+    };
+    // Fast at first and then slowly down.
+    let away = left as f32 / crate::pages::NEARS as f32;
+    let at = crate::lodge::LANDS.at_height(0.02) + vec3(8.0 * away * away, -70.0 * away * away, 26.0 * away.sqrt().min(1.0) * away);
+    let turn = Turn3::about_z(-2.2 + 0.9 * away) * Turn3::about(vec3(0.0, 1.0, 0.0), 0.22 * (away * (1.0 - away) * 4.0));
+    d.solid("helicopter", at * M).orient(turn).tag("helicopter", 0);
+    let mast = at * M + turn.apply(vec3(0.0, 0.0, 3.1 * M));
+    d.solid("rotor", mast).orient(turn * Turn3::about_z(world.tick as f32 * 0.7)).no_shadow();
 }
 
 /// The shield of one who has one: upright before them, let down to a side while

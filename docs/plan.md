@@ -172,6 +172,13 @@ A third page came with the second place:
 - **Night Ferry**, quiet. Casimir Roth ships people in steel boxes and is paid whether they arrive or not. He sails in seven minutes, and once he is aboard the page is void: a quiet page with a clock on it, where the first one gives all the time there is.
 - **Dead Freight**, loud. The gates are shut and a year of Viktor Hale's takings goes out. Kill him, drill the safe in the customs shed, and carry bags to a boat at the berth: four of them, one each at a time, and whoever has one is slow. Two fill the page and each more pays, so the two choose at the boat, with more coming all the while, whether to go back.
 
+## The third place
+
+**Kestrel Lodge**, a house of logs on a ledge over a valley, deep in snow and in daylight, so that no one takes it for either of the others: a great room with a fire, a dining room with a bar, a library, a reception, a kitchen, a suite, a terrace along the drop, pines to the west, and to the east the house of the cable car and a landing pad. This plan made it up as well, in the same night. Two pages:
+
+- **Cold Call**, quiet. Ottoline Krag sold a village walls against the snow and never built them. Each minute the guns on the ridge bring the snow down, and for two and a half seconds after no one hears a thing (`Spots::guns`), a loud gun and a broken window included. A line counts the last five seconds down. She leans on the wall over the valley at the end of the terrace, behind a stack of wood, and has a glass at the bar, a lamp over her and a suite to be alone in.
+- **Whiteout**, loud. The same house in a storm, with no one seeing far but the marksman. Kill Emil Stroud, drill the safe in the cable house and hold the pad for half a minute, until the helicopter is down.
+
 ## What comes after
 
 Not begun, and the owner's to choose: more pages for both places, a third place, things bought with the pay, and pages that may be done either way for a different price.

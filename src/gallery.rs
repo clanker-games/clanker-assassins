@@ -74,6 +74,7 @@ pub const SPOTS: Spots = Spots {
     ],
     // Over the street, over the yard and over the lane.
     nests: &[vec3(40.0, 46.6, 5.6), vec3(60.7, 15.0, 5.6), vec3(46.0, -0.6, 5.6)],
+    guns: None,
     tin: Some(TIN),
     glass: Some(GLASS_AT),
     stage: Stage { from: vec3(29.75, 40.5, 1.4), to: vec3(29.75, 34.0, 1.06), stand: vec3(30.02, 36.3, 0.03) },

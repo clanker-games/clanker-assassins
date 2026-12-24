@@ -72,6 +72,7 @@ pub const SPOTS: Spots = Spots {
     ],
     // Over the yard from the north and the east, and on the cab of the crane.
     nests: &[vec3(43.0, -0.6, 6.4), vec3(66.7, 26.0, 6.4), vec3(49.4, 31.5, 8.7)],
+    guns: None,
     tin: None,
     glass: None,
     edge: Some(RAIL),

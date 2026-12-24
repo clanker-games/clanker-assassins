@@ -1,7 +1,7 @@
 //! A place: its walls, its doors and what stands in it, all of it boxes, with what
 //! stops a step, what stops an eye or a shot, and the ways through it. It never
-//! changes in a match but for its doors, whose state is the world's. `gallery` and
-//! `pier` have each place's own. Lengths are meters: x to the east, y to the south,
+//! changes in a match but for its doors, whose state is the world's. `gallery` `gallery`, `pier`
+//! and `lodge` have each place's own.. Lengths are meters: x to the east, y to the south,
 //! z up.
 
 use std::cmp::Reverse;
@@ -12,7 +12,7 @@ use engine::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::cameras::Mount;
-use crate::{gallery, pier};
+use crate::{gallery, lodge, pier};
 
 /// Units of the scene a meter.
 pub const M: f32 = 8.0;
@@ -59,6 +59,11 @@ pub enum Stuff {
     Fence,
     /// The sea. No one walks on it, and it is drawn lower than it is.
     Water,
+    /// Logs, planks and snow, and what is past an edge, where there is nothing.
+    Log,
+    Pine,
+    Snow,
+    Drop,
 }
 
 /// A box that stands in the place.
@@ -132,28 +137,44 @@ pub enum Room {
     Boxes,
     Shed,
     Sea,
+    Drive,
+    Terrace,
+    Lookout,
+    Pines,
+    Pad,
+    LiftYard,
+    LiftHouse,
+    Great,
+    Dining,
+    Library,
+    Reception,
+    Kitchen,
+    Suite,
+    Drop,
 }
 
 impl Room {
     /// Whether a guest may be there while the house is open.
     pub fn is_public(self) -> bool {
         matches!(self, Room::Street | Room::Garden | Room::Foyer | Room::Hall | Room::West | Room::East | Room::Road
-            | Room::Tickets | Room::Waiting | Room::Quay | Room::Point)
+            | Room::Tickets | Room::Waiting | Room::Quay | Room::Point | Room::Drive | Room::Terrace | Room::Lookout | Room::Pines
+            | Room::Great | Room::Dining | Room::Library | Room::Reception)
     }
 
     /// Whether even those who work there keep out of it.
     pub fn is_private(self) -> bool {
-        matches!(self, Room::Office | Room::Guards | Room::Harbormaster)
+        matches!(self, Room::Office | Room::Guards | Room::Harbormaster | Room::Suite)
     }
 
     /// Open to all, even where the house is shut.
     pub fn is_street(self) -> bool {
-        matches!(self, Room::Street | Room::Road)
+        matches!(self, Room::Street | Room::Road | Room::Drive)
     }
 
     pub fn is_inside(self) -> bool {
         !matches!(self, Room::Street | Room::Garden | Room::Lane | Room::Yard | Room::Road | Room::Service | Room::Quay
-            | Room::Point | Room::Berth | Room::Boxes | Room::Sea)
+            | Room::Point | Room::Berth | Room::Boxes | Room::Sea | Room::Drive | Room::Terrace | Room::Lookout | Room::Pines
+            | Room::Pad | Room::LiftYard | Room::Drop)
     }
 
     pub fn name(self) -> &'static str {
@@ -182,6 +203,20 @@ impl Room {
             Room::Boxes => "the yard",
             Room::Shed => "the customs shed",
             Room::Sea => "the sea",
+            Room::Drive => "the drive",
+            Room::Terrace => "the terrace",
+            Room::Lookout => "the lookout",
+            Room::Pines => "the pines",
+            Room::Pad => "the landing pad",
+            Room::LiftYard => "the lift yard",
+            Room::LiftHouse => "the lift house",
+            Room::Great => "the great room",
+            Room::Dining => "the dining room",
+            Room::Library => "the library",
+            Room::Reception => "the reception",
+            Room::Kitchen => "the kitchen",
+            Room::Suite => "the suite",
+            Room::Drop => "the drop",
         }
     }
 }
@@ -199,6 +234,7 @@ pub struct Spot {
 pub enum Ground {
     Halden,
     Pier,
+    Lodge,
 }
 
 /// The room where a mark is alone, and where whoever minds him waits meanwhile.
@@ -264,6 +300,9 @@ pub struct Spots {
     pub cameras: &'static [Mount],
     /// Balconies over the lot, by the middle of their floors.
     pub nests: &'static [Vec3],
+    /// How often the guns on the ridge bring the snow down, over which no one hears a
+    /// thing, where there are any.
+    pub guns: Option<u32>,
     pub tin: Option<Vec2>,
     pub glass: Option<Vec3>,
     pub stage: Stage,
@@ -286,6 +325,8 @@ pub enum Trim {
     Picture(u8),
     Frame,
     Lamp,
+    /// A tongue of a fire.
+    Fire,
     Carpet,
     Skirting,
     Line,
@@ -434,9 +475,12 @@ impl Building {
 
 /// The place `ground`, made once and the same for everyone.
 pub fn place(ground: Ground) -> &'static Place {
-    static PLACES: OnceLock<[Place; 2]> = OnceLock::new();
+    static PLACES: OnceLock<[Place; 3]> = OnceLock::new();
     &PLACES.get_or_init(|| {
-        [Place::new(gallery::SPOTS, gallery::build()), Place::new(pier::SPOTS, pier::build())]
+        [
+            Place::new(gallery::SPOTS, gallery::build()), Place::new(pier::SPOTS, pier::build()),
+            Place::new(lodge::SPOTS, lodge::build()),
+        ]
     })[ground as usize]
 }
 
