@@ -53,7 +53,7 @@ fn every_page_has_stamps_worth_coming_back_for() {
         assert_eq!(stamps(page, &worst, Odds::Fair), 0, "{}", page.name);
         assert_eq!(page.feats.contains(&Feat::Unseen), page.way == Way::Quiet);
     }
-    assert_eq!(EVERY, 28);
+    assert_eq!(EVERY, 32);
 }
 
 /// What two bots who know the pages get, so that no stamp is out of anyone's reach.

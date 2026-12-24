@@ -277,6 +277,11 @@ impl Bot {
         if page.way == Way::Quiet && !hot && player.drawn && player.reload == 0 && ordered.is_none() {
             return self.tap(world, Input::NONE, DRAW);
         }
+        if player.dragging == Some(0) && page.alive {
+            // Whoever is wanted alive goes to the car, and is seen to have got there.
+            let called = self.order.is_none();
+            return if called { self.lets_go(player) } else { self.walk(world, player, page.exit.center(), false) };
+        }
         if player.dragging.is_some() {
             // Where they can get to with it, and by the way there is.
             if self.bin.is_none() {

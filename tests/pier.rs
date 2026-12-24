@@ -307,3 +307,38 @@ fn who_is_left_of_two_hears_of_it_and_runs() {
     run(&mut world, [Input::NONE; 2], steps(30.0));
     assert!(matches!(world.phase, Phase::Over { why: Some(_), .. }));
 }
+
+/// The one page whose name has to live.
+#[test]
+fn who_is_wanted_alive_is_put_out_and_brought_to_the_car() {
+    const PASSAGE: u8 = 7;
+    let mut world = alone(PASSAGE, RAIL - vec2(0.0, 1.0), SOUTH);
+    (world.people[0].pos, world.people[0].heading) = (RAIL, SOUTH);
+    // Not over the edge, which would be the end of her.
+    assert_eq!(world.task(0), Some(Task::Subdue { person: 0 }));
+    let hold = [Input::NONE.holding(USE), Input::NONE];
+    run(&mut world, hold, Task::Subdue { person: 0 }.takes() + 4);
+    assert!(world.people[0].sleeps() && !world.tally.mark);
+    run(&mut world, [Input::NONE; 2], 60);
+    assert_eq!(world.task(0), Some(Task::Grab { person: 0 }), "and no one is asked to finish it");
+    run(&mut world, hold, Task::Grab { person: 0 }.takes() + 4);
+    run(&mut world, [Input::NONE; 2], 2);
+    assert_eq!(world.players[0].as_ref().and_then(|player| player.dragging), Some(0));
+    // No bin takes her.
+    world.players[0].as_mut().expect("one plays").pos = world.ground().spots.bins[1].at + vec2(0.9, 0.0);
+    assert_eq!(world.task(0), Some(Task::Drop));
+    let car = world.page().exit.center();
+    for player in world.players.iter_mut().flatten() {
+        player.pos = car;
+    }
+    let events = run(&mut world, [Input::NONE; 2], 2);
+    assert!(events.iter().any(|event| matches!(event, Event::BagAway { .. })));
+    assert!(world.tally.mark && world.people[0].hidden);
+    run(&mut world, [Input::NONE; 2], steps(2.0));
+    assert!(matches!(world.phase, Phase::Over { why: None, .. }), "{:?}", world.phase);
+
+    let mut world = alone(PASSAGE, vec2(9.0, 5.0), SOUTH);
+    world.people[0].put_down(true, vec2(9.0, 5.0));
+    run(&mut world, [Input::NONE; 2], 1);
+    assert!(matches!(world.phase, Phase::Over { why: Some(_), .. }), "{:?}", world.phase);
+}

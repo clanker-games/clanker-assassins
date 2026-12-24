@@ -14,6 +14,7 @@ v0.3, dated today, and commits nothing. -->
 - A second place, Pier Nine at first light, with two pages. Night Ferry is quiet, with a clock: Casimir Roth sails in seven minutes. Dead Freight is loud: drill the safe in the customs shed and carry the bags to the boat, one each at a time. Two will do, four pay best.
 - A third place, Kestrel Lodge in the snow, with two pages. Cold Call is quiet: each minute the guns on the ridge bring the snow down, and while it rolls no one hears a shot. Whiteout is loud: drill the safe, then hold the pad until the helicopter lands.
 - Double Entry, another quiet page, has two names on it. Take both at one time: twenty seconds after the first, the other hears of it and is gone.
+- Safe Passage, back at the pier, wants its name alive: put Livia Sorn out, and drag her past the windows to the car. Whoever drags has no hand free, so the other clears the way. Dead she is worth nothing.
 - Roth can have bad luck too: he leans on a rail over the sea, and he stands under a crane.
 - Eight guns, each good at something: the dart pistol puts people out and kills no one, the shotgun clears a doorway, the long rifle goes through one into the next.
 - Throw a rock and the nearest guard goes to see what fell. It breaks windows, and to a head it leaves him open from any side.
@@ -55,7 +56,7 @@ v0.3, dated today, and commits nothing. -->
 - The first time something matters, a line says what to do about it, and goes once it is done.
 - Point something out to your friend (V, or use while you aim on a gamepad): a guard, a door, a way. You both see it.
 - The book remembers from one evening to the next: your kits and clothes, and the best each page has paid. A match with a friend online starts from a fresh book and keeps nothing yet.
-- Each page has four stamps to earn, such as Never made out, Bad luck, Sidearms only or Inside two minutes: 28 in all.
+- Each page has four stamps to earn, such as Never made out, Bad luck, Sidearms only or Inside two minutes: 32 in all.
 - A throw shows where it will land and which guard will go.
 
 ## Fixes

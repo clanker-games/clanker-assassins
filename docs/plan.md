@@ -180,6 +180,10 @@ A third page came with the second place:
 - **Night Ferry**, quiet. Casimir Roth ships people in steel boxes and is paid whether they arrive or not. He sails in seven minutes, and once he is aboard the page is void: a quiet page with a clock on it, where the first one gives all the time there is.
 - **Dead Freight**, loud. The gates are shut and a year of Viktor Hale's takings goes out. Kill him, drill the safe in the customs shed, and carry bags to a boat at the berth: four of them, one each at a time, and whoever has one is slow. Two fill the page and each more pays, so the two choose at the boat, with more coming all the while, whether to go back.
 
+A third page came last, made up in the same night:
+
+- **Safe Passage**, quiet, and the one page whose name has to live (`Page::alive`). Livia Sorn kept Roth's books and can say who paid. She goes to the end of the quay to be let alone; put out there, she is dragged down the west side of the house, past the windows of two halls, to the car. One guard walks that side, so one of the two sees to him while the other waits for her, and then says when no one looks out. A body does not go through a window nor into a bin on the way, and a death voids the page. At the car she is in it, whoever has her by the arms.
+
 ## The third place
 
 **Kestrel Lodge**, a house of logs on a ledge over a valley, deep in snow and in daylight, so that no one takes it for either of the others: a great room with a fire, a dining room with a bar, a library, a reception, a kitchen, a suite, a terrace along the drop, pines to the west, and to the east the house of the cable car and a landing pad. This plan made it up as well, in the same night. Two pages:

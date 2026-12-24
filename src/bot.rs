@@ -339,6 +339,9 @@ impl Bot {
         if world.page().twins.is_some() {
             return self.both(world, player);
         }
+        if world.page().alive {
+            return self.bring(world, player);
+        }
         if let Some(asleep) = world.people.first().filter(|person| person.sleeps() && !world.tally.mark && !person.hidden) {
             return self.work(world, player, asleep.pos, asleep.pos, |task| matches!(task, Task::Finish { .. }));
         }
@@ -419,6 +422,61 @@ impl Bot {
             return self.walk(world, player, at.by, false);
         }
         Self::turn(world, player, at.faces, 0.0)
+    }
+
+    /// One name, alive: a hand on her where she is let alone, and down the west side to
+    /// the car, while the other sees to the guard who walks there.
+    fn bring(&mut self, world: &World, player: &Player) -> Input {
+        let (ground, mark, exit) = (world.ground(), &world.people[0], world.page().exit.center());
+        if world.tally.mark {
+            return self.walk(world, player, exit, world.alarm.is_some());
+        }
+        let takes = self.seat == 1 || hands(world) == 1;
+        if player.dragging == Some(0) {
+            // Past each window, and round the corner, only while no one looks that way.
+            let seen = |spot: Vec2| {
+                world.people.iter().any(|person| {
+                    person.is_up() && person.pos.distance(spot) < if person.kind.is_armed() { 24.0 } else { 14.0 }
+                        && wrapped((spot - person.pos).angle() - person.heading).abs() < 1.5
+                        && shows(ground, &world.leaves, person.eye(), spot, 1.5)
+                })
+            };
+            let waits = [33.0, 28.0, 19.6, 13.4].iter().any(|&stop| {
+                (stop - 0.4..stop + 0.6).contains(&player.pos.y) && [2.0, 4.0, 6.0, 8.0].iter().any(|ahead| seen(vec2(2.0, stop - ahead)))
+            });
+            if waits && player.pos.x < 5.0 {
+                return Input::NONE;
+            }
+            return self.walk(world, player, exit, false);
+        }
+        // First whoever walks the west side, from behind where he stops, and into the bin.
+        let bin = ground.spots.bins[1].at;
+        if player.dragging.is_some() {
+            return self.work(world, player, bin, bin, |task| matches!(task, Task::Hide { .. }));
+        }
+        let walks = &world.people[1];
+        if (self.seat == 0 || hands(world) == 1) && !walks.hidden && world.alarm.is_none() && mark.is_up() {
+            if walks.is_down() {
+                return self.work(world, player, walks.pos, walks.pos, |task| task == Task::Grab { person: 1 });
+            }
+            if walks.is_unaware() && walks.way.is_empty() && walks.pos.x < 4.0 && walks.wait > 90 || player.doing.is_some() {
+                let behind = walks.pos - Vec2::from_angle(walks.heading) * 0.9;
+                return self.work(world, player, behind, walks.pos, |task| matches!(task, Task::Subdue { .. }));
+            }
+            return self.walk(world, player, vec2(5.6, 8.6), false);
+        }
+        if mark.sleeps() && mark.dragged.is_none() && takes {
+            return self.work(world, player, mark.pos, mark.pos, |task| task == Task::Grab { person: 0 });
+        }
+        let rail = ground.spots.edge.unwrap_or(mark.pos);
+        if takes {
+            if mark.is_up() && mark.pos.distance(rail) < 0.8 && mark.way.is_empty() {
+                let behind = mark.pos - Vec2::from_angle(mark.heading) * 0.9;
+                return self.work(world, player, behind, mark.pos, |task| matches!(task, Task::Subdue { .. }));
+            }
+            return self.walk(world, player, vec2(1.4, 31.4), false);
+        }
+        self.walk(world, player, vec2(6.4, 9.6), false)
     }
 
     /// Two names, one to each of the two, and a hand on both at one time.

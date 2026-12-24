@@ -100,7 +100,7 @@ impl World {
             Trap::Glass => quiet && spots.glass.is_some() && has && !self.traps.glass && !self.tally.mark,
             Trap::Winch => self.traps.lamp == Lamp::Up,
             Trap::Fuses => self.dark == 0,
-            Trap::Edge => quiet && !self.tally.mark,
+            Trap::Edge => quiet && !self.tally.mark && !self.page().alive,
         }
     }
 
@@ -167,7 +167,8 @@ impl World {
     pub(crate) fn to_push(&self, seat: usize) -> Option<u8> {
         let (edge, player) = (self.ground().spots.edge?, self.player(seat)?);
         let k = self.people.iter().position(|person| {
-            person.is_unaware() && person.pos.distance(edge) < 1.3 && person.pos.distance(player.pos) < 1.5
+            // Not one who is wanted alive.
+            (person.kind != Kind::Mark || !self.page().alive) && person.is_unaware() && person.pos.distance(edge) < 1.3 && person.pos.distance(player.pos) < 1.5
                 && person.speed < 0.2 && wrapped((player.pos - person.pos).angle() - person.heading).abs() > BEHIND
         })?;
         Some(k as u8)

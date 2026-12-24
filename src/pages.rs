@@ -64,6 +64,8 @@ pub struct Page {
     /// Two names in place of one, who are the first two of the roles: once one is dead
     /// the other hears of it before long, and runs.
     pub twins: Option<[&'static str; 2]>,
+    /// The name is wanted alive: put out, and brought to where the two leave.
+    pub alive: bool,
 }
 
 /// How long that takes, and how long where one plays alone.
@@ -212,6 +214,34 @@ const FERRY: &[Role] = &[
     role(Kind::Guest, 5, &[stop(9.0, 18.8, WEST, 12.0), stop(12.2, 33.6, SOUTH, 30.0)], 0),
 ];
 
+const SORN: &[Stop] = &[
+    stop(28.4, 15.4, NORTH, 24.0),
+    stop(23.5, 23.6, EAST, 10.0),
+    stop(2.2, 35.3, SOUTH, 34.0),
+    stop(8.2, 17.0, WEST, 9.0),
+    stop(20.0, 32.2, SOUTH, 12.0),
+];
+
+/// A month on: Sorn, who waits for the boat, six guards, four who work there and four
+/// who wait. The first of the guards walks the road and the west side.
+const MORNING: &[Role] = &[
+    role(Kind::Mark, 8, SORN, 4),
+    role(Kind::Guard, 1, &[stop(24.0, 10.6, WEST, 9.0), stop(8.4, 10.4, WEST, 10.0), stop(2.6, 12.0, SOUTH, 9.0), stop(2.6, 21.0, NORTH, 6.0)], 0),
+    role(Kind::Guard, 2, &[stop(12.8, 18.4, EAST, 14.0), stop(11.6, 14.4, EAST, 14.0)], 0),
+    role(Kind::Guard, 0, &[stop(20.6, 24.4, EAST, 11.0), stop(28.0, 28.1, SOUTH, 9.0), stop(22.4, 21.8, EAST, 10.0)], 0),
+    role(Kind::Guard, 1, &[stop(35.1, 30.2, WEST, 22.0), stop(29.6, 31.2, EAST, 14.0)], 0),
+    role(Kind::Guard, 2, &[stop(41.6, 20.8, EAST, 8.0), stop(63.2, 26.8, WEST, 8.0), stop(54.6, 15.6, WEST, 9.0), stop(42.6, 5.6, SOUTH, 8.0)], 0),
+    role(Kind::Clerk, 0, &[stop(5.3, 16.6, EAST, ALWAYS)], 0),
+    role(Kind::Clerk, 1, &[stop(26.0, 25.2, WEST, ALWAYS)], 0),
+    role(Kind::Clerk, 2, &[stop(20.2, 15.4, NORTH, 26.0), stop(22.4, 17.4, SOUTH, 14.0)], 0),
+    role(Kind::Clerk, 3, &[stop(50.0, 30.6, SOUTH, 20.0), stop(45.6, 26.4, WEST, 15.0)], 0),
+    role(Kind::Guard, 0, &[stop(44.8, 33.2, EAST, 10.0), stop(61.4, 33.4, WEST, 9.0), stop(63.8, 28.0, NORTH, 8.0)], 0),
+    role(Kind::Guest, 0, &[stop(9.4, 24.6, EAST, 30.0), stop(13.4, 27.4, EAST, 16.0)], 0),
+    role(Kind::Guest, 2, &[stop(18.0, 34.4, SOUTH, 30.0), stop(18.4, 27.6, SOUTH, 20.0)], 0),
+    role(Kind::Guest, 3, &[stop(18.0, 24.4, EAST, 26.0), stop(14.0, 15.6, NORTH, 14.0)], 0),
+    role(Kind::Guest, 5, &[stop(24.2, 33.6, SOUTH, 26.0), stop(23.0, 28.2, WEST, 14.0)], 0),
+];
+
 const HALE: &[Stop] = &[stop(58.4, 7.4, NORTH, 24.0), stop(54.0, 10.6, EAST, 14.0), stop(57.6, 15.8, SOUTH, 12.0)];
 
 /// With the gates shut: Hale, nine of his own, and two who load his boat.
@@ -283,7 +313,7 @@ const STORM: &[Role] = &[
 pub const ROLLS: u32 = steps(2.5);
 pub const NEARS: u32 = steps(9.0);
 
-pub const PAGES: [Page; 7] = [
+pub const PAGES: [Page; 8] = [
     Page {
         name: "PRIVATE VIEW",
         ground: Ground::Halden,
@@ -310,6 +340,7 @@ pub const PAGES: [Page; 7] = [
         loot: NOTHING,
         feats: [Feat::Unseen, Feat::Luck, Feat::Own, Feat::Quick(2)],
         twins: None,
+        alive: false,
     },
     Page {
         name: "CLOSING TIME",
@@ -337,6 +368,7 @@ pub const PAGES: [Page; 7] = [
         loot: Loot { count: 1, least: 1, name: "case" },
         feats: [Feat::Stood, Feat::Sidearms, Feat::Quick(5), Feat::Hard],
         twins: None,
+        alive: false,
     },
     Page {
         name: "NIGHT FERRY",
@@ -364,6 +396,7 @@ pub const PAGES: [Page; 7] = [
         loot: NOTHING,
         feats: [Feat::Unseen, Feat::Luck, Feat::NoShot, Feat::Quick(3)],
         twins: None,
+        alive: false,
     },
     Page {
         name: "DEAD FREIGHT",
@@ -391,6 +424,7 @@ pub const PAGES: [Page; 7] = [
         loot: Loot { count: 4, least: 2, name: "bag" },
         feats: [Feat::All, Feat::Stood, Feat::Quick(5), Feat::Hard],
         twins: None,
+        alive: false,
     },
     Page {
         name: "DOUBLE ENTRY",
@@ -418,6 +452,7 @@ pub const PAGES: [Page; 7] = [
         loot: NOTHING,
         feats: [Feat::Unseen, Feat::NoShot, Feat::Own, Feat::Quick(2)],
         twins: Some(["Ilse Marr", "Anton Marr"]),
+        alive: false,
     },
     Page {
         name: "COLD CALL",
@@ -445,6 +480,7 @@ pub const PAGES: [Page; 7] = [
         loot: NOTHING,
         feats: [Feat::Unseen, Feat::Luck, Feat::Own, Feat::Hard],
         twins: None,
+        alive: false,
     },
     Page {
         name: "WHITEOUT",
@@ -472,6 +508,35 @@ pub const PAGES: [Page; 7] = [
         loot: Loot { count: 1, least: 1, name: "case" },
         feats: [Feat::Stood, Feat::Sidearms, Feat::Quick(5), Feat::Hard],
         twins: None,
+        alive: false,
+    },
+    Page {
+        name: "SAFE PASSAGE",
+        ground: Ground::Pier,
+        way: Way::Quiet,
+        mark: "Livia Sorn",
+        hour: "Pier Nine, a month after the ferry",
+        asks: [
+            "She kept the books of the man who shipped",
+            "the boxes, and can say who paid. Put her",
+            "out, bring her to the car, and leave her",
+            "breathing. Dead she is worth nothing.",
+        ],
+        word: "She goes to the end of the quay to be let alone. From there the west side of the house leads to the road, and one guard walks it. Whoever drags has no hand free.",
+        talk: ["Is that boat never ready?", "I only wrote it down.", "They said I would be safe.", "It is cold out here."],
+        roles: MORNING,
+        extra: role(Kind::Guard, 0, &[stop(22.0, 31.0, WEST, 12.0), stop(14.4, 30.6, EAST, 14.0)], 0),
+        starts: [(vec2(9.4, 5.2), 1.2), (vec2(11.0, 4.4), 1.4)],
+        exit: pier::CAR,
+        exit_name: "the car",
+        refuge: pier::GANGWAY,
+        shut: false,
+        sails: None,
+        ride: None,
+        loot: NOTHING,
+        feats: [Feat::Unseen, Feat::NoShot, Feat::Own, Feat::Quick(4)],
+        twins: None,
+        alive: true,
     },
 ];
 
@@ -567,7 +632,7 @@ pub struct Tally {
 impl Tally {
     /// The best there is of a page.
     pub fn best(page: &Page) -> Tally {
-        Tally { mark: true, loot: page.loot.count, mishap: page.way == Way::Quiet, ..Tally::default() }
+        Tally { mark: true, loot: page.loot.count, mishap: page.way == Way::Quiet && !page.alive, ..Tally::default() }
     }
 }
 
@@ -590,7 +655,13 @@ pub fn pay(page: &Page, tally: &Tally) -> Vec<Line> {
     let (guards, bystanders) = (i32::from(tally.guards), i32::from(tally.bystanders));
     match page.way {
         Way::Quiet => {
-            add(if page.twins.is_some() { "Both names on the page" } else { "The name on the page" }, if tally.mark { 60_000 } else { 0 });
+            let what = match (page.alive, page.twins) {
+                (true, _) => "The name, breathing",
+                (_, Some(_)) => "Both names on the page",
+                _ => "The name on the page",
+            };
+            // No bad luck pays more where she has to live.
+            add(what, if !tally.mark { 0 } else if page.alive { 70_000 } else { 60_000 });
             add("No alarm", if tally.alarm { 0 } else { 20_000 });
             add("Nobody found", if tally.found == 0 { 10_000 } else { 0 });
             add("No one else dead", if guards + bystanders == 0 { 10_000 } else { 0 });

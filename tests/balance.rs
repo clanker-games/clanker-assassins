@@ -15,6 +15,7 @@ const FREIGHT: u8 = 3;
 const MARRS: u8 = 4;
 const PARTY: u8 = 5;
 const STORM: u8 = 6;
+const PASSAGE: u8 = 7;
 const SEEDS: u64 = 12;
 /// Ten minutes, in steps: longer than any page takes.
 const LONG: u32 = 60 * 600;
@@ -87,7 +88,7 @@ fn two_fill_the_loud_pages_through_whoever_comes() {
 
 #[test]
 fn shooting_through_a_quiet_page_does_not_fill_it() {
-    for (page, seed) in [QUIET, FERRY, MARRS, PARTY].into_iter().flat_map(|page| (1..=SEEDS).map(move |seed| (page, seed))) {
+    for (page, seed) in [QUIET, FERRY, MARRS, PARTY, PASSAGE].into_iter().flat_map(|page| (1..=SEEDS).map(move |seed| (page, seed))) {
         let came = came(page, seed, [Style::Wild; 2]);
         assert!(paid(&came.world).is_err(), "page {page}, seed {seed} paid {:?}", paid(&came.world));
     }
@@ -102,7 +103,7 @@ fn both_pay_the_same_at_best_and_take_about_as_long() {
         let steps: u32 = (1..=SEEDS).map(|seed| came(page, seed, [Style::Asked; 2]).world.tally.steps).sum();
         steps as f32 / SEEDS as f32
     };
-    for (quiet, loud) in [(QUIET, LOUD), (FERRY, FREIGHT), (PARTY, STORM)] {
+    for (quiet, loud) in [(QUIET, LOUD), (FERRY, FREIGHT), (PARTY, STORM), (PASSAGE, FREIGHT)] {
         let (quiet, loud) = (time(quiet), time(loud));
         assert!(quiet < loud * 2.0 && loud < quiet * 2.0, "{} s and {} s", quiet / 60.0, loud / 60.0);
     }
@@ -123,7 +124,7 @@ fn each_more_who_die_cost_a_quiet_page_dear_and_the_third_voids_it() {
 
 #[test]
 fn one_alone_can_fill_a_quiet_page() {
-    for page in [QUIET, FERRY, MARRS, PARTY] {
+    for page in [QUIET, FERRY, MARRS, PARTY, PASSAGE] {
         let filled = (1..=SEEDS).filter(|&seed| paid(&came(page, seed, [Style::Away, Style::Asked]).world).is_ok()).count();
         assert!(filled as u64 * 2 >= SEEDS, "page {page}: {filled} of {SEEDS}");
     }

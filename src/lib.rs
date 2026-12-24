@@ -417,6 +417,10 @@ impl World {
 
     /// Whether the page's names are dead, and whether one of two has yet to hear.
     fn count_marks(&mut self) {
+        if self.page().alive {
+            // `judge` sees to it.
+            return;
+        }
         let left = self.marks_left().count();
         self.tally.mark = left == 0;
         if left == 1 && self.page().twins.is_some() && self.hears.is_none() {
@@ -654,6 +658,9 @@ impl World {
             way.length() < reach && (way.length() < 0.7 || way.normalized().dot(ahead) > 0.25)
         };
         if player.dragging.is_some() {
+            if self.page().alive && player.dragging == Some(0) {
+                return Some(Task::Drop);
+            }
             let bin = self.ground().spots.bins.iter().position(|bin| bin.at.distance(at) < 2.1);
             return Some(bin.map_or(Task::Drop, |bin| Task::Hide { bin: bin as u8 }));
         }
@@ -687,7 +694,7 @@ impl World {
         {
             return Some(Task::Shove { person });
         }
-        if let Some(person) = nearest(&|person| person.kind == Kind::Mark && person.sleeps() && !self.tally.mark, 1.6) {
+        if let Some(person) = nearest(&|person| person.kind == Kind::Mark && person.sleeps() && !self.tally.mark && !self.page().alive, 1.6) {
             return Some(Task::Finish { person });
         }
         let ground = self.ground();
@@ -725,6 +732,10 @@ impl World {
         });
         if let Some(thing) = bag {
             return Some(Task::Fill { thing: thing as u8 });
+        }
+        // Whoever is to be brought along comes before what else lies there.
+        if self.page().alive && self.people.first().is_some_and(|mark| mark.sleeps() && !mark.hidden && mark.dragged.is_none() && near(mark.pos, 1.7)) {
+            return Some(Task::Grab { person: 0 });
         }
         let body = nearest(&|person| person.is_body() && person.dragged.is_none() && person.fall >= 1.0, 1.7)
             .filter(|_| self.page().way == Way::Quiet);
@@ -849,8 +860,9 @@ impl World {
                 }
             }
             Task::Subdue { person: id } => {
+                let alive = PAGES[self.page as usize % PAGES.len()].alive;
                 let person = &mut self.people[id as usize];
-                let dead = person.kind == Kind::Mark;
+                let dead = person.kind == Kind::Mark && !alive;
                 person.put_down(dead, at);
                 // Let down softly, on their face.
                 person.onto = 1.0;
@@ -1572,6 +1584,22 @@ impl World {
         self.tally.loot = self.cases.iter().filter(away).count() as u8;
         if let Some(why) = void(page.way, &self.tally) {
             return self.end(Some(why), events);
+        }
+        if page.alive && !self.tally.mark {
+            if self.people[0].is_dead() {
+                return self.end(Some("DEAD, AND WORTH NOTHING"), events);
+            }
+            // Whoever sleeps and is at the car is as good as in it.
+            let by = self.people[0].dragged;
+            let there = by.and_then(|by| self.player(usize::from(by))).is_some_and(|player| within(page.exit, player.pos));
+            if self.people[0].sleeps() && (there || within(page.exit, self.people[0].pos)) {
+                self.tally.mark = true;
+                (self.people[0].hidden, self.people[0].dragged) = (true, None);
+                for player in self.players.iter_mut().flatten().filter(|player| player.dragging == Some(0)) {
+                    player.dragging = None;
+                }
+                events.push(Event::BagAway { by: by.unwrap_or(0) });
+            }
         }
         if escaped && !self.tally.mark {
             return self.end(Some("THE NAME ON THE PAGE GOT AWAY"), events);

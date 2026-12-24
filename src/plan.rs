@@ -134,6 +134,9 @@ pub fn draw(world: &World, seat: usize, d: &mut DrawList) {
     if world.phase == Phase::On {
         // Whom one of the two sees or has marked, and no one else.
         let seen = |at: Vec3| world.left().any(|(_, player)| ground.sees(player.eye(), at, &world.leaves));
+        if let Some(mark) = world.people.first().filter(|mark| page.alive && mark.sleeps() && !mark.hidden) {
+            spot(d, on(mark.pos), 5.0, GREEN);
+        }
         for person in world.people.iter().filter(|person| person.is_up()) {
             if person.marked == 0 && !seen(person.pos.at_height(1.4)) {
                 continue;

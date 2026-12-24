@@ -511,7 +511,12 @@ fn marks(world: &World, seat: usize, player: &Player, camera: &Camera3, d: &mut 
         pin(nest + vec3(0.0, 0.0, 2.1), &format!("marksman {}", far(nest.ground())), RED, false);
     }
     let page = world.page();
-    if world.done() {
+    let sleeps = page.alive && world.people.first().is_some_and(|mark| mark.sleeps());
+    if sleeps && !world.tally.mark && player.dragging != Some(0) {
+        let at = world.people[0].pos;
+        pin(at.at_height(0.8), &format!("{} {}", page.mark, far(at)), GREEN, false);
+    }
+    if world.done() || sleeps {
         let out = page.exit.center();
         if !page.exit.contains(player.pos) {
             pin(out.at_height(1.2), &format!("{} {}", page.exit_name, far(out)), GREEN, false);
@@ -546,6 +551,12 @@ fn asked(world: &World, player: &Player, d: &mut DrawList) {
                 if let (Some(hears), Some((k, _)), false) = (world.hears, world.marks_left().next(), world.tally.mark) {
                     let text = if hears == 0 { format!("{} has heard, and runs", names[k]) } else { format!("{} hears of it in {}", names[k], hears.div_ceil(60)) };
                     lines.push((text, false));
+                }
+            } else if page.alive {
+                let out = world.tally.mark || world.people.first().is_some_and(|mark| mark.sleeps());
+                lines.push((format!("Put {} out, alive", page.mark), out));
+                if out {
+                    lines.push((format!("Bring her to {}", page.exit_name), world.tally.mark));
                 }
             } else {
                 lines.push((format!("{}, and no one else", page.mark), world.tally.mark));
@@ -677,7 +688,7 @@ fn hand(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
     let what = match task {
         Task::Revive { seat } => format!("bring {} back", NAMES[seat as usize % 2]),
         Task::Subdue { person: id } => {
-            let dead = world.people.get(id as usize).is_some_and(|person| person.kind == Kind::Mark);
+            let dead = !world.page().alive && world.people.get(id as usize).is_some_and(|person| person.kind == Kind::Mark);
             format!("{} {}", if dead { "kill" } else { "put out" }, person(id))
         }
         Task::Shove { person: id } => format!("shove {}", person(id)),
