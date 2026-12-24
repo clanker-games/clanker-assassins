@@ -293,7 +293,7 @@ impl World {
     /// Those on `kind`'s side of a noise, for the sights: how many would come.
     pub fn hears_rock(&self, at: Vec2) -> usize {
         (self.people.iter())
-            .filter(|person| person.kind.is_armed() && person.kind != Kind::Mark && person.is_unaware())
+            .filter(|person| person.kind.is_armed() && person.kind != Kind::Mark && person.is_unaware() && !matches!(person.mind, Mind::Answer { .. }))
             .filter(|person| person.pos.distance(at) < ROCK_HEARD)
             .count()
     }

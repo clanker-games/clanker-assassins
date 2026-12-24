@@ -280,7 +280,7 @@ pub fn throw(world: &World, seat: usize, player: &Player, camera: &Camera3, d: &
     if gear == Gear::Rock {
         let goes = world.drawn_by(end.ground(), crate::things::ROCK_HEARD);
         said = match world.hears_rock(end.ground()) {
-            0 => "no guard hears it".to_string(),
+            0 => "no guard comes for it".to_string(),
             _ if goes.is_none() => "they know that one by now".to_string(),
             1 => "one guard hears it, and goes".to_string(),
             count => format!("{count} hear it, the nearest goes"),
