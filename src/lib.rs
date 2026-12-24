@@ -32,6 +32,7 @@ pub mod belt;
 pub mod bot;
 pub mod cameras;
 pub mod dark;
+pub mod dress;
 pub mod figure;
 pub mod fires;
 pub mod gallery;
@@ -2022,6 +2023,7 @@ impl Game for World {
     const ASSETS: &'static [AssetFile<'static>] = &[
         AssetFile { name: "palette.txt", bytes: include_bytes!("../assets/palette.txt") },
         AssetFile { name: "people.mesh", bytes: include_bytes!("../assets/people.mesh") },
+        AssetFile { name: "props.mesh", bytes: include_bytes!("../assets/props.mesh") },
         AssetFile { name: "sounds.toml", bytes: include_bytes!("../assets/sounds.toml") },
     ];
 

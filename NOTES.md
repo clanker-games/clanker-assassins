@@ -9,6 +9,13 @@ v0.3, dated today, and commits nothing. -->
 
 # Next
 
+## Look
+
+- The gallery, the pier and the lodge are furnished: panelled and papered walls, laid floors, beams and lamps overhead, curtains, bookcases, paintings each of its own, a kitchen with its pots and a bar with its bottles.
+- Outside there are stone fronts, awnings and signs, a garden of hedges and ivy, a harbor with a ferry and cranes, and a lodge of logs with snow on its roof and icicles under it.
+- Doors have panels and handles, and a locked one is darker.
+- A few new things to crouch behind or walk round: potted plants, oil drums on the pier, and furniture in the lodge's suite.
+
 ## Training
 
 - Nineteen training rooms, one small place for each thing you can do: walking and doors, the guns, locks and windows, keeping out of sight, taking a guard from behind, rocks, quiet gear, borrowed clothes, cameras and lamps, bad luck, the guns on the ridge, two names, a name alive, loud gear, the drill, fires and bags, those who come, getting back on your feet, and pointing things out.

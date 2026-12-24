@@ -89,40 +89,60 @@ fn tree(d: &mut DrawList, at: Vec2, scale: f32, k: usize) {
 
 /// The floors over a building's rooms, which no one goes to: from corner to corner on
 /// the ground, how high they are, and how far either way of the middle of the south side
-/// no window is, for a sign.
-fn upper(d: &mut DrawList, on: [f32; 4], from: f32, high: f32, colors: [u32; 3], lit: usize, clear: f32) {
-    let [x0, y0, x1, y1] = on;
-    let mut block = |low: Vec3, high: Vec3, color: u32| {
-        d.block((low + high) * (0.5 * M), (high - low) * M, Color::hex(color)).no_shadow();
-    };
-    let [wall, trim, roof] = colors;
-    block(vec3(x0 - 0.35, y0 - 0.35, from), vec3(x1 + 0.35, y1 + 0.35, from + 0.28), trim);
-    block(vec3(x0, y0, from + 0.28), vec3(x1, y1, high), wall);
-    block(vec3(x0 - 0.45, y0 - 0.45, high), vec3(x1 + 0.45, y1 + 0.45, high + 0.35), trim);
-    block(vec3(x0 + 0.8, y0 + 0.8, high + 0.35), vec3(x1 - 0.8, y1 - 0.8, high + 1.5), roof);
-    block(vec3(x0 + 2.0, y0 + 2.0, high + 1.5), vec3(x1 - 2.0, y1 - 2.0, high + 2.4), roof);
-    let (wide, tall, foot) = (1.1, (high - from) * 0.5, from + (high - from) * 0.32);
-    for (side, (long, along)) in [(x1 - x0, true), (x1 - x0, true), (y1 - y0, false), (y1 - y0, false)].into_iter().enumerate() {
-        let count = (long / 3.6) as usize;
-        for k in 0..count {
-            let share = (k as f32 + 0.5) / count as f32;
-            if side == 1 && (share - 0.5).abs() * long < clear {
-                continue;
+/// no window is, for a sign. It is drawn as a model, but for the panes, some of them lit.
+pub struct Upper {
+    pub paint: u8,
+    pub on: [f32; 4],
+    pub from: f32,
+    pub high: f32,
+    /// Its walls, its trim and its roof.
+    pub colors: [u32; 3],
+    pub lit: usize,
+    pub clear: f32,
+}
+
+pub const UPPER_HALDEN: Upper = Upper {
+    paint: 0, on: [7.85, 7.85, 52.15, 32.15], from: 3.6, high: 7.6, colors: [0xb0_96_74, 0xcc_b8_94, 0x3c_40_4c], lit: 5, clear: 5.0,
+};
+pub const UPPER_PIER: Upper = Upper {
+    paint: 1, on: [3.85, 12.85, 32.15, 29.15], from: 3.6, high: 5.4, colors: [0xd4_c4_a0, 0xd8_78_38, 0x58_5c_68], lit: 2, clear: 0.0,
+};
+
+impl Upper {
+    /// How wide and how high a window is, and how high its foot.
+    pub fn pane(&self) -> Vec3 {
+        let tall = self.high - self.from;
+        vec3(1.1, tall * 0.5, self.from + tall * 0.32)
+    }
+
+    /// The middle of each window's foot, the way out of it, and whether someone is up.
+    pub fn windows(&self) -> Vec<(Vec2, Vec2, bool)> {
+        let [x0, y0, x1, y1] = self.on;
+        let mut windows = Vec::new();
+        for (side, long) in [x1 - x0, x1 - x0, y1 - y0, y1 - y0].into_iter().enumerate() {
+            let count = (long / 3.6) as usize;
+            for k in 0..count {
+                let share = (k as f32 + 0.5) / count as f32;
+                if side == 1 && (share - 0.5).abs() * long < self.clear {
+                    continue;
+                }
+                let (at, out) = match side {
+                    0 => (vec2(x0 + long * share, y0), vec2(0.0, -1.0)),
+                    1 => (vec2(x0 + long * share, y1), vec2(0.0, 1.0)),
+                    2 => (vec2(x0, y0 + long * share), vec2(-1.0, 0.0)),
+                    _ => (vec2(x1, y0 + long * share), vec2(1.0, 0.0)),
+                };
+                windows.push((at, out, odd(k + side * 40, 77) % 10 < self.lit));
             }
-            let middle = match side {
-                0 => vec2(x0 + long * share, y0),
-                1 => vec2(x0 + long * share, y1),
-                2 => vec2(x0, y0 + long * share),
-                _ => vec2(x1, y0 + long * share),
-            };
-            let flat = |wide: f32, tall: f32, deep: f32| if along { vec3(wide, deep, tall) } else { vec3(deep, wide, tall) };
-            let at = middle.at_height(foot + tall / 2.0);
-            let bright = odd(k + side * 40, 77) % 10 < lit;
-            d.block(at * M, flat(wide + 0.3, tall + 0.3, 0.16) * M, Color::hex(trim)).no_shadow();
-            let pane = d.block(at * M, flat(wide, tall, 0.24) * M, Color::hex(if bright { 0xff_cc_78 } else { 0x24_30_44 })).no_shadow();
-            if bright {
-                pane.shine(0.5);
-            }
+        }
+        windows
+    }
+
+    fn draw(&self, d: &mut DrawList) {
+        let pane = self.pane();
+        for (at, out, _) in self.windows().into_iter().filter(|(.., lit)| *lit) {
+            let flat = if out.x == 0.0 { vec3(pane.x, 0.24, pane.y) } else { vec3(0.24, pane.x, pane.y) };
+            d.block(at.at_height(pane.z + pane.y / 2.0) * M, flat * M, Color::hex(0xff_cc_78)).no_shadow().shine(0.5);
         }
     }
 }
@@ -312,12 +332,8 @@ pub fn draw(d: &mut DrawList, ground: &Place, eye: Vec3, tick: u32, over: Sky) {
             row(d, vec2(-6.0, 47.2), east, 72.0, -south, 2, 5);
             row(d, vec2(-1.2, -4.0), south, 52.0, east, 3, 4);
             row(d, vec2(61.2, -4.0), south, 52.0, -east, 4, 4);
-            upper(d, [7.85, 7.85, 52.15, 32.15], 3.6, 7.6, [0xa0_86_66, 0xc0_ac_88, 0x3c_40_4c], 5, 5.0);
+            UPPER_HALDEN.draw(d);
             sign(d, "HALDEN", vec3(30.0, 32.2, 5.0), 1.4, false);
-            // Over the planters by the door.
-            for x in [27.1, 32.9] {
-                d.solid("poplar", vec3(x, 33.4, 1.3) * M).scale(0.42).turn(x);
-            }
         }
         // Nothing is to be seen from a training room but the night.
         Ground::Room(_) => {}
@@ -328,7 +344,7 @@ pub fn draw(d: &mut DrawList, ground: &Place, eye: Vec3, tick: u32, over: Sky) {
             row(d, vec2(-6.0, -1.2), east, 78.0, south, 6, lit);
             row(d, vec2(-1.2, -4.0), south, 38.0, east, 7, lit);
             row(d, vec2(67.2, -4.0), south, 38.0, -east, 8, lit);
-            upper(d, [3.85, 12.85, 32.15, 29.15], 3.6, 5.4, [0xb0_a0_84, 0xc8_70_3c, 0x58_5c_68], 2, 0.0);
+            UPPER_PIER.draw(d);
             sign(d, "PIER NINE", vec3(18.0, 29.4, 5.8), 1.3, false);
             sign(d, "PIER NINE", vec3(18.0, 12.6, 5.8), 1.3, true);
         }

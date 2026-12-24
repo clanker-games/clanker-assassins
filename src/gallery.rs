@@ -88,6 +88,9 @@ pub const SPOTS: Spots = Spots {
     },
 };
 
+/// The corners of the rooms where something green stands.
+pub const POTS: [Vec2; 5] = [vec2(39.2, 23.2), vec2(20.2, 23.2), vec2(19.2, 31.2), vec2(40.2, 31.2), vec2(51.2, 15.2)];
+
 pub fn build() -> Building {
     use Gap::{Leaf, Open, Window};
     use Stuff::{Brick, Bronze, Cloth, Crate, DarkWood, Hedge, Marble, Metal, Plaster, Rubber, Safe, Stone, Van, Wood};
@@ -166,6 +169,14 @@ pub fn build() -> Building {
     b.plinth(vec2(46.0, 17.2), 0.6, Bronze);
     b.stand([45.0, 23.0, 47.2, 23.5], 0.46, Wood);
     b.stand([45.0, 28.6, 47.2, 29.1], 0.46, Wood);
+
+    // Pots of green in corners, and seats before the house.
+    for Vec2 { x, y } in POTS {
+        b.stand([x, y, x + 0.62, y + 0.62], 0.6, Hedge);
+    }
+    for x in [13.0, 45.0] {
+        b.stand([x, 32.36, x + 2.0, 32.84], 0.46, Wood);
+    }
 
     // The office.
     b.stand([10.4, 10.6, 12.8, 11.5], 0.78, DarkWood);

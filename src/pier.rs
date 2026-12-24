@@ -92,7 +92,7 @@ pub const SPOTS: Spots = Spots {
 
 pub fn build() -> Building {
     use Gap::{Leaf, Open, Window};
-    use Stuff::{Boat, Brick, Cloth, Crate, Curb, Metal, Orange, Panel, Rust, Safe, Steel, Tile, Water, Wood, Yellow};
+    use Stuff::{Boat, Brick, Cloth, Crate, Curb, Hedge, Metal, Orange, Panel, Rust, Safe, Steel, Tile, Water, Wood, Yellow};
     let mut b = Building { solids: Vec::new(), doors: Vec::new(), hung: Vec::new() };
 
     // The terminal's outside.
@@ -146,6 +146,10 @@ pub fn build() -> Building {
     b.stand([31.2, 21.4, 31.7, 23.4], 2.1, Steel);
     b.stand([27.6, 26.6, 28.6, 27.6], 0.76, Wood);
     b.stand([21.2, 20.4, 22.0, 21.0], 1.9, Orange);
+    // Pots of green in its corners.
+    for (x, y) in [(4.2, 28.2), (31.2, 28.2), (4.2, 20.2)] {
+        b.stand([x, y, x + 0.62, y + 0.62], 0.6, Hedge);
+    }
     // The baggage room: a belt, racks and a cage.
     b.stand([17.0, 13.4, 19.8, 14.4], 0.8, Metal);
     b.stand([21.0, 13.3, 23.4, 13.8], 2.0, Steel);
@@ -193,6 +197,10 @@ pub fn build() -> Building {
         ([64.4, 9.4, 65.6, 11.0], 1.2),
     ] {
         b.stand(on, high, Crate);
+    }
+    // Drums of oil along the walls.
+    for (x, y) in [(65.1, 4.65), (65.1, 5.35), (65.1, 13.05), (61.25, 14.2), (62.05, 14.2), (36.25, 25.25)] {
+        b.stand([x, y, x + 0.56, y + 0.56], 0.88, Rust);
     }
     // A forklift.
     b.stand([49.0, 26.8, 50.8, 27.9], 1.1, Yellow);

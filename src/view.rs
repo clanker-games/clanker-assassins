@@ -163,7 +163,9 @@ fn draw_place(d: &mut DrawList, ground: &Place, panes: &[Pane], eye: Vec3, tick:
             d.block((ceiling.0 + ceiling.1) * (0.5 * M), (ceiling.1 - ceiling.0) * M, Color::hex(0x6e_6c_66)).no_shadow();
         }
     }
-    for solid in &ground.solids {
+    let dress = ground.dress();
+    dress.draw(d, eye, dark, night);
+    for (solid, _) in ground.solids.iter().zip(&dress.solids).filter(|(_, worn)| !**worn) {
         let color = if night && solid.stuff == Stuff::Snow { Color::hex(moonlit(0xe0_e8_f4)) } else { color(solid.stuff, solid.high.z) };
         let (at, size) = ((solid.low + solid.high) * (0.5 * M), (solid.high - solid.low) * M);
         match solid.stuff {
@@ -237,7 +239,7 @@ fn draw_place(d: &mut DrawList, ground: &Place, panes: &[Pane], eye: Vec3, tick:
             Stuff::Water => sea(d, solid.low.y, tick, night),
             Stuff::Drop => {}
             // The seams between the logs.
-            Stuff::Log if size.z > 1.0 * M && size.x.max(size.y) > 0.8 * M => {
+            Stuff::Log if !crate::dress::shell::is_wall(solid) && size.z > 1.0 * M && size.x.max(size.y) > 0.8 * M => {
                 d.block(at, size, color);
                 let count = (size.z / (0.6 * M)) as i32;
                 for k in 1..=count {
@@ -262,7 +264,7 @@ fn draw_place(d: &mut DrawList, ground: &Place, panes: &[Pane], eye: Vec3, tick:
             }
         }
     }
-    for hung in &ground.hung {
+    for (hung, _) in ground.hung.iter().zip(&dress.hung).filter(|(_, worn)| !**worn) {
         if (hung.at - eye).length() > 34.0 && !matches!(hung.kind, Trim::Lamp | Trim::Line | Trim::Slab(_) | Trim::Paint(_)) {
             continue;
         }
@@ -335,20 +337,19 @@ fn street_lamps(d: &mut DrawList, ground: &Place, eye: Vec3, stands: Option<Vec2
         if hides {
             continue;
         }
-        block(d, vec3(at.x - 0.06, at.y - 0.4, 0.0), vec3(at.x + 0.06, at.y - 0.28, 4.4), Color::hex(0x20_24_28));
-        d.block(at.at_height(4.4) * M, vec3(0.3, 0.9, 0.14) * M, Color::hex(0xff_d8_90)).no_shadow().shine(1.0);
+        d.solid(ground.dress().lamp, post.at_height(0.0) * M);
     }
 }
 
 fn draw_doors(d: &mut DrawList, world: &World) {
-    for (door, leaf) in world.ground().doors.iter().zip(&world.leaves) {
+    for ((door, leaf), names) in world.ground().doors.iter().zip(&world.leaves).zip(&world.ground().dress().doors) {
         let size = door.high - door.low;
         let long = size.x.max(size.y);
         let along = if door.across { vec2(1.0, 0.0) } else { vec2(0.0, 1.0) };
         let start = door.middle() - along * (long / 2.0);
         // A wide one has two leaves, each on its own side's hinge.
         let leaves: &[(f32, f32)] = if long > 1.8 { &[(0.0, 1.0), (1.0, -1.0)] } else { &[(0.0, 1.0)] };
-        let wide = if leaves.len() == 2 { long / 2.0 } else { long };
+        let wide = door.leaf();
         for &(hinge, way) in leaves {
             if leaf.gone {
                 // Flat on the floor, a little way from where it hung.
@@ -362,10 +363,7 @@ fn draw_doors(d: &mut DrawList, world: &World) {
             let turn = along.angle() + if way < 0.0 { std::f32::consts::PI } else { 0.0 } + way * leaf.open * 1.5;
             let to = Vec2::from_angle(turn);
             let middle = at + to * (wide / 2.0);
-            let color = Color::hex(if leaf.locked { 0x4a_2e_22 } else { 0x56_3a_28 });
-            d.block(middle.at_height(DOOR / 2.0) * M, vec3(wide - 0.03, 0.07, DOOR - 0.02) * M, color).turn(turn);
-            let handle = at + to * (wide - 0.12);
-            d.block(handle.at_height(1.02) * M, vec3(0.13, 0.17, 0.05) * M, Color::hex(0x8a_74_40)).turn(turn).no_shadow();
+            d.solid(names[usize::from(leaf.locked)], middle.at_height(0.01) * M).turn(turn);
         }
     }
 }

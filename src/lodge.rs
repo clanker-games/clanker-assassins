@@ -178,6 +178,11 @@ pub fn build() -> Building {
     b.stand([39.4, 30.2, 42.4, 31.2], 0.78, DarkWood);
     b.stand([34.3, 30.4, 35.8, 31.4], 2.1, DarkWood);
     b.stand([43.8, 22.6, 45.4, 23.4], 0.8, Cloth);
+    b.stand([43.2, 31.38, 45.2, 31.84], 0.85, DarkWood);
+    b.stand([45.38, 24.0, 45.84, 25.4], 2.2, DarkWood);
+    for x in [35.1, 38.45] {
+        b.stand([x, 22.2, x + 0.65, 22.7], 0.5, DarkWood);
+    }
 
     // The terrace: a tub, a chest, seats, planters in snow.
     b.stand([13.0, 4.4, 16.6, 7.6], 0.85, Wood);
@@ -241,7 +246,7 @@ pub fn build() -> Building {
     }
     b.hung.push(Hung { at: vec3(33.9, 11.24, 0.62), size: vec3(1.7, 0.06, 0.9), kind: Trim::Paint(0x1a_12_10) });
     for (x, tall) in [(33.4, 0.5), (33.8, 0.72), (34.2, 0.56), (34.5, 0.36)] {
-        b.hung.push(Hung { at: vec3(x, 11.3, 0.2 + tall / 2.0), size: vec3(0.26, 0.05, tall), kind: Trim::Fire });
+        b.hung.push(Hung { at: vec3(x, 10.96, 0.2 + tall / 2.0), size: vec3(0.26, 0.05, tall), kind: Trim::Fire });
     }
     b.hung.push(Hung { at: vec3(33.9, 14.6, 0.012), size: vec3(6.0, 4.4, 0.024), kind: Trim::Carpet });
     b.hung.push(Hung { at: vec3(28.0, 28.0, 0.012), size: vec3(2.2, 7.4, 0.024), kind: Trim::Carpet });
