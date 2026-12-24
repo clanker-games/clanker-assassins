@@ -4,6 +4,7 @@
 use engine::prelude::*;
 
 use crate::gear::{Armor, GUNS, Gear, HIDES, Row, STARES, shown};
+use crate::kept::{EVERY, lands};
 use crate::hud::{AMBER, BACK, BLUE, DIM, FADED, GREEN, INK, PAPER, PRINT, RED, STAMP, bar, say, wrap};
 use crate::pages::Way;
 use crate::player::Player;
@@ -314,6 +315,36 @@ pub fn marks(world: &World, camera: &Camera3, d: &mut DrawList) {
 }
 
 /// The kit, on a leaf of its own at the right of the book.
+/// A line for each stamp: a box, and the red mark in it if it is there.
+fn stamps(of: impl Iterator<Item = (&'static str, bool, bool)>, at: Vec2, d: &mut DrawList) {
+    for (k, (name, there, new)) in of.enumerate() {
+        let y = at.y + k as f32 * 14.0;
+        d.rect(Rect::new(at.x, y - 1.0, 9.0, 9.0), FADED).tag("hud", 0);
+        d.rect(Rect::new(at.x + 1.0, y, 7.0, 7.0), PAPER).tag("hud", 0);
+        if there {
+            d.rect(Rect::new(at.x + 2.0, y + 1.0, 5.0, 5.0), STAMP).tag("hud", 0);
+        }
+        d.text(vec2(at.x + 14.0, y), name, if new { STAMP } else if there { PRINT } else { FADED }).tag("hud", 0);
+    }
+}
+
+/// What a filled page earned, on a sheet of its own: the new ones come down one by one.
+pub fn earned(world: &World, new: u8, since: u32, d: &mut DrawList) {
+    let (x, wide) = (452.0, 178.0);
+    d.rect(Rect::new(x + 4.0, 26.0, wide, 96.0), Color::rgba(0, 0, 0, 90)).tag("hud", 0);
+    d.rect(Rect::new(x, 22.0, wide, 96.0), PAPER).tag("hud", 0);
+    d.rect(Rect::new(x + wide - 3.0, 22.0, 3.0, 96.0), Color::hex(0x8a_2a_24)).tag("hud", 0);
+    let has = world.stamps[usize::from(world.page)];
+    d.text(vec2(x + 10.0, 32.0), if new == 0 { "STAMPS" } else { "STAMPED" }, FADED).tag("hud", 0);
+    let down = |k: usize| new & ((1u8 << k) - 1);
+    let feats = world.page().feats.iter().enumerate().map(|(k, feat)| {
+        let fresh = new >> k & 1 == 1;
+        let landed = since >= lands(down(k).count_ones());
+        (feat.name(), has >> k & 1 == 1 && (!fresh || landed), fresh && landed)
+    });
+    stamps(feats, vec2(x + 10.0, 50.0), d);
+}
+
 pub fn kit(world: &World, seat: usize, d: &mut DrawList) {
     let (x, wide) = (452.0, 178.0);
     d.rect(Rect::new(x + 4.0, 26.0, wide, 268.0), Color::rgba(0, 0, 0, 90)).tag("hud", 0);
@@ -375,7 +406,14 @@ pub fn kit(world: &World, seat: usize, d: &mut DrawList) {
         }
         at += 27.0;
     }
-    for text in wrap(kit.says(row), 20) {
+    let of_page = matches!(row, Row::Page | Row::Odds);
+    if of_page {
+        let of = usize::from(world.page);
+        stamps(world.page().feats.iter().enumerate().map(|(k, feat)| (feat.name(), world.stamps[of] >> k & 1 == 1, false)), vec2(x + 10.0, at + 14.0), d);
+        let all: u32 = world.stamps.iter().map(|stamps| stamps.count_ones()).sum();
+        d.text(vec2(x + 10.0, at), format!("STAMPS {all} of {EVERY}"), FADED).tag("hud", 0);
+    }
+    for text in wrap(kit.says(row), 20).into_iter().filter(|_| !of_page) {
         d.text(vec2(x + 10.0, at), text, PRINT).tag("hud", 0);
         at += 10.0;
     }

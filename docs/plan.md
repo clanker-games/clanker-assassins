@@ -179,6 +179,12 @@ A third page came with the second place:
 - **Cold Call**, quiet. Ottoline Krag sold a village walls against the snow and never built them. Each minute the guns on the ridge bring the snow down, and for two and a half seconds after no one hears a thing (`Spots::guns`), a loud gun and a broken window included. A line counts the last five seconds down. She leans on the wall over the valley at the end of the terrace, behind a stack of wood, and has a glass at the bar, a lamp over her and a suite to be alone in.
 - **Whiteout**, loud. The same house in a storm, with no one seeing far but the marksman. Kill Emil Stroud, drill the safe in the cable house and hold the pad for half a minute, until the helicopter is down.
 
+## What is kept
+
+`src/kept.rs`: the kits, the clothes, the odds, the page, the best each has paid, its stamps, and which lessons the first player has had. It is written as a page is begun and as it is over, and read at the launch. A page is kept by its name, so one put between two others later takes no one's stamps. An online match begins from a new world on both machines, so it neither reads nor writes any of this: that wants a choice of the owner's, whose book counts there.
+
+Each page has four stamps (`Page::feats`), and no single evening earns all of a loud page's easily: sidearms only, hard odds and haste pull different ways. They open nothing. Whether they should, and what, is the owner's to say.
+
 ## What comes after
 
-Not begun, and the owner's to choose: more pages for both places, a third place, things bought with the pay, and pages that may be done either way for a different price.
+Not begun, and the owner's to choose: more pages for both places, things bought with the pay, and pages that may be done either way for a different price.

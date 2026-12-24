@@ -53,6 +53,7 @@ marksman = { preset = "pluck", pitch = 0.4, stretch = 1.8, energy = -26 }       
 lined = { preset = "pluck", pitch = 2.9, stretch = 0.5, energy = -29 }                 # the red line is on you
 plated = { preset = "hull_groan", pitch = 0.8, stretch = 0.8, energy = -22 }           # one in plates has come
 filled = { preset = "hand_bell", pitch = 0.8, energy = -25 }                           # a page is filled
+stamp = { preset = "thud", pitch = 1.5, energy = -26, vary = 0.3 }                       # a stamp comes down on the page
 void = { preset = "bell", pitch = 0.45, energy = -23 }                                 # and one that is not
 bag_away = { preset = "thud", pitch = 1.1, energy = -27 }                             # a bag comes down in the boat
 fell = { preset = "whoosh", pitch = 0.5, stretch = 1.8, energy = -29 }                # someone goes over the wall above the valley

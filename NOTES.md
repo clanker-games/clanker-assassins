@@ -40,11 +40,13 @@ v0.3, dated today, and commits nothing. -->
 - The belt at the foot of the picture lights what would help, and one button takes it out.
 - The first time something matters, a line says what to do about it, and goes once it is done.
 - Point something out to your friend (V, or use while you aim on a gamepad): a guard, a door, a way. You both see it.
-- The book keeps the best each page has paid you while you play.
+- The book remembers from one evening to the next: your kits and clothes, and the best each page has paid. A match with a friend online starts from a fresh book and keeps nothing yet.
+- Each page has four stamps to earn, such as Never made out, Bad luck, Sidearms only or Inside two minutes: 28 in all.
 - A throw shows where it will land and which guard will go.
 
 ## Fixes
 
+- A guard you were choking no longer stays frozen when you are shot down.
 - The two of you no longer stand inside one another.
 - Turning the book to another page no longer leaves the last page's people standing about behind it.
 - A wall you are pressed into no longer throws you back.

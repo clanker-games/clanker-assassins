@@ -427,6 +427,17 @@ impl Kit {
         KITS.iter().find(|(_, kit)| kit == self).map_or("your own", |(name, _)| name)
     }
 
+    /// One read from a save, with what this build does not have put right.
+    pub fn mended(mut self) -> Kit {
+        if !LONGS.contains(&self.long) {
+            self.long = None;
+        }
+        if !SIDES.contains(&self.side) {
+            self.side = SIDES[0];
+        }
+        self
+    }
+
     /// The kit with the choice of `row` moved `by`.
     pub fn turned(mut self, row: Row, by: i32) -> Kit {
         fn on<T: PartialEq + Copy>(all: &[T], now: T, by: i32) -> T {

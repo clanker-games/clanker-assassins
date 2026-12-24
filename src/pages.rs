@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::people::{Kind, Role, Stop, steps, stop};
 use crate::gallery::{CAR, VAN};
+use crate::kept::{Feat, STAMPS};
 use crate::{lodge, pier};
 use crate::place::Ground;
 
@@ -56,6 +57,8 @@ pub struct Page {
     /// How long after the safe is open what takes the two away comes, if it has to come.
     pub ride: Option<u32>,
     pub loot: Loot,
+    /// The stamps there are to earn on it.
+    pub feats: [Feat; STAMPS],
     /// Two names in place of one, who are the first two of the roles: once one is dead
     /// the other hears of it before long, and runs.
     pub twins: Option<[&'static str; 2]>,
@@ -292,6 +295,7 @@ pub const PAGES: [Page; 7] = [
         sails: None,
         ride: None,
         loot: NOTHING,
+        feats: [Feat::Unseen, Feat::Luck, Feat::Own, Feat::Quick(2)],
         twins: None,
     },
     Page {
@@ -317,6 +321,7 @@ pub const PAGES: [Page; 7] = [
         sails: None,
         ride: None,
         loot: Loot { count: 1, least: 1, name: "case" },
+        feats: [Feat::Stood, Feat::Sidearms, Feat::Quick(5), Feat::Hard],
         twins: None,
     },
     Page {
@@ -342,6 +347,7 @@ pub const PAGES: [Page; 7] = [
         sails: Some(steps(420.0)),
         ride: None,
         loot: NOTHING,
+        feats: [Feat::Unseen, Feat::Luck, Feat::NoShot, Feat::Quick(3)],
         twins: None,
     },
     Page {
@@ -367,6 +373,7 @@ pub const PAGES: [Page; 7] = [
         sails: None,
         ride: None,
         loot: Loot { count: 4, least: 2, name: "bag" },
+        feats: [Feat::All, Feat::Stood, Feat::Quick(5), Feat::Hard],
         twins: None,
     },
     Page {
@@ -392,6 +399,7 @@ pub const PAGES: [Page; 7] = [
         sails: None,
         ride: None,
         loot: NOTHING,
+        feats: [Feat::Unseen, Feat::NoShot, Feat::Own, Feat::Quick(2)],
         twins: Some(["Ilse Marr", "Anton Marr"]),
     },
     Page {
@@ -417,6 +425,7 @@ pub const PAGES: [Page; 7] = [
         sails: None,
         ride: None,
         loot: NOTHING,
+        feats: [Feat::Unseen, Feat::Luck, Feat::Own, Feat::Hard],
         twins: None,
     },
     Page {
@@ -442,6 +451,7 @@ pub const PAGES: [Page; 7] = [
         sails: None,
         ride: Some(steps(32.0)),
         loot: Loot { count: 1, least: 1, name: "case" },
+        feats: [Feat::Stood, Feat::Sidearms, Feat::Quick(5), Feat::Hard],
         twins: None,
     },
 ];
@@ -526,6 +536,12 @@ pub struct Tally {
     pub mishap: bool,
     /// How often one of the two went down.
     pub downs: u16,
+    /// Someone was sure of one of the two, and one of them put on another's clothes.
+    pub seen: bool,
+    pub dressed: bool,
+    /// Shots of the two, and how many of those of a long gun.
+    pub shots: u16,
+    pub long: u16,
     pub steps: u32,
 }
 

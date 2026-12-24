@@ -11,7 +11,8 @@ use engine::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use belt::is_spent;
-use gear::{DROWSY, Gear, Kit, Row};
+use gear::{DROWSY, Gear, Kit, Row, SIDES};
+use kept::Kept;
 use look::{Look, PLAYERS};
 use minds::{Around, BEHIND, Noise};
 use pages::{DRILL, HASTE, JAMS, MOST_HEAVIES, Odds, PAGES, Page, Tally, STOPS, WAVE_EVERY, WAVES, Way, void};
@@ -32,6 +33,7 @@ pub mod figure;
 pub mod gallery;
 pub mod gear;
 pub mod hud;
+pub mod kept;
 pub mod lessons;
 pub mod lodge;
 pub mod look;
@@ -192,6 +194,8 @@ pub enum Event {
     Pointed { by: u8, x: f32, y: f32 },
     Wave { number: u8 },
     Filled { pay: i32 },
+    /// A new stamp comes down on the page.
+    Stamped,
     Void,
     Joined { seat: u32 },
     Left { seat: u32 },
@@ -205,7 +209,8 @@ pub enum Phase {
     Book { ready: [bool; SEATS] },
     On,
     /// The page is filled, or void for `why`. `since` counts the steps.
-    Over { why: Option<String>, pay: i32, since: u32 },
+    /// `new` are the stamps the page did not bear before.
+    Over { why: Option<String>, pay: i32, new: u8, since: u32 },
 }
 
 /// The safe of a loud page.
@@ -254,6 +259,8 @@ pub struct World {
     /// How hard the next page is made, and the best each page has paid so far.
     pub odds: Odds,
     pub best: Vec<i32>,
+    /// The stamps each page bears, a bit for each of its feats.
+    pub stamps: Vec<u8>,
     pub phase: Phase,
     pub players: Vec<Option<Player>>,
     pub prev_inputs: Vec<Input>,
@@ -758,6 +765,7 @@ impl World {
             Task::Dress { person: id } => {
                 let person = &mut self.people[id as usize];
                 player.wears = person.clothes();
+                self.tally.dressed = true;
                 person.stripped = true;
                 // In other clothes they are someone else, to all who did not see it.
                 let eye = player.eye();
@@ -1157,6 +1165,10 @@ impl World {
         let gun_id = player.held().gun;
         noises.push(Noise::shot(at, gun.heard));
         events.push(Event::Shot { by: Some(by), gun: gun_id, x: at.x, y: at.y });
+        self.tally.shots = self.tally.shots.saturating_add(1);
+        if !SIDES.contains(&gun_id) {
+            self.tally.long = self.tally.long.saturating_add(1);
+        }
         for _ in 0..gun.pellets {
             let aside = self.rng.range_f32(-strays, strays);
             let up = self.rng.range_f32(-strays, strays);
@@ -1258,6 +1270,7 @@ impl World {
         }
         self.alarm = Some(0);
         self.tally.alarm = true;
+        self.tally.seen = true;
         events.push(Event::Alarm);
         for player in self.players.iter_mut().flatten().filter(|player| player.drawn && player.wears.is_none()) {
             player.wanted = true;
@@ -1354,8 +1367,12 @@ impl World {
         let pay = if why.is_some() { 0 } else { pages::total(&pages::pay_on(self.page(), &self.tally, self.odds)) };
         let best = &mut self.best[self.page as usize % PAGES.len()];
         *best = pay.max(*best);
+        let stamps = &mut self.stamps[self.page as usize % PAGES.len()];
+        let earned = if why.is_some() { 0 } else { kept::stamps(&PAGES[self.page as usize % PAGES.len()], &self.tally, self.odds) };
+        let new = earned & !*stamps;
+        *stamps |= earned;
         events.push(if why.is_some() { Event::Void } else { Event::Filled { pay } });
-        self.phase = Phase::Over { why: why.map(str::to_string), pay, since: 0 };
+        self.phase = Phase::Over { why: why.map(str::to_string), pay, new, since: 0 };
     }
 
     fn judge(&mut self, escaped: bool, events: &mut Vec<Event>) {
@@ -1562,6 +1579,7 @@ impl World {
                     && self.people[id].notice[seat] >= 1.0
                 {
                     player.wanted = true;
+                    self.tally.seen = true;
                 }
             }
             // Others near hear them call out.
@@ -1661,6 +1679,7 @@ impl Game for World {
             page: tuning.page % PAGES.len() as u8,
             odds: Odds::ALL[usize::from(tuning.odds) % 3],
             best: vec![0; PAGES.len()],
+            stamps: vec![0; PAGES.len()],
             phase: Phase::Book { ready: [false; SEATS] },
             players: vec![None; SEATS],
             prev_inputs: vec![Input::NONE; SEATS],
@@ -1723,8 +1742,11 @@ impl Game for World {
         match &mut self.phase {
             Phase::Book { .. } => self.step_book(&pressed, events),
             Phase::On => self.step_on(&inputs, &pressed, events),
-            Phase::Over { since, .. } => {
+            Phase::Over { since, new, .. } => {
                 *since += 1;
+                if (0..new.count_ones()).any(|k| *since == kept::lands(k)) {
+                    events.push(Event::Stamped);
+                }
                 if *since > steps(1.5) && pressed.iter().any(|pressed| pressed.a || pressed.start) {
                     self.phase = Phase::Book { ready: [false; SEATS] };
                 }
@@ -1744,6 +1766,28 @@ impl Game for World {
     fn draw_seat(&self, seat: u32, d: &mut DrawList) {
         view::draw(self, seat as usize, d);
         hud::draw(self, seat as usize, d);
+    }
+
+    /// As a page is begun, with the kits it was begun with, and as it is over.
+    fn saves(event: &Event) -> bool {
+        matches!(event, Event::Opened { .. } | Event::Filled { .. } | Event::Void)
+    }
+
+    fn save(&self) -> Option<Save> {
+        Some(Save::of(&Kept::of(self)))
+    }
+
+    fn load(seed: u64, tuning: Tuning, save: &Save) -> Result<Self, String> {
+        let begin = tuning.begin;
+        let mut world = World::new(seed, Tuning { begin: false, ..tuning });
+        world.tuning.begin = begin;
+        save.read::<Kept>()?.put(&mut world);
+        world.clear_place();
+        world.players[0] = Some(world.fresh(0));
+        if begin {
+            world.open_page();
+        }
+        Ok(world)
     }
 
     fn sound(event: &Event) -> Option<&'static str> {
@@ -1826,6 +1870,7 @@ impl Game for World {
             Event::MarksmanDown { by } if own(by) => "killed",
             Event::Plated => "plated",
             Event::Filled { .. } => "filled",
+            Event::Stamped => "stamp",
             Event::Void => "void",
             _ => return None,
         })

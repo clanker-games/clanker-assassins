@@ -37,6 +37,10 @@ fn main() {
             if plan {
                 world.plans[seat as usize] = assassins::plan::HELD;
             }
+            // With all its stamps down.
+            if let Phase::Over { since, .. } = &mut world.phase {
+                *since = 180;
+            }
             number += 1;
             let mut d = DrawList::new();
             world.draw_seat(seat, &mut d);
