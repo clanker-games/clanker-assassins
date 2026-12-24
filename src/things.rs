@@ -259,6 +259,9 @@ impl World {
                 // It goes on, slower.
                 thing.vel = thing.vel * 0.7;
             }
+            if hard {
+                self.break_cameras(from, flown.at, events);
+            }
             if hard && self.traps.meets_lamp(&ground.spots, from, flown.at).is_some() {
                 self.loose_lamp(events);
             }

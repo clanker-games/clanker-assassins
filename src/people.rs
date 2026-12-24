@@ -160,6 +160,8 @@ pub struct Person {
     pub dragged: Option<u8>,
     /// Steps for which both players know where they are.
     pub marked: u32,
+    /// Whether a camera has shown them lying there.
+    pub taped: bool,
     /// Steps they stand yet, who took a dart.
     pub drowsy: Option<u32>,
     /// Steps they stand yet, who drank what they should not.
@@ -214,6 +216,7 @@ impl Person {
             stripped: false,
             dragged: None,
             marked: 0,
+            taped: false,
             drowsy: None,
             sick: None,
             lured: 0,

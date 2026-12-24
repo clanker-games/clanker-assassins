@@ -565,8 +565,7 @@ fn calm(person: &mut Person, around: &Around, others: &[(Vec2, f32, bool)]) {
 
 fn round_of(person: &Person, around: &Around) -> Option<&'static [crate::people::Stop]> {
     // A person's round is told by where the page put them, which never changes.
-    let roles = around.page.roles;
-    roles.get(usize::from(person.role)).map(|role| role.round)
+    around.page.role(person.role).map(|role| role.round)
 }
 
 /// The nearest place within a few steps of `person` where something low is between

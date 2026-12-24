@@ -20,6 +20,7 @@ v0.3, dated today, and commits nothing. -->
 - Guards drop their guns. Rounds that fit go in your pocket as you walk over them, and the gun is yours to take.
 - Windows break, and that is heard.
 - Choose the odds in the book. Easy forgives and pays less; on hard they see sooner, hit harder, one more guard is about, more come, and it pays half as much again.
+- Cameras watch the staff's side of a quiet page. One that makes you out sends a guard to look. Clothes fool it, a shot or a rock breaks it, and it sees nothing in the dark or beside a jammer.
 - Each place has a fuse box on an outside wall. With the lamps out a guard sees less than half as far and shoots wide, until one has walked out to mend it.
 - Put on the clothes of a guard or of the staff who lies there, and go where they go. One who comes close may still know a stranger, and a known face is a new one in new clothes.
 - Vale can die of bad luck: there is rat poison in the staff corridor and one glass at the bar, and a great lamp on one chain. No one calls that murder, and it pays more.

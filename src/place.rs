@@ -11,6 +11,7 @@ use std::sync::OnceLock;
 use engine::prelude::*;
 use serde::{Deserialize, Serialize};
 
+use crate::cameras::Mount;
 use crate::{gallery, pier};
 
 /// Units of the scene a meter.
@@ -260,6 +261,7 @@ pub struct Spots {
     /// The box of the house's power on an outside wall, and the way out from the wall.
     pub fuses: Vec2,
     pub fuses_out: Vec2,
+    pub cameras: &'static [Mount],
     pub tin: Option<Vec2>,
     pub glass: Option<Vec3>,
     pub stage: Stage,

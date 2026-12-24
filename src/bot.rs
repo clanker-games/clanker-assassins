@@ -475,6 +475,27 @@ impl Bot {
         let waits = |bot: &mut Bot| {
             if player.pos.distance(hall) > 0.5 { bot.walk(world, player, hall, false) } else { Self::turn(world, player, 1.6, 0.0) }
         };
+        // No guard walks the corridor, or is the next to.
+        let quiet_there = !world.people.iter().any(|person| {
+            let round = world.page().role(person.role).map_or(&[][..], |role| role.round);
+            let next = if round.is_empty() { person.pos } else { round[person.stop as usize % round.len()].at };
+            person.kind == Kind::Guard && person.is_up() && person.minds.is_none()
+                && [person.pos, next].into_iter().any(|at| ground.room(at) == Room::Corridor)
+        });
+        // Whether the cameras look elsewhere while one goes in for so long, to `to` and back.
+        let unfilmed = |to: Vec2, back: bool| {
+            let door = vec2(30.0, 11.4);
+            let there = door.distance(to) / 2.6 * 60.0;
+            (0..24).all(|k| {
+                let after = 20.0 + k as f32 * 10.0;
+                let gone = ((after - 20.0) / there).min(1.0);
+                let left = if back { ((after - 20.0 - there - 60.0) / there).clamp(0.0, 1.0) } else { 0.0 };
+                if left >= 1.0 {
+                    return true;
+                }
+                !world.is_filmed(door + (to - door) * (gone - left), after as u32)
+            })
+        };
         if self.style == Style::Lamp {
             let winch = ground.spots.winch;
             let post = winch + vec2(0.0, -0.75);
@@ -484,7 +505,7 @@ impl Bot {
             if player.pos.distance(post) > 0.45 {
                 // Not while he goes by there: he comes out of his office that way.
                 let soon = vale.stop <= 1;
-                let clear = soon && !seen(vec2(30.0, 11.0)) && !seen(vec2(26.0, 10.6)) && !seen(post);
+                let clear = soon && !seen(vec2(30.0, 11.0)) && !seen(vec2(26.0, 10.6)) && !seen(post) && quiet_there && unfilmed(post, false);
                 return if within_reach || clear { self.walk(world, player, post, false) } else { waits(self) };
             }
             let under = world.is_under_lamp(vale.pos) && vale.way.is_empty() && vale.wait > 70;
@@ -498,7 +519,7 @@ impl Bot {
         };
         let shelf = tin + vec2(0.0, 0.65);
         if !world.traps.tin_taken {
-            let clear = matches!(vale.stop, 0..=2) && !seen(vec2(30.0, 11.0)) && !seen(vec2(32.0, 10.6)) && !seen(shelf);
+            let clear = matches!(vale.stop, 0..=2) && !seen(vec2(30.0, 11.0)) && !seen(vec2(32.0, 10.6)) && !seen(shelf) && quiet_there && unfilmed(shelf, true);
             return if within_reach || clear {
                 self.work(world, player, shelf, tin, |task| task == Task::Tin)
             } else {
@@ -510,7 +531,7 @@ impl Bot {
                 return self.walk(world, player, BAR, false);
             }
             // One far off makes nothing of it in the moment it takes.
-            let clear = !sees_within(BAR, 9.0) && vale.pos.distance(BAR) > 7.0;
+            let clear = !sees_within(BAR, 12.0) && vale.pos.distance(BAR) > 7.0;
             if clear || player.doing.is_some() {
                 return self.work(world, player, BAR, glass, |task| task == Task::Pour);
             }

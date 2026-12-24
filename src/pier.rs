@@ -4,6 +4,7 @@
 
 use engine::prelude::*;
 
+use crate::cameras::Mount;
 use crate::place::{Alone, Building, Gap, Ground, Hung, Mood, Room, Spot, Spots, Stage, Stuff, Trim, WALL};
 
 const PI: f32 = std::f32::consts::PI;
@@ -63,6 +64,12 @@ pub const SPOTS: Spots = Spots {
     winch: CRANE,
     fuses: vec2(32.27, 22.6),
     fuses_out: vec2(1.0, 0.0),
+    // Down the service way, over the gate of the berth, and before the shed.
+    cameras: &[
+        Mount { at: vec3(32.4, 13.4, 3.0), facing: 1.2 },
+        Mount { at: vec3(46.0, 27.5, 3.4), facing: 2.6 },
+        Mount { at: vec3(49.7, 8.6, 3.0), facing: 2.7 },
+    ],
     tin: None,
     glass: None,
     edge: Some(RAIL),

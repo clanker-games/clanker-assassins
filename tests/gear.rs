@@ -681,3 +681,34 @@ fn what_one_points_out_both_see_for_a_while() {
     scene.hold(Input::NONE, steps(9.0));
     assert!(scene.world.pings[0].is_none());
 }
+
+#[test]
+fn a_camera_sends_a_guard_until_it_is_dark_or_broken() {
+    // In the staff corridor under the camera at its end, a guard two rooms away.
+    let scene = || Scene::new(QUIET, vec2(33.0, 10.0), EAST, &[(vec2(46.0, 28.0), NORTH), (vec2(10.0, 28.0), NORTH)]);
+    let mut seen = scene();
+    seen.hold(Input::NONE, steps(12.0));
+    let saw = seen.count(|event| matches!(event, Event::CameraSaw { .. }));
+    assert!((1..=2).contains(&saw), "{saw}, {:?}", seen.world.lenses);
+    assert_eq!(seen.count(|event| matches!(event, Event::Alarm)), 0, "it rings no bell");
+    let mut dark = scene();
+    dark.world.dark = assassins::dark::LASTS;
+    dark.hold(Input::NONE, steps(12.0));
+    assert_eq!(dark.count(|event| matches!(event, Event::CameraSaw { .. })), 0);
+    // In the staff's clothes one belongs there.
+    let mut staff = scene();
+    staff.world.players[0].as_mut().expect("one plays").wears = Some(Outfit::Staff);
+    staff.hold(Input::NONE, steps(12.0));
+    assert_eq!(staff.count(|event| matches!(event, Event::CameraSaw { .. })), 0);
+    // And a quiet shot is the end of it.
+    let mut shot = scene().arm(0);
+    shot.hold(Input::NONE.holding(AIM), 40);
+    let lens = place().spots.cameras[0].at;
+    for _ in 0..6 {
+        let player = shot.world.players[0].as_mut().expect("one plays");
+        let way = lens - player.camera(place(), &shot.world.leaves).0;
+        (player.heading, player.tilt) = (way.ground().angle(), trig::atan2(way.z, way.ground().length()));
+    }
+    shot.hold(Input::NONE.holding(AIM).holding(FIRE), 2);
+    assert!(shot.world.lenses[0].broken, "{:?}", shot.world.lenses);
+}

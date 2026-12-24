@@ -56,6 +56,14 @@ pub struct Page {
     pub loot: Loot,
 }
 
+impl Page {
+    /// The role of a number: the page's own, and after them the one of hard odds. Those
+    /// who come later have none.
+    pub fn role(&self, number: u8) -> Option<&Role> {
+        self.roles.iter().chain([&self.extra]).nth(number.into())
+    }
+}
+
 /// What there is to take from the safe of a loud page.
 #[derive(Clone, Copy, Debug)]
 pub struct Loot {

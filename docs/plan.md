@@ -131,6 +131,10 @@ A loud page has the same tenth more for a pair of whom neither went down.
 
 A box on an outside wall, where no guest has any business, has the power of the house (`dark.rs`). With it off a guard indoors sees less than half as far and shoots nearly twice as wide, on a quiet page and a loud one. The nearest guard who has nothing on his hands goes out to it and has it on again in a moment, so it is a way to move a man as well, and if none can it comes back after a minute.
 
+## Cameras
+
+Three at each place, where no guest may be, and on quiet pages only (`cameras.rs`). Each turns from side to side in fourteen seconds and sees thirteen meters. What a guard would mind, it minds, but it knows no face, so clothes are as good as a pass. Once sure it sends the nearest guard to look, and rings no bell; a body it sends one to as well. A shot, a rock, the dark and a jammer are each an answer, so four of the things the two carry have one more use.
+
 ## Those who come
 
 A loud page is a fight with people who mean to win it (`minds.rs`):

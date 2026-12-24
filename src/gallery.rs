@@ -4,6 +4,7 @@
 
 use engine::prelude::*;
 
+use crate::cameras::Mount;
 use crate::place::{Alone, Building, Gap, Ground, Hung, Mood, Room, Spot, Spots, Stage, Stuff, Trim, WALL};
 
 /// Each room's box on the floor, those inside before those round them.
@@ -64,6 +65,12 @@ pub const SPOTS: Spots = Spots {
     winch: WINCH,
     fuses: vec2(52.27, 17.4),
     fuses_out: vec2(1.0, 0.0),
+    // Down the staff corridor, over the yard, and on the safe.
+    cameras: &[
+        Mount { at: vec3(39.6, 9.0, 2.7), facing: std::f32::consts::PI },
+        Mount { at: vec3(52.4, 9.2, 3.0), facing: 1.1 },
+        Mount { at: vec3(46.0, 14.6, 2.7), facing: -0.9 },
+    ],
     tin: Some(TIN),
     glass: Some(GLASS_AT),
     stage: Stage { from: vec3(29.75, 40.5, 1.4), to: vec3(29.75, 34.0, 1.06), stand: vec3(30.02, 36.3, 0.03) },

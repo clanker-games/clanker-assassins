@@ -37,6 +37,11 @@ impl<const S: usize> Of<S> {
                 !quiet(w) || sure_of::<S>(w) < SETTLED
             }),
         ]),
+        Lesson::new("camera", |w| quiet(w) && filmed::<S>(w) > WONDERS, &[
+            Step::new("camera_lost", "A camera sees you, and will send a guard. A shot, the dark or a jammer ends that", |w| {
+                !quiet(w) || filmed::<S>(w) < SETTLED
+            }),
+        ]),
         Lesson::new("trespass", |w| quiet(w) && trespasses::<S>(w), &[
             Step::new("trespass_over", "No guests in here: whoever sees you knows it. In the right clothes you pass", |w| {
                 !quiet(w) || !trespasses::<S>(w)
@@ -99,6 +104,10 @@ fn near<const S: usize>(world: &World, reach: f32, test: fn(&Person) -> bool) ->
 fn sure_of<const S: usize>(world: &World) -> f32 {
     let wonder = |person: &&Person| person.is_unaware() && person.kind.is_armed();
     world.people.iter().filter(wonder).map(|person| person.notice[S]).fold(0.0, f32::max)
+}
+
+fn filmed<const S: usize>(world: &World) -> f32 {
+    world.lenses.iter().map(|lens| lens.sure[S]).fold(0.0, f32::max)
 }
 
 fn trespasses<const S: usize>(world: &World) -> bool {

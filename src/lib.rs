@@ -18,12 +18,14 @@ use pages::{DRILL, HASTE, JAMS, MOST_HEAVIES, Odds, PAGES, Page, Tally, STOPS, W
 use people::{Kind, Mind, Person, Role, STEP, steps, stop, struck, wrapped};
 use place::{BODY, Leaf, Place, place};
 use player::{ALONE, BLEED, Doing, Player, Task};
+use cameras::Lens;
 use pings::Ping;
 use things::{Blast, Cloud, Drop, Thing};
 use traps::{Trap, Traps};
 
 pub mod belt;
 pub mod bot;
+pub mod cameras;
 pub mod dark;
 pub mod figure;
 pub mod gallery;
@@ -165,6 +167,9 @@ pub enum Event {
     /// The lamps indoors go out, and come on again.
     PowerCut { x: f32, y: f32 },
     PowerBack { x: f32, y: f32 },
+    /// A camera has made something out, and one is no more.
+    CameraSaw { x: f32, y: f32 },
+    CameraBroke { x: f32, y: f32 },
     /// One of the two points something out.
     Pointed { by: u8, x: f32, y: f32 },
     Wave { number: u8 },
@@ -261,6 +266,8 @@ pub struct World {
     /// Steps for which no call gets out.
     pub jam: u32,
     pub traps: Traps,
+    /// The cameras, in the order the place has them.
+    pub lenses: Vec<Lens>,
     /// What each of the two points out.
     pub pings: [Option<Ping>; SEATS],
     /// Steps the lamps indoors are still out.
@@ -368,6 +375,7 @@ impl World {
         self.traps = Traps::SET;
         self.dark = 0;
         self.pings = [None; SEATS];
+        self.lenses = vec![Lens::default(); self.ground().spots.cameras.len()];
     }
 
     fn fresh(&self, seat: usize) -> Player {
@@ -797,6 +805,7 @@ impl World {
                 self.traces.push(Trace { from, to, left: 7, red });
             }
             self.break_panes(from, to, noises, events);
+            self.break_cameras(from, to, events);
             if by.is_some() && self.traps.meets_lamp(&ground.spots, from, to).is_some() {
                 self.loose_lamp(events);
             }
@@ -1385,7 +1394,9 @@ impl World {
             wary: self.odds.wary(),
             drill: (self.drill.on && !self.drill.open && !self.drill.jammed).then_some(self.ground().spots.safe + vec2(0.0, 0.7)),
         };
+        let sent = if self.page().way == Way::Quiet { cameras::step(&mut self.lenses, &mut self.people, &around) } else { Vec::new() };
         let came = minds::step(&mut self.people, &around, &mut self.rng);
+        self.send_by_camera(&sent, events);
         for id in came.asleep {
             let person = &mut self.people[id];
             let ahead = person.pos + Vec2::from_angle(person.heading) * -1.0;
@@ -1528,6 +1539,7 @@ impl Game for World {
             panes: vec![false; start.panes.len()],
             jam: 0,
             traps: Traps::SET,
+            lenses: vec![Lens::default(); start.spots.cameras.len()],
             pings: [None; SEATS],
             dark: 0,
             lessons: Default::default(),
@@ -1646,6 +1658,8 @@ impl Game for World {
             Event::Splash { .. } => "splash",
             Event::PowerCut { .. } => "power_cut",
             Event::PowerBack { .. } => "power_back",
+            Event::CameraSaw { .. } => "camera_saw",
+            Event::CameraBroke { .. } => "camera_broke",
             Event::Pointed { .. } => "pointed",
             Event::Wave { .. } => "wave",
             Event::Filled { .. } => "filled",
@@ -1674,6 +1688,7 @@ impl Game for World {
             | Event::Splash { x, y }
             | Event::PowerCut { x, y }
             | Event::PowerBack { x, y }
+            | Event::CameraBroke { x, y }
             | Event::Blocked { x, y }
             | Event::ShieldBroke { x, y }
             | Event::Tossed { x, y }

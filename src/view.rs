@@ -392,6 +392,24 @@ fn draw_load(d: &mut DrawList, world: &World, foot: f32, hangs: bool) {
     }
 }
 
+/// The cameras, each with a lamp on it that says whether it is on.
+fn draw_cameras(d: &mut DrawList, world: &World) {
+    let on = world.is_watched() && !world.is_dark() && world.jam == 0;
+    for (k, (lens, mount)) in world.lenses.iter().zip(world.ground().spots.cameras).enumerate() {
+        let toward = crate::cameras::looks(mount, k, world.tick);
+        let tilt = if lens.broken { 1.1 } else { 0.32 };
+        let turn = Turn3::about_z(if lens.broken { mount.facing + 0.5 } else { toward }) * Turn3::about(vec3(0.0, 1.0, 0.0), tilt);
+        d.block((mount.at + vec3(0.0, 0.0, 0.2)) * M, vec3(0.08, 0.08, 0.3) * M, Color::hex(0x3a_3e_44)).no_shadow();
+        d.block(mount.at * M, vec3(0.42, 0.18, 0.18) * M, Color::hex(0xd8_d8_d0)).orient(turn).tag("camera", k as u32);
+        let front = Vec2::from_angle(toward) * 0.22;
+        if !lens.broken {
+            d.block((mount.at + front.at_height(-0.07)) * M, vec3(0.06, 0.13, 0.13) * M, Color::hex(0x14_18_20)).orient(turn).no_shadow();
+            let lamp = if on { 0xff_40_30 } else { 0x30_34_38 };
+            d.block((mount.at + (front * 0.6 + front.perpendicular() * 0.55).at_height(-0.02)) * M, vec3(0.07, 0.07, 0.07) * M, Color::hex(lamp)).no_shadow().shine(if on { 1.0 } else { 0.0 });
+        }
+    }
+}
+
 /// The box of the house's power, its lever and the lamp on it.
 fn draw_fuses(d: &mut DrawList, world: &World) {
     let spots = &world.ground().spots;
@@ -471,6 +489,7 @@ fn draw_by(world: &World, seat: usize, camera: Camera3, d: &mut DrawList) {
     draw_doors(d, world);
     draw_traps(d, world);
     draw_fuses(d, world);
+    draw_cameras(d, world);
 
     if world.phase == Phase::On {
         draw_all(world, seat, d, eye);

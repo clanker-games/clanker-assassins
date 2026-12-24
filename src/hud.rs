@@ -320,13 +320,14 @@ pub fn bar(d: &mut DrawList, on: Rect, share: f32, color: Color) {
 
 /// Who is making them out, round the middle: where they are and how sure.
 fn eyes(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
-    for person in world.people.iter().filter(|person| person.is_up()) {
-        let sure = person.notice[seat];
-        let fights = matches!(person.mind, Mind::Fight { .. });
-        if sure < 0.04 && !(fights && person.pos.distance(player.pos) < 40.0) {
+    let people = world.people.iter().filter(|person| person.is_up())
+        .map(|person| (person.pos, person.notice[seat], matches!(person.mind, Mind::Fight { .. })));
+    let cameras = world.lenses.iter().zip(world.ground().spots.cameras).map(|(lens, mount)| (mount.at.ground(), lens.sure[seat], false));
+    for (from, sure, fights) in people.chain(cameras) {
+        if sure < 0.04 && !(fights && from.distance(player.pos) < 40.0) {
             continue;
         }
-        let round = bearing(player, person.pos);
+        let round = bearing(player, from);
         let out = Vec2::from_angle(round - std::f32::consts::FRAC_PI_2);
         let color = match sure {
             _ if fights => RED,
