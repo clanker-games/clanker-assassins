@@ -20,6 +20,7 @@ pub const GREEN: Color = Color::hex(0x7a_c8_88);
 pub const BLUE: Color = Color::hex(0x80_b8_e0);
 pub const BACK: Color = Color::rgba(10, 12, 18, 190);
 const SHADE: Color = Color::rgba(0, 0, 0, 170);
+const EDGE: Color = Color::rgba(8, 10, 16, 185);
 pub const PAPER: Color = Color::hex(0xd8_cc_b0);
 pub const PRINT: Color = Color::hex(0x2a_22_1c);
 pub const FADED: Color = Color::hex(0x7a_6c_58);
@@ -36,7 +37,10 @@ pub fn name_buttons(d: &mut DrawList, device: Device) {
 
 /// Text with a shade under it, to read over anything.
 pub fn say(d: &mut DrawList, at: Vec2, text: &str, color: Color) {
-    d.text(at + vec2(1.0, 1.0), text, SHADE).tag("hud", 0);
+    // Dark on every side, to be read on snow and under a lamp alike.
+    for (x, y) in [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0), (1.0, 1.0)] {
+        d.text(at + vec2(x, y), text, EDGE).tag("hud", 0);
+    }
     d.text(at, text, color).tag("hud", 0);
 }
 
@@ -417,6 +421,19 @@ fn marks(world: &World, seat: usize, player: &Player, camera: &Camera3, d: &mut 
     let far = |at: Vec2| format!("{}m", at.distance(player.pos).round());
     // What is written so far, so that no name is written over another.
     let mut written: Vec<Rect> = Vec::new();
+    // What people say, over their heads.
+    for (k, words, color) in world.heard(seat) {
+        let person = &world.people[k];
+        let Some(on) = on_canvas(camera, person.pos.at_height(person.tall() + 0.32)).filter(|on| (0.0..640.0).contains(&on.x) && on.y > 60.0) else {
+            continue;
+        };
+        let wide = words.len() as f32 * 8.0;
+        let line = Rect::new((on.x - wide / 2.0).min(636.0 - wide).max(4.0).round(), (on.y - 9.0).min(300.0).round(), wide, 8.0);
+        if !written.iter().any(|other| other.overlaps(line)) {
+            written.push(line);
+            say(d, vec2(line.x, line.y), words, color);
+        }
+    }
     let mut pin = |at: Vec3, text: &str, color: Color, small: bool| {
         // At the edge of the picture when it is out of it.
         let on = on_canvas(camera, at).filter(|on| on.x > 24.0 && on.x < 616.0 && on.y > 46.0 && on.y < 330.0);
@@ -442,7 +459,9 @@ fn marks(world: &World, seat: usize, player: &Player, camera: &Camera3, d: &mut 
             say(d, vec2(line.x, line.y), text, color);
         }
     };
-    for (other, them) in world.left().filter(|(other, _)| *other != seat) {
+    // Not the name of one who stands beside them.
+    let apart = |them: &Player| them.down.is_some() || them.pos.distance(player.pos) > 2.5;
+    for (other, them) in world.left().filter(|(other, them)| *other != seat && apart(them)) {
         let (text, color) = match them.down {
             Some(left) => (format!("{} DOWN {}", NAMES[other], left / 60 + 1), RED),
             None => (format!("{} {}", NAMES[other], far(them.pos)), world.looks[other].paint.color()),
@@ -476,7 +495,9 @@ fn marks(world: &World, seat: usize, player: &Player, camera: &Camera3, d: &mut 
     let page = world.page();
     if world.done() {
         let out = page.exit.center();
-        pin(out.at_height(1.2), &format!("{} {}", page.exit_name, far(out)), GREEN, false);
+        if !page.exit.contains(player.pos) {
+            pin(out.at_height(1.2), &format!("{} {}", page.exit_name, far(out)), GREEN, false);
+        }
     } else if page.way == Way::Loud {
         let safe = world.ground().spots.safe;
         if world.cases.contains(&Case::InSafe) {
@@ -596,9 +617,9 @@ fn gauges(world: &World, player: &Player, d: &mut DrawList) {
     if !passes.is_empty() && !player.wanted && !shut {
         say(d, vec2(after, 312.0), passes, GREEN);
     } else if shut && !player.wanted {
-        say(d, vec2(10.0 + here.len() as f32 * 8.0 + 8.0, 312.0), if player.wears.is_some() { "not for staff" } else { "no guests" }, AMBER);
+        say(d, vec2(10.0 + here.len() as f32 * 8.0 + 8.0, 312.0), if player.wears.is_some() { "- not for staff" } else { "- no guests" }, AMBER);
     } else if player.wanted {
-        say(d, vec2(10.0 + here.len() as f32 * 8.0 + 8.0, 312.0), "they know you", RED);
+        say(d, vec2(10.0 + here.len() as f32 * 8.0 + 8.0, 312.0), "- they know you", RED);
     }
     bar(d, Rect::new(10.0, 326.0, 110.0, 5.0), player.health / 100.0, if player.health < 35.0 { RED } else { INK });
     let armor = player.kit.armor.holds();

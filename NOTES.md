@@ -35,6 +35,8 @@ v0.3, dated today, and commits nothing. -->
 
 ## Interface
 
+- People speak: a guard says what he makes of a noise and when he gives up on it, a guest makes talk, and the name on the page gives something of himself away.
+- Words over the picture have a dark edge and read on snow. No name stands over a friend beside you.
 - The cross says what your shot did: white for a hit, amber for the head, dim where a shield or plates took it, red for the last one. A red bow shows where a shot at you came from.
 - When the last of a thing on your belt is gone, your hand goes to what there still is. In a fight the button for the other gun is only that, bodies about or not.
 - A city stands round both places, with lit windows, trees and a moon, and the gallery has an upper floor and its name over the door.

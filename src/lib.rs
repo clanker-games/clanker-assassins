@@ -51,6 +51,7 @@ pub mod things;
 pub mod town;
 pub mod traps;
 pub mod view;
+pub mod words;
 
 /// The canvas, in pixels.
 pub const CANVAS_SIZE: (u32, u32) = (640, 360);
@@ -1631,6 +1632,7 @@ impl World {
             // What breaks now is heard at the next step's end by no one: they fight.
             self.shoot(None, shot, &mut Vec::new(), events);
         }
+        self.step_words();
         self.judge(came.escaped, events);
     }
 }

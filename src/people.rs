@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::figure::{Hold, Stance, stride_length};
 use crate::look::{GUARDS, GUESTS, HEAVIES, Look, MARKS, Outfit, Paint, STAFF};
 use crate::place::{Leaf, Place, enter};
+use crate::words::Said;
 
 /// Seconds a step.
 pub const STEP: f32 = 1.0 / 60.0;
@@ -170,6 +171,9 @@ pub struct Person {
     pub drowsy: Option<u32>,
     /// Steps left of a hit that rocked them.
     pub jolt: u8,
+    /// What they say just now, and what sort of mind they were of the step before.
+    pub says: Option<Said>,
+    pub sort: u8,
     /// Steps they stand yet, who drank what they should not.
     pub sick: Option<u32>,
     /// How often a small noise has sent them to look, and a rock has met them.
@@ -230,6 +234,8 @@ impl Person {
             taped: false,
             drowsy: None,
             jolt: 0,
+            says: None,
+            sort: 0,
             sick: None,
             lured: 0,
             stoned: 0,
