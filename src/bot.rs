@@ -755,8 +755,10 @@ impl Bot {
         let risks = self.style != Style::Wild && world.people.iter().any(|other| {
             let to = other.pos - player.pos;
             let along = to.dot(ahead);
-            other.kind.is_bystander() && other.is_up() && along > 0.5 && along < far + 6.0
-                && to.perpendicular().dot(ahead).abs() < 0.45 + 0.03 * along
+            // Shot spreads, and goes on past whom it was for.
+            let (past, wide) = if gun.pellets > 1 { (12.0, 0.05) } else { (6.0, 0.03) };
+            other.kind.is_bystander() && other.is_up() && along > 0.5 && along < far + past
+                && to.perpendicular().dot(ahead).abs() < 0.45 + wide * along
         });
         if off < 0.05 && self.seen > REACTS && player.aim > 0.8 && near && !risks {
             if gun.auto { input.holding(FIRE) } else { self.tap(world, input, FIRE) }

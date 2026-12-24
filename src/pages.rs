@@ -181,7 +181,7 @@ const CLOSING: &[Role] = &[
     role(Kind::Guard, 0, &[stop(28.0, 29.4, SOUTH, 16.0), stop(37.0, 29.4, WEST, 14.0)], 0),
     role(Kind::Guard, 2, &[stop(30.6, 5.6, EAST, 14.0), stop(12.0, 4.0, EAST, 12.0)], 0),
     role(Kind::Clerk, 0, &[stop(23.2, 27.4, EAST, 20.0), stop(35.2, 25.6, SOUTH, 30.0)], 0),
-    role(Kind::Clerk, 5, &[stop(41.0, 14.0, NORTH, ALWAYS)], 0),
+    role(Kind::Clerk, 5, &[stop(41.0, 8.8, SOUTH, ALWAYS)], 0),
 ];
 
 const ROTH: &[Stop] = &[

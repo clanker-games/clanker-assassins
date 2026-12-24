@@ -212,8 +212,10 @@ impl Bot {
         self.calm = if now { 0 } else { self.calm.saturating_add(1) };
         let hot = self.calm < 75;
         let ordered = match self.order {
-            // Not whoever is wanted alive.
-            Some(Order::Take { person }) if !(page.alive && person == 0) => Some(person as usize),
+            // Not whoever is wanted alive, nor one who only works there.
+            Some(Order::Take { person }) if !(page.alive && person == 0) && !world.people[person as usize].kind.is_bystander() => {
+                Some(person as usize)
+            }
             _ => None,
         };
         let sees = |k: usize| {
