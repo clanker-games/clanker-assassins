@@ -104,7 +104,7 @@ const VALE: &[Stop] = &[
     stop(31.8, 28.6, SOUTH, 9.0),
 ];
 
-/// An evening showing: Vale, his minder, five guards and seven who are only there.
+/// An evening showing: Vale, his minder, five guards and ten who are only there.
 const VIEW: &[Role] = &[
     role(Kind::Mark, 0, VALE, 0),
     Role { kind: Kind::Guard, look: 0, round: VALE, from: 0, minds: Some(0) },
@@ -122,18 +122,22 @@ const VIEW: &[Role] = &[
         stop(38.4, 5.4, WEST, 8.0), stop(20.6, 4.2, WEST, 8.0), stop(54.4, 6.0, SOUTH, 6.0), stop(54.0, 17.6, SOUTH, 9.0),
     ], 0),
     role(Kind::Clerk, 1, &[stop(38.5, 14.7, WEST, ALWAYS)], 0),
-    role(Kind::Clerk, 3, &[stop(35.2, 25.6, SOUTH, ALWAYS)], 0),
+    role(Kind::Clerk, 0, &[stop(35.2, 25.6, SOUTH, ALWAYS)], 0),
     role(Kind::Guest, 0, &[stop(26.0, 14.0, NORTH, 16.0), stop(33.6, 13.8, NORTH, 14.0), stop(35.9, 15.9, EAST, 18.0)], 0),
     role(Kind::Guest, 2, &[stop(46.0, 24.6, SOUTH, 18.0), stop(50.4, 17.4, EAST, 14.0), stop(41.6, 22.0, WEST, 12.0)], 0),
     role(Kind::Clerk, 5, &[stop(15.3, 26.8, WEST, 17.0), stop(12.2, 26.8, EAST, 15.0), stop(9.6, 30.6, WEST, 12.0)], 0),
     role(Kind::Guest, 4, &[stop(33.0, 21.0, WEST, 22.0), stop(27.2, 21.4, EAST, 16.0), stop(25.2, 28.6, SOUTH, 12.0)], 0),
     role(Kind::Clerk, 5, &[stop(9.4, 18.0, NORTH, 14.0), stop(3.9, 21.6, EAST, 20.0), stop(18.2, 22.0, EAST, 15.0)], 0),
+    // Two who talk in the foyer, and one who came for the bronzes.
+    role(Kind::Guest, 1, &[stop(30.6, 27.4, WEST, 40.0), stop(31.9, 22.4, NORTH, 16.0)], 0),
+    role(Kind::Guest, 3, &[stop(29.4, 27.4, EAST, 40.0), stop(43.6, 28.6, SOUTH, 18.0)], 0),
+    role(Kind::Guest, 5, &[stop(48.4, 28.6, EAST, 26.0), stop(30.4, 14.2, NORTH, 12.0)], 0),
 ];
 
 const ILSE: &[Stop] = &[stop(36.1, 14.6, EAST, 14.0), stop(11.4, 21.6, WEST, 10.0), stop(1.4, 13.2, NORTH, 36.0), stop(23.2, 27.4, EAST, 8.0)];
 const ANTON: &[Stop] = &[stop(27.3, 19.8, EAST, 12.0), stop(42.2, 27.6, NORTH, 10.0), stop(58.8, 23.2, NORTH, 36.0), stop(33.0, 21.0, WEST, 8.0)];
 
-/// The same showing a week on: the Marrs, five guards and six who are only there.
+/// The same showing a week on: the Marrs, five guards and nine who are only there.
 const MARRS: &[Role] = &[
     role(Kind::Mark, 4, ILSE, 0),
     role(Kind::Mark, 5, ANTON, 0),
@@ -149,11 +153,15 @@ const MARRS: &[Role] = &[
     ], 0),
     role(Kind::Guard, 2, &[stop(54.0, 11.6, SOUTH, 9.0), stop(38.4, 5.4, WEST, 12.0), stop(20.6, 4.2, WEST, 10.0)], 0),
     role(Kind::Clerk, 1, &[stop(38.5, 14.7, WEST, ALWAYS)], 0),
-    role(Kind::Clerk, 3, &[stop(35.2, 25.6, SOUTH, ALWAYS)], 0),
+    role(Kind::Clerk, 0, &[stop(35.2, 25.6, SOUTH, ALWAYS)], 0),
     role(Kind::Guest, 1, &[stop(26.0, 14.0, NORTH, 16.0), stop(33.6, 13.8, NORTH, 14.0)], 0),
     role(Kind::Guest, 2, &[stop(46.0, 24.6, SOUTH, 18.0), stop(50.4, 17.4, EAST, 14.0), stop(41.6, 22.0, WEST, 12.0)], 0),
     role(Kind::Guest, 3, &[stop(15.3, 26.8, WEST, 17.0), stop(12.2, 26.8, EAST, 15.0)], 0),
     role(Kind::Guest, 5, &[stop(33.0, 23.0, WEST, 22.0), stop(27.2, 21.4, EAST, 16.0), stop(25.2, 28.6, SOUTH, 12.0)], 0),
+    // Two who talk in the foyer, and one who came for the bronzes.
+    role(Kind::Guest, 0, &[stop(30.6, 27.4, WEST, 40.0), stop(31.9, 22.4, NORTH, 16.0)], 0),
+    role(Kind::Guest, 4, &[stop(29.4, 27.4, EAST, 40.0), stop(43.6, 28.6, SOUTH, 18.0)], 0),
+    role(Kind::Guest, 2, &[stop(48.4, 28.6, EAST, 26.0), stop(30.4, 14.2, NORTH, 12.0)], 0),
 ];
 
 const BRANDT: &[Stop] = &[stop(12.4, 9.1, NORTH, 24.0), stop(48.9, 11.0, NORTH, 16.0), stop(30.4, 10.2, WEST, 6.0)];
@@ -170,7 +178,7 @@ const CLOSING: &[Role] = &[
     role(Kind::Guard, 1, &[stop(49.6, 18.8, WEST, 12.0), stop(42.6, 27.6, EAST, 12.0)], 0),
     role(Kind::Guard, 0, &[stop(28.0, 29.4, SOUTH, 16.0), stop(37.0, 29.4, WEST, 14.0)], 0),
     role(Kind::Guard, 2, &[stop(30.6, 5.6, EAST, 14.0), stop(12.0, 4.0, EAST, 12.0)], 0),
-    role(Kind::Clerk, 3, &[stop(23.2, 27.4, EAST, 20.0), stop(35.2, 25.6, SOUTH, 30.0)], 0),
+    role(Kind::Clerk, 0, &[stop(23.2, 27.4, EAST, 20.0), stop(35.2, 25.6, SOUTH, 30.0)], 0),
     role(Kind::Clerk, 5, &[stop(41.0, 14.0, NORTH, ALWAYS)], 0),
 ];
 
