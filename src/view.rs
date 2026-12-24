@@ -520,9 +520,17 @@ fn draw_by(world: &World, seat: usize, camera: Camera3, d: &mut DrawList) {
     // With the lamps out a room is as blue as the night, but no blacker than one can play in.
     let gloom = world.is_dark() && ground.room(eye.ground()).is_inside();
     let (warm, shade) = if gloom { (Color::rgba(22, 40, 92, 168), Color::rgba(8, 12, 38, 205)) } else { (mood.warm, mood.shade) };
+    // Behind the book the two are lit from where one looks, so that no nose or brim lies
+    // across a face.
+    let light = if matches!(world.phase, Phase::Book { .. }) {
+        let out = (ground.spots.stage.from - ground.spots.stage.to).ground().normalized();
+        (out + out.perpendicular() * 0.38).at_height(0.52)
+    } else {
+        mood.light
+    };
     d.clear(horizon);
     d.scene(camera)
-        .light(mood.light)
+        .light(light)
         .soft()
         .tint(warm, shade)
         .haze(horizon, near * M, far * M)

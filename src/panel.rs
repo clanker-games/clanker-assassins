@@ -462,7 +462,7 @@ pub fn kit(world: &World, seat: usize, d: &mut DrawList) {
         (true, _) if bulk <= STARES => ("Guards look twice.", AMBER),
         (true, _) => ("Guards will stare.", RED),
         (false, _) if bulk <= HIDES + 2 => ("Light on your feet.", GREEN),
-        (false, _) if bulk < 13 => ("It slows you a little.", AMBER),
+        (false, _) if bulk < 13 => ("Slows you a little.", AMBER),
         (false, _) => ("Heavy going.", RED),
     };
     d.text(vec2(x + 10.0, 256.0), if quiet { "SHOWS" } else { "WEIGHS" }, FADED).tag("hud", 0);

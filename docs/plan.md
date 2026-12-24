@@ -182,7 +182,7 @@ A third page came with the second place:
 
 A third page came last, made up in the same night:
 
-- **Safe Passage**, quiet, and the one page whose name has to live (`Page::alive`). Livia Sorn kept Roth's books and can say who paid. She goes to the end of the quay to be let alone; put out there, she is dragged down the west side of the house, past the windows of two halls, to the car. One guard walks that side, so one of the two sees to him while the other waits for her, and then says when no one looks out. A body does not go through a window nor into a bin on the way, whoever holds it by the wrong side of a wall lets go, a name who runs can be caught, and a death voids the page. At the car she is in it, whoever has her by the arms.
+- **Safe Passage**, quiet, and the one page whose name has to live (`Page::alive`). Livia Sorn kept Roth's books and can say who paid. She goes to the end of the quay to be let alone; put out there, she is dragged down the west side of the house, past the windows of two halls, to the car. One guard walks that side, so one of the two sees to him while the other waits for her, and then says when no one looks out. A body goes through no window, she goes into no bin, one who has seen what they are there for runs and can be caught, and a death voids the page. At the car she is in it, whoever has her by the arms.
 
 ## The third place
 

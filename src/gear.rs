@@ -484,7 +484,7 @@ impl Kit {
             Row::Odds => "How well they see and shoot, how many come, and what it pays.",
             Row::Mate => "Alone, Sable can come along. Point at a thing on the page, and Sable sees to it. A friend who joins takes over.",
             Row::Outfit | Row::Color => "What your friend knows you by.",
-            Row::Mouse => "How fast your view turns. - and = change it on a page too.",
+            Row::Mouse => "How fast your view turns. On a page the menu changes it too.",
         }
     }
 }

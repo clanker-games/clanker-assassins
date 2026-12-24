@@ -1,0 +1,39 @@
+# Clanker Assassins
+
+A co-op game for two hired killers and a book of contracts. Some pages are quiet: one name, no one else, and out the way you came. Some are loud: a name, a safe, and everyone who comes while the drill turns. Play it with a friend online, or alone with Sable, who comes along and does what you point at.
+
+## The pages
+
+| Page | Where | Kind | What it asks |
+| --- | --- | --- | --- |
+| Private View | The Halden Gallery | quiet | One guest at an evening showing |
+| Closing Time | The Halden Gallery | loud | The new owner, and the case in his safe |
+| Night Ferry | Pier Nine | quiet | A man who sails in seven minutes |
+| Dead Freight | Pier Nine | loud | Four bags to the boat, one each at a time |
+| Double Entry | The Halden Gallery | quiet | Two names, at one time |
+| Cold Call | Kestrel Lodge | quiet | The hostess, while the snow rolls |
+| Whiteout | Kestrel Lodge | loud | A safe, and a pad to hold until the helicopter lands |
+| Safe Passage | Pier Nine | quiet | One name, alive, to the car |
+
+## The buttons
+
+They can be changed in the menu, `Esc`, `Controls`. A gamepad works too.
+
+| | |
+| --- | --- |
+| Move, look | `W` `A` `S` `D`, the mouse |
+| Run, crouch | `Shift`, `C` or `Ctrl` (`X` in a browser) |
+| Use, subdue, shove, drag, climb | hold `E` |
+| Aim, fire, reload | right mouse button, left mouse button, `R` |
+| Draw or put away, other gun | `Q`, `F` |
+| Throw or use what is in hand | hold and let go `G` or the middle mouse button |
+| Round the belt, a place of it, what helps here | the wheel, `1` to `5`, `Space` |
+| Clothes of whoever lies there | hold `F` |
+| Point something out | `V` |
+| Floor plan | hold `Tab` |
+| Slower and faster view | `-` and `=` |
+| Let a page go | hold `Enter` |
+
+## From the source
+
+The game runs on Clanker Engine, which is not in this repository: it has to be beside it in a folder called `clanker-engine`, at the commit that `Cargo.toml` names. Then `cargo play` opens it, `cargo test` tests it, and `AGENTS.md` says how it is laid out. `docs/plan.md` is what the game is to be, and `NOTES.md` what has changed.
