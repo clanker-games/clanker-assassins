@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 use engine::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use crate::figure::{ARMS, CHEST, CM, Hold, Pose, REST};
+use crate::figure::{ARMS, CHEST, CM, HEAD, Hold, LEGS, Pose, REST};
 
 /// The heads and the hands, by who they are.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -247,6 +247,18 @@ pub fn draw_slung(d: &mut DrawList, solid: &'static str, pos: Vec3, pose: &Pose,
     let across = Turn3::about(vec3(1.0, 0.0, 0.0), 0.62) * Turn3::about(vec3(0.0, 1.0, 0.0), 1.45);
     let at = chest.at + chest.turn.apply(vec3(-17.0, 9.0, 18.0) * CM);
     d.solid(solid, pos + at).orient(chest.turn * across).tag("held", tag);
+}
+
+/// Draws the plates of one who has them over what they wear.
+pub fn draw_plates(d: &mut DrawList, pos: Vec3, pose: &Pose, tag: u32) {
+    let [left, right] = ARMS;
+    for (solid, bone) in [
+        ("plates_chest", CHEST), ("plates_head", HEAD), ("plates_arm_l", left), ("plates_arm_r", right), ("plates_leg", LEGS[0]), ("plates_leg", LEGS[1]),
+        ("plates_leg", LEGS[0] + 1), ("plates_leg", LEGS[1] + 1),
+    ] {
+        let joint = &pose.joints[bone];
+        d.solid(solid, pos + joint.at).orient(joint.turn).tag("plates", tag);
+    }
 }
 
 /// Draws a piece of gear in someone's right hand.

@@ -385,7 +385,7 @@ fn hear(id: usize, person: &mut Person, around: &Around, drawn: &[Option<usize>]
         if noise.alarming {
             person.way.clear();
             person.mind = match person.kind {
-                Kind::Guard | Kind::Heavy | Kind::Shield => Mind::Check { at: noise.at, left: steps(6.0) },
+                Kind::Guard | Kind::Heavy | Kind::Shield | Kind::Plated => Mind::Check { at: noise.at, left: steps(6.0) },
                 Kind::Mark => run_off(around.page),
                 _ => scared(person, around),
             };
@@ -593,7 +593,7 @@ fn fight(
     id: usize, person: &mut Person, around: &Around, (mut seen, mut ago): (Vec2, u32), others: &[(Vec2, f32, bool)], rng: &mut Rng,
     came: &mut Came,
 ) {
-    let (heavy, shield) = (person.kind.is_heavy(), person.shield > 0.0);
+    let (heavy, shield, plated) = (person.kind.is_heavy(), person.shield > 0.0, person.kind == Kind::Plated);
     if around.alarm.is_none() {
         let left = person.calling.unwrap_or(CALL);
         person.calling = Some(if around.jammed { left.max(1) } else { left.saturating_sub(1) });
@@ -652,7 +652,7 @@ fn fight(
             // They wait a moment, then go to where they last saw them.
             if ago > 45 {
                 find_way(person, around, seen);
-                person.go(if shield { 1.9 } else if heavy { 2.5 } else { 2.9 });
+                person.go(if plated { 1.7 } else if shield { 1.9 } else if heavy { 2.5 } else { 2.9 });
             } else {
                 person.speed = (person.speed - 0.12).max(0.0);
             }
@@ -678,7 +678,7 @@ fn fight(
         person.cover = None;
         person.seek = 40;
     }
-    if person.cover.is_none() && person.seek == 0 && !shield && far > 5.0 {
+    if person.cover.is_none() && person.seek == 0 && !shield && !plated && far > 5.0 {
         person.seek = 70 + (id as u32 * 13) % 40;
         person.cover = cover_from(id, person, around, player.eye(), chest, others);
         person.bursts = 3;
@@ -702,9 +702,9 @@ fn fight(
         // In the open they close in from far off, give ground close by, and step
         // aside between; one with a shield only comes on.
         let phase = (around.tick / 100 + id as u32 * 7) % 4;
-        let go = if far > if shield { 4.5 } else if heavy { 9.0 } else { 13.0 } {
+        let go = if far > if plated { 5.5 } else if shield { 4.5 } else if heavy { 9.0 } else { 13.0 } {
             ahead
-        } else if shield {
+        } else if shield || plated {
             Vec2::ZERO
         } else if far < 3.5 {
             ahead * -1.0
@@ -715,14 +715,14 @@ fn fight(
                 _ => Vec2::ZERO,
             }
         };
-        let pace = if go == Vec2::ZERO { 0.0 } else { 1.5 };
+        let pace = if go == Vec2::ZERO { 0.0 } else if plated { 1.0 } else { 1.5 };
         person.speed += (pace - person.speed).clamp(-0.1, 0.1);
         person.pos += go * (person.speed * STEP);
         person.stride = (person.stride + person.speed * STEP / 1.2).rem_euclid(1.0);
     }
     person.low = (person.low + if ducks { 0.09 } else { -0.09 }).clamp(0.0, 1.0);
     // A shield is heavy to turn: who goes round it is behind it for a while.
-    person.turn_to(toward, if shield { 0.028 } else { 0.11 });
+    person.turn_to(toward, if plated { 0.02 } else if shield { 0.028 } else { 0.11 });
     person.aim = (person.aim + 0.035).min(1.0);
     let from = person.pos.at_height(1.48);
     let line = chest - from;
@@ -733,7 +733,7 @@ fn fight(
         return;
     }
     if person.burst == 0 {
-        person.burst = if shield { 1 } else if heavy { rng.range_i32(3, 5) as u8 } else { rng.range_i32(1, 3) as u8 };
+        person.burst = if plated { rng.range_i32(12, 18) as u8 } else if shield { 1 } else if heavy { rng.range_i32(3, 5) as u8 } else { rng.range_i32(1, 3) as u8 };
     }
     person.burst -= 1;
     if person.burst == 0 && person.cover.is_some() {
@@ -745,6 +745,8 @@ fn fight(
         }
     }
     person.until = match (heavy, person.burst) {
+        (true, 0) if plated => rng.range_i32(95, 140) as u32,
+        (true, _) if plated => 5,
         (true, 0) => rng.range_i32(50, 95) as u32,
         (true, _) => 7,
         (false, 0) => rng.range_i32(45, 80) as u32,
@@ -753,13 +755,14 @@ fn fight(
     // Wide of one who moves, and wider the farther off.
     let strays = 0.028 + 0.012 * player.speed() + if player.crouched { 0.008 } else { 0.0 };
     let dark = around.dark && around.place.room(player.pos).is_inside();
+    let strays = if plated { strays * 1.5 } else { strays };
     let strays = if dark { strays * BLIND_AIM } else { strays };
     let aside = rng.range_f32(-strays, strays) + rng.range_f32(-strays, strays);
     let up = (rng.range_f32(-strays, strays) + rng.range_f32(-strays, strays)) * 0.7;
     let toward = unit(line);
     let right = ahead.perpendicular();
     let toward = unit(toward + (right * aside).at_height(up));
-    let damage = if shield { 14.0 } else if heavy { 10.0 } else { 12.0 };
+    let damage = if plated { 6.5 } else if shield { 14.0 } else if heavy { 10.0 } else { 12.0 };
     came.shots.push(Fired { person: id, from: from + toward * 0.7, toward, damage });
 }
 

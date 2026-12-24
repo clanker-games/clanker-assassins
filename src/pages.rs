@@ -385,6 +385,16 @@ impl Odds {
         [-1, 0, 1][self as usize]
     }
 
+    /// After how many waves one with a long rifle is about, and with which wave the first
+    /// in plates comes.
+    pub fn marksmen(self) -> u8 {
+        [4, 3, 2][self as usize]
+    }
+
+    pub fn plated(self) -> u8 {
+        [5, 4, 3][self as usize]
+    }
+
     /// What it adds to a page that is worth `much`.
     fn adds(self, much: i32) -> i32 {
         let adds = [-(much * 3 / 10), 0, much / 2][self as usize];

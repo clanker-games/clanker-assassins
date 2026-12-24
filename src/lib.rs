@@ -19,6 +19,7 @@ use people::{Kind, Mind, Person, Role, STEP, steps, stop, struck, wrapped};
 use place::{BODY, Leaf, Place, place};
 use player::{ALONE, BLEED, Doing, Player, Task};
 use cameras::Lens;
+use nests::Marksman;
 use pings::Ping;
 use things::{Blast, Cloud, Drop, Thing};
 use traps::{Trap, Traps};
@@ -34,6 +35,7 @@ pub mod hud;
 pub mod lessons;
 pub mod look;
 pub mod minds;
+pub mod nests;
 pub mod pages;
 pub mod panel;
 pub mod people;
@@ -139,6 +141,12 @@ pub enum Event {
     Blocked { x: f32, y: f32 },
     /// It went to pieces.
     ShieldBroke { x: f32, y: f32 },
+    /// One with a long rifle is at a balcony, has the line on one of the two, or is down.
+    Marksman { x: f32, y: f32 },
+    Lined { seat: u8 },
+    MarksmanDown { by: u8 },
+    /// One in plates is among those who come.
+    Plated,
     /// Those who come threw a flash.
     Tossed { x: f32, y: f32 },
     /// One of them has stopped the drill.
@@ -277,6 +285,9 @@ pub struct World {
     pub pings: [Option<Ping>; SEATS],
     /// Steps each has held the button of the plan: it is up from `plan::HELD` on.
     pub plans: [u8; SEATS],
+    /// One with a long rifle over a loud page, and steps until the next.
+    pub marksman: Option<Marksman>,
+    pub nest_due: u32,
     /// Steps the lamps indoors are still out.
     pub dark: u32,
     /// What each of the two has been told.
@@ -423,6 +434,8 @@ impl World {
         self.traps = Traps::SET;
         self.dark = 0;
         self.pings = [None; SEATS];
+        self.marksman = None;
+        self.nest_due = 0;
         self.lenses = vec![Lens::default(); self.ground().spots.cameras.len()];
     }
 
@@ -549,7 +562,7 @@ impl World {
             person.is_unaware() && wrapped((at - person.pos).angle() - person.heading).abs() > BEHIND
         };
         // One who sees nothing is taken from any side.
-        let taken = |person: &Person| from_behind(person) || person.is_dazed() && person.kind != Kind::Heavy
+        let taken = |person: &Person| from_behind(person) || person.is_dazed() && !matches!(person.kind, Kind::Heavy | Kind::Plated)
             || person.kind == Kind::Shield && person.is_up() && wrapped((at - person.pos).angle() - person.heading).abs() > BEHIND;
         if self.page().way == Way::Quiet
             && let Some(person) = self.to_push(seat)
@@ -816,6 +829,7 @@ impl World {
             Wall,
             Person(usize, bool),
             Player(usize),
+            Marksman(bool),
         }
         let mut through: [Option<usize>; 2] = [person, None];
         loop {
@@ -847,8 +861,15 @@ impl World {
                     met = Some(Met::Player(seat));
                 }
             }
+            if by.is_some()
+                && let Some((at, head)) = self.meets_marksman(from, far)
+                && at < share
+            {
+                share = at;
+                met = Some(Met::Marksman(head));
+            }
             let to = from + toward * (reach * share);
-            let red = matches!(met, Some(Met::Person(..) | Met::Player(_)));
+            let red = matches!(met, Some(Met::Person(..) | Met::Player(_) | Met::Marksman(_)));
             if self.traces.len() < 64 && !gun.is_dart() {
                 self.traces.push(Trace { from, to, left: 7, red });
             }
@@ -868,7 +889,16 @@ impl World {
                             self.batter(k, damage, from.ground(), events);
                             return;
                         }
-                        let damage = if shield { damage * 0.6 } else { damage };
+                        let plates = self.people[k].plates(from.ground(), head);
+                        if plates < 1.0 {
+                            events.push(Event::Blocked { x: to.x, y: to.y });
+                            // What does not go through still shoves: a shotgun close by stops his fire.
+                            let person = &mut self.people[k];
+                            if gun.pellets > 1 && from.ground().distance(person.pos) < 9.0 {
+                                (person.until, person.burst) = (person.until.max(50), 0);
+                            }
+                        }
+                        let damage = if shield { damage * 0.6 } else { damage * if gun.pierces { plates.max(0.6) } else { plates } };
                         if gun.is_dart() {
                             self.dart(k, by, head, events);
                         } else {
@@ -880,6 +910,7 @@ impl World {
                         }
                     }
                 }
+                Some(Met::Marksman(head)) => self.hit_marksman(by.unwrap_or(0), head, if gun.is_dart() { 999.0 } else { damage }, events),
                 Some(Met::Player(seat)) => self.hurt(seat, damage * self.odds.hits(), from.ground(), events),
                 None => {}
             }
@@ -920,6 +951,7 @@ impl World {
         let person = &mut self.people[k];
         let damage = match (head, person.kind) {
             (true, Kind::Heavy | Kind::Shield) => damage * 2.6,
+            (true, Kind::Plated) => damage * 1.5,
             (true, _) => 999.0,
             (false, _) => damage,
         };
@@ -928,13 +960,15 @@ impl World {
         if person.health > 0.0 {
             person.way.clear();
             person.mind = match person.kind {
-                Kind::Guard | Kind::Heavy | Kind::Shield => Mind::Fight { seen: from, ago: 0 },
+                Kind::Guard | Kind::Heavy | Kind::Shield | Kind::Plated => Mind::Fight { seen: from, ago: 0 },
                 Kind::Mark => minds::run_off(page),
                 _ => Mind::Cower,
             };
             // It puts them off their aim.
-            person.aim = (person.aim - 0.35).max(0.0);
-            person.until = person.until.max(12);
+            if person.kind != Kind::Plated {
+                person.aim = (person.aim - 0.35).max(0.0);
+                person.until = person.until.max(12);
+            }
             return;
         }
         person.put_down(true, from);
@@ -942,7 +976,7 @@ impl World {
         self.drop_gun(k);
         match kind {
             Kind::Mark => self.count_marks(),
-            Kind::Guard | Kind::Heavy | Kind::Shield => self.tally.guards += 1,
+            Kind::Guard | Kind::Heavy | Kind::Shield | Kind::Plated => self.tally.guards += 1,
             Kind::Guest | Kind::Clerk => self.tally.bystanders += 1,
         }
         events.push(Event::Killed { person: id, by });
@@ -1214,7 +1248,7 @@ impl World {
         for person in self.people.iter_mut().filter(|person| person.is_unaware()) {
             person.way.clear();
             person.mind = match person.kind {
-                Kind::Guard | Kind::Heavy | Kind::Shield => Mind::Check { at: near, left: steps(5.0) },
+                Kind::Guard | Kind::Heavy | Kind::Shield | Kind::Plated => Mind::Check { at: near, left: steps(5.0) },
                 Kind::Mark => minds::run_off(page),
                 _ => Mind::Cower,
             };
@@ -1269,10 +1303,16 @@ impl World {
             .collect();
         ways.sort_by(|a, b| b.0.total_cmp(&a.0));
         const ROUND: &[people::Stop] = &[stop(0.0, 0.0, 0.0, 1.0)];
+        // One in plates with every third, and never two at once.
+        let first = self.odds.plated();
+        let plated = self.waves >= first && (self.waves - first).is_multiple_of(3) && !self.people.iter().any(|person| person.kind == Kind::Plated && person.is_up());
+        if plated && come > 0 {
+            events.push(Event::Plated);
+        }
         for k in 0..come {
             // From the second wave one comes behind a shield, and later two.
             let shields = usize::from(self.waves > 1) + usize::from(self.waves > 4);
-            let kind = if k < shields { Kind::Shield } else { Kind::Heavy };
+            let kind = if k < shields { Kind::Shield } else if k + 1 == come && plated { Kind::Plated } else { Kind::Heavy };
             let role = Role { kind, look: k as u8 % 2, round: ROUND, from: 0, minds: None };
             let mut heavy = Person::new(&role, u8::MAX);
             // And one of the others has flashes to throw.
@@ -1412,6 +1452,7 @@ impl World {
         self.step_pings();
         if self.page().way == Way::Loud {
             self.step_loud(&mut noises, events);
+            self.step_nests(events);
         }
 
         // The doors: anyone who may opens one.
@@ -1497,7 +1538,7 @@ impl World {
         }
         for shot in came.shots {
             let gun = match self.people[shot.person].kind {
-                Kind::Heavy => gear::RIFLE,
+                Kind::Heavy | Kind::Plated => gear::RIFLE,
                 Kind::Shield => gear::REVOLVER,
                 _ => gear::PISTOL,
             };
@@ -1593,6 +1634,8 @@ impl Game for World {
             hears: None,
             lenses: vec![Lens::default(); start.spots.cameras.len()],
             pings: [None; SEATS],
+            marksman: None,
+            nest_due: 0,
             plans: [0; SEATS],
             dark: 0,
             lessons: Default::default(),
@@ -1722,6 +1765,10 @@ impl Game for World {
             Event::CameraBroke { .. } => "camera_broke",
             Event::Pointed { .. } => "pointed",
             Event::Wave { .. } => "wave",
+            Event::Marksman { .. } => "marksman",
+            Event::Lined { seat } if own(seat) => "lined",
+            Event::MarksmanDown { by } if own(by) => "killed",
+            Event::Plated => "plated",
             Event::Filled { .. } => "filled",
             Event::Void => "void",
             _ => return None,
@@ -1751,6 +1798,7 @@ impl Game for World {
             | Event::CameraBroke { x, y }
             | Event::Blocked { x, y }
             | Event::ShieldBroke { x, y }
+            | Event::Marksman { x, y }
             | Event::Tossed { x, y }
             | Event::Rang { x, y }
             | Event::Answered { x, y }

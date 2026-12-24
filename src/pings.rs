@@ -78,6 +78,7 @@ impl World {
             Kind::Guard => "guard",
             Kind::Heavy => "rifle",
             Kind::Shield => "shield",
+            Kind::Plated => "plates",
             Kind::Guest | Kind::Clerk => "someone",
         }
     }

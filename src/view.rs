@@ -541,8 +541,8 @@ fn draw_all(world: &World, seat: usize, d: &mut DrawList, eye: Vec3) {
             continue;
         };
         let far = (player.pos.at_height(player.tall() * 0.8) - eye).length();
-        // One's own back is not drawn when the view is pushed into it.
-        if other == seat && far < 0.75 || player.lost {
+        // One's own back, and the other's, is not drawn when the view is pushed into it.
+        if far < if other == seat { 0.75 } else { 1.0 } || player.lost {
             continue;
         }
         draw_player(d, world, other, player, clock);
@@ -561,6 +561,9 @@ fn draw_all(world: &World, seat: usize, d: &mut DrawList, eye: Vec3) {
         draw_person(d, &person.dressed(), at, &pose(&stance), solid, 10 + k as u32);
         if person.shield > 0.0 {
             draw_shield(d, person, 10 + k as u32);
+        }
+        if person.kind == Kind::Plated {
+            crate::look::draw_plates(d, at, &pose(&stance), 10 + k as u32);
         }
     }
 
@@ -582,6 +585,7 @@ fn draw_all(world: &World, seat: usize, d: &mut DrawList, eye: Vec3) {
             d.block(trace.to * M, vec3(0.08, 0.08, 0.08) * M, Color::hex(0xc8_b8_a0)).no_shadow();
         }
     }
+    draw_marksman(d, world, clock);
     draw_things(d, world, seat, eye);
     let safe = ground.spots.safe;
     if world.drill.on && !world.drill.open {
@@ -608,6 +612,40 @@ fn draw_all(world: &World, seat: usize, d: &mut DrawList, eye: Vec3) {
     for k in 0..world.cases.iter().filter(|case| **case == Case::Away).count() {
         let out = world.page().exit.center();
         draw_case(d, world, vec3(out.x + 2.0 - 0.5 * k as f32, out.y + 3.6, 0.9), 0.3 * k as f32);
+    }
+}
+
+/// The one on the balcony, and the red line to whom they follow.
+fn draw_marksman(d: &mut DrawList, world: &World, clock: f32) {
+    let ground = world.ground();
+    let Some(man) = &world.marksman else {
+        return;
+    };
+    let nest = ground.spots.nests[usize::from(man.nest)];
+    let from = man.from(nest);
+    let way = man.at - from;
+    let stance = Stance {
+        heading: way.ground().angle(),
+        pitch: trig::atan2(way.z, way.ground().length()),
+        aim: if man.is_up() { 1.0 } else { 0.0 },
+        crouch: 0.35,
+        hold: if man.is_up() { Hold::Rifle } else { Hold::Nothing },
+        fall: man.fall,
+        onto: -1.0,
+        clock,
+        ..Stance::STILL
+    };
+    let gun = man.is_up().then_some("long_rifle");
+    draw_person(d, &crate::look::HEAVIES[1], nest * M, &pose(&stance), gun, 9);
+    if man.is_up() && man.seat.is_some() {
+        // It ends on whom it is on, and else on what is behind them.
+        let far = from + way * if man.sure > 0 { 1.0 } else { 1.4 };
+        let to = from + (far - from) * ground.ray(from, far, &world.leaves).map_or(1.0, |met| met.share);
+        let way = to - from;
+        let turn = Turn3::about_z(way.ground().angle()) * Turn3::about(vec3(0.0, 1.0, 0.0), -trig::atan2(way.z, way.ground().length()));
+        let wide = if man.sure > 40 && (world.tick / 4).is_multiple_of(2) { 0.035 } else { 0.018 };
+        d.block((from + to) * (0.5 * M), vec3(way.length(), wide, wide) * M, Color::hex(0xff_30_28)).orient(turn).no_shadow().shine(1.0);
+        d.block(to * M, vec3(0.09, 0.09, 0.09) * M, Color::hex(0xff_50_40)).no_shadow().shine(1.0);
     }
 }
 

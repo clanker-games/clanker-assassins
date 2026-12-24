@@ -608,7 +608,12 @@ impl Bot {
             .filter(|(_, person)| ground.sees(eye, person.pos.at_height(person.tall() - 0.45), &world.leaves))
             // One behind a shield last, unless he is upon them.
             .min_by(|a, b| {
-                let far = |person: &Person| person.pos.distance(player.pos) + if person.shielded(player.pos) { 8.0 } else { 0.0 };
+                // And one in plates first from behind, and late from ahead.
+                let far = |person: &Person| {
+                    let plates = person.plates(player.pos, false);
+                    let less = if person.shielded(player.pos) || plates < 1.0 { 8.0 } else if plates > 1.0 { -12.0 } else { 0.0 };
+                    person.pos.distance(player.pos) + less
+                };
                 far(a.1).total_cmp(&far(b.1))
             })
             .map(|(k, _)| k)
@@ -650,6 +655,32 @@ impl Bot {
         } else {
             Input { up: !near, ..input }
         }
+    }
+
+    /// The one on a balcony whose line is on them: a shot back, or a few steps aside.
+    fn answer(&mut self, world: &World, player: &Player) -> Option<Input> {
+        world.lined(self.seat)?;
+        let man = world.marksman.as_ref()?;
+        let nest = world.ground().spots.nests[usize::from(man.nest)];
+        let (eye, _) = player.camera(world.ground(), &world.leaves);
+        let clock = world.tick as f32 * 0.05 + self.seat as f32 * 2.0;
+        let wander = vec3(trig::sin_cos(clock).0, trig::sin_cos(clock * 0.7).0, trig::sin_cos(clock * 1.37).0) * 0.3;
+        let way = unit(nest + vec3(0.0, 0.0, 1.0) + wander - eye);
+        let (heading, tilt) = (way.ground().angle(), trig::atan2(way.z, way.ground().length()));
+        let input = Self::turn(world, player, heading, tilt).holding(AIM);
+        // A few steps one way, and a few back.
+        let side = (world.tick / 70).is_multiple_of(2);
+        let input = Input { left: side, right: !side, ..input };
+        let gun = player.held().gun();
+        if gun.pellets > 1 {
+            // A long way for a shotgun: the other gun, if there is one.
+            return Some(if player.arms.len() > 1 { self.tap(world, input, SWAP) } else { input });
+        }
+        let off = wrapped(heading - player.heading).abs() + (tilt - player.tilt).abs();
+        if player.held().clip == 0 {
+            return Some(self.tap(world, input, RELOAD));
+        }
+        Some(if off < 0.03 && player.aim > 0.8 { if gun.auto { input.holding(FIRE) } else { self.tap(world, input, FIRE) } } else { input })
     }
 
     /// With a charge on the belt: on the dock's door or the safe's, then back, then
@@ -706,6 +737,12 @@ impl Bot {
         let foe = foe.filter(|&foe| !laden || world.people[foe].pos.distance(player.pos) < 13.0);
         if player.crouched {
             return self.tap(world, Input::NONE, CROUCH);
+        }
+        if player.doing.is_none() && foe.is_none_or(|foe| world.people[foe].pos.distance(player.pos) > 12.0)
+            && (world.carries(self.seat).is_none() && !world.done() || within(world.page().exit, player.pos))
+            && let Some(input) = self.answer(world, player)
+        {
+            return input;
         }
         if let Some(foe) = foe
             && player.doing.is_none()

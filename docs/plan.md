@@ -147,6 +147,8 @@ A loud page is a fight with people who mean to win it (`minds.rs`):
 - **A shield**, from the third wave, and two from the sixth. It stops what comes from ahead between the shins and the brow, and turns slowly. It gives way to a head shot over it, a shot at the feet, a long rifle, a charge, a flash, a hand from behind, or enough rounds.
 - **A flash**, from one of the others in the later waves, at a player who has gone to ground. "LOOK AWAY" stands over it, and who does sees on.
 - **The drill.** One in two of those who have lost sight of the players makes for it, and a second and a half there stops it. So the store has to be held, not only outlived.
+- **One in plates**, with the fourth wave and every third after it (sooner on hard odds). He walks, turns slowly and fires long bursts that go wide. Two fifths of a shot from ahead gets through and much more than all of one from behind, where a bright pack marks the place, so one of the two draws him and the other goes round. A shotgun close by stops his fire for a moment, and no one takes him by the neck.
+- **A marksman** on a balcony (`nests.rs`), once three waves have come, for whoever is outdoors. The red line shows where the shot will go and drags behind whoever moves, so to run is an answer, as are a roof, a crate, smoke and a shot back. The next is not there for most of a minute.
 
 ## The city round them
 

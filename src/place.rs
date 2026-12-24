@@ -262,6 +262,8 @@ pub struct Spots {
     pub fuses: Vec2,
     pub fuses_out: Vec2,
     pub cameras: &'static [Mount],
+    /// Balconies over the lot, by the middle of their floors.
+    pub nests: &'static [Vec3],
     pub tin: Option<Vec2>,
     pub glass: Option<Vec3>,
     pub stage: Stage,

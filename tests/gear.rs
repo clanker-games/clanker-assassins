@@ -733,3 +733,84 @@ fn the_plan_is_up_while_it_is_held() {
         assert_eq!(rows(&world) > 0, step >= assassins::plan::HELD, "{step}");
     }
 }
+
+#[test]
+fn plates_stop_most_from_ahead_and_nothing_from_behind() {
+    // The same shot, at one who faces it and at one who has turned from it.
+    let harm = |away: bool| {
+        let mut scene = Scene::new(LOUD, vec2(20.0, 44.0), EAST, &[]).arm(2);
+        let k = comes(&mut scene, Kind::Plated, vec2(29.0, 44.0));
+        scene.aim_at(k);
+        let player = scene.world.players[0].as_mut().expect("one plays");
+        (player.health, player.arms[0].clip) = (100.0, 10);
+        if away {
+            scene.world.people[k].heading = EAST;
+        }
+        let whole = scene.world.people[k].health;
+        scene.hold(Input::NONE.holding(AIM).holding(FIRE), 1);
+        whole - scene.world.people[k].health
+    };
+    let (ahead, behind) = (harm(false), harm(true));
+    assert!(ahead > 0.0 && behind > ahead * 4.0, "{ahead} from ahead, {behind} from behind");
+    // No one takes him by the neck, whichever way he looks.
+    let mut scene = Scene::new(LOUD, vec2(20.0, 44.0), EAST, &[]);
+    let k = comes(&mut scene, Kind::Plated, vec2(21.1, 44.0));
+    scene.world.people[k].heading = EAST;
+    assert!(scene.world.task(0).is_none(), "{:?}", scene.world.task(0));
+}
+
+#[test]
+fn a_marksman_hits_who_stands_and_not_who_runs_or_hides() {
+    // Under the balcony over the street, some way off.
+    let begin = |at: Vec2| {
+        let mut scene = Scene::new(LOUD, at, EAST, &[]);
+        scene.world.alarm = Some(1);
+        scene.world.waves = 3;
+        scene
+    };
+    let shot = |event: &Event| matches!(event, Event::Shot { by: None, .. });
+    let hurt = |event: &Event| matches!(event, Event::Hurt { .. });
+    let mut stands = begin(vec2(22.0, 35.6));
+    stands.hold(Input::NONE, steps(8.0));
+    assert_eq!(stands.count(|event| matches!(event, Event::Marksman { .. })), 1);
+    assert!(stands.count(|event| matches!(event, Event::Lined { seat: 0 })) >= 1);
+    assert!(stands.count(shot) >= 1 && stands.count(hurt) >= 1, "{} {}", stands.count(shot), stands.count(hurt));
+
+    // Along the street and back, and none finds its way.
+    let mut runs = begin(vec2(10.0, 35.6));
+    for leg in 0..6 {
+        let player = runs.world.players[0].as_mut().expect("one plays");
+        player.heading = if leg % 2 == 0 { EAST } else { WEST };
+        runs.hold(Input { up: true, ..Input::NONE }.holding(assassins::RUN), 200);
+    }
+    assert_eq!(runs.count(|event| matches!(event, Event::Marksman { .. })), 1);
+    assert_eq!(runs.count(hurt), 0);
+
+    // Indoors there is no line, and no shot.
+    let mut inside = begin(vec2(14.0, 30.0));
+    inside.hold(Input::NONE, steps(12.0));
+    assert_eq!(inside.count(shot), 0);
+}
+
+#[test]
+fn a_shot_from_below_ends_the_marksman_for_a_while() {
+    let mut scene = Scene::new(LOUD, vec2(22.0, 35.6), EAST, &[]).arm(2);
+    scene.world.alarm = Some(1);
+    scene.world.waves = 3;
+    scene.hold(Input::NONE.holding(AIM), steps(5.5));
+    let nest = place().spots.nests[usize::from(scene.world.marksman.as_ref().expect("one is there").nest)];
+    for _ in 0..12 {
+        for _ in 0..8 {
+            let player = scene.world.players[0].as_mut().expect("one plays");
+            let way = nest + vec3(0.0, 0.0, 0.9) - player.camera(place(), &scene.world.leaves).0;
+            (player.heading, player.tilt) = (way.ground().angle(), trig::atan2(way.z, way.ground().length()));
+            player.health = 100.0;
+        }
+        scene.hold(Input::NONE.holding(AIM).holding(FIRE), 1);
+        scene.hold(Input::NONE.holding(AIM), 8);
+    }
+    assert_eq!(scene.count(|event| matches!(event, Event::MarksmanDown { by: 0 })), 1);
+    assert!(scene.world.lined(0).is_none());
+    scene.hold(Input::NONE, steps(20.0));
+    assert_eq!(scene.count(|event| matches!(event, Event::Marksman { .. })), 1);
+}

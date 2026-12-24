@@ -228,6 +228,12 @@ fn on(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
         return;
     }
     sights(world, player, d);
+    if let Some(sure) = world.lined(seat) {
+        // The line is on them.
+        let color = if sure > 0.35 && (world.tick / 6).is_multiple_of(2) { INK } else { RED };
+        say_mid(d, 320.0, 96.0, "MOVE: a marksman has you", color);
+        bar(d, Rect::new(280.0, 107.0, 80.0, 3.0), sure, RED);
+    }
     eyes(world, seat, player, d);
     asked(world, player, d);
     gauges(world, player, d);
@@ -413,6 +419,10 @@ fn marks(world: &World, seat: usize, player: &Player, camera: &Camera3, d: &mut 
             pin(at.at_height(1.5), trap.name(), DIM, true);
         }
     }
+    if let Some(man) = world.marksman.as_ref().filter(|man| man.is_up() && man.seat.is_some()) {
+        let nest = world.ground().spots.nests[usize::from(man.nest)];
+        pin(nest + vec3(0.0, 0.0, 2.1), &format!("marksman {}", far(nest.ground())), RED, false);
+    }
     let page = world.page();
     if world.done() {
         let out = page.exit.center();
@@ -494,6 +504,9 @@ fn asked(world: &World, player: &Player, d: &mut DrawList) {
         }
         if page.way == Way::Loud && world.waves > 0 {
             say_mid(d, 320.0, 21.0, &format!("wave {}", world.waves), DIM);
+            if world.people.iter().any(|person| person.kind == Kind::Plated && person.is_up()) {
+                say_mid(d, 320.0, 32.0, "one in plates: his back is open", AMBER);
+            }
         }
     } else if world.people.iter().any(|person| person.calling.is_some() && person.is_up()) {
         say_mid(d, 320.0, 44.0, "A guard is calling it in", AMBER);
@@ -548,7 +561,7 @@ fn hand(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
     let person = |id: u8| {
         world.people.get(id as usize).map_or("them", |person| match person.kind {
             Kind::Mark => world.mark_name(id as usize),
-            Kind::Guard | Kind::Heavy | Kind::Shield => "the guard",
+            Kind::Guard | Kind::Heavy | Kind::Shield | Kind::Plated => "the guard",
             Kind::Guest | Kind::Clerk => "them",
         })
     };

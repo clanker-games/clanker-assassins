@@ -181,6 +181,25 @@ fn sky(d: &mut DrawList, eye: Vec3, dawn: bool) {
 
 /// All that is beyond the walls of `ground`, seen from `eye`.
 pub fn draw(d: &mut DrawList, ground: &Place, eye: Vec3) {
+    // The balconies, each before a dark door of the house it is on.
+    for &nest in ground.spots.nests.iter().filter(|nest| !ground.holds(nest.ground())) {
+        let out = if nest.y < 0.0 { vec2(0.0, 1.0) } else if nest.x > ground.spots.wide { vec2(-1.0, 0.0) } else if nest.x < 0.0 { vec2(1.0, 0.0) } else { vec2(0.0, -1.0) };
+        let flat = |wide: f32, deep: f32, tall: f32| if out.x == 0.0 { vec3(wide, deep, tall) } else { vec3(deep, wide, tall) };
+        let mut block = |at: Vec3, size: Vec3, color: u32| {
+            d.block(at * M, size * M, Color::hex(color)).no_shadow();
+        };
+        block(nest - vec3(0.0, 0.0, 0.1), flat(3.0, 1.5, 0.2), 0x9a_8c_74);
+        block(nest + (out * 0.68).at_height(0.75), flat(3.0, 0.08, 0.08), 0x2a_2c_34);
+        for k in 0..7 {
+            let along = out.perpendicular() * (k as f32 * 0.48 - 1.44);
+            block(nest + (out * 0.68 + along).at_height(0.36), vec3(0.06, 0.06, 0.74), 0x2a_2c_34);
+        }
+        // A stair goes up behind it.
+        let high = nest.z + 3.4;
+        block((nest.ground() - out * 2.5).at_height(high / 2.0), flat(3.4, 3.6, high), 0x86_70_5c);
+        block((nest.ground() - out * 2.5).at_height(high + 0.15), flat(3.8, 4.0, 0.3), 0x9a_8c_74);
+        block((nest.ground() - out * 0.72).at_height(nest.z + 1.1), flat(1.3, 0.14, 2.2), 0x18_1c_28);
+    }
     let (east, south) = (vec2(1.0, 0.0), vec2(0.0, 1.0));
     match ground.spots.ground {
         Ground::Halden => {

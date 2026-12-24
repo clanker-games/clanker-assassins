@@ -28,16 +28,19 @@ pub enum Kind {
     Clerk,
     /// A heavy behind a shield no shot from ahead goes through but a long rifle's.
     Shield,
+    /// One in plates from head to foot, with a gun that does not stop: little gets
+    /// through from ahead, and his back is open.
+    Plated,
 }
 
 impl Kind {
     pub fn is_armed(self) -> bool {
-        matches!(self, Kind::Guard | Kind::Heavy | Kind::Shield)
+        matches!(self, Kind::Guard | Kind::Heavy | Kind::Shield | Kind::Plated)
     }
 
     /// One of those who come, in armor.
     pub fn is_heavy(self) -> bool {
-        matches!(self, Kind::Heavy | Kind::Shield)
+        matches!(self, Kind::Heavy | Kind::Shield | Kind::Plated)
     }
 
     /// Someone whose death no page asks for.
@@ -50,6 +53,7 @@ impl Kind {
             Kind::Guard => 100.0,
             Kind::Heavy => 170.0,
             Kind::Shield => 150.0,
+            Kind::Plated => 340.0,
             Kind::Mark => 80.0,
             Kind::Guest | Kind::Clerk => 50.0,
         }
@@ -58,7 +62,7 @@ impl Kind {
     pub fn hold(self) -> Hold {
         match self {
             Kind::Guard | Kind::Shield => Hold::Pistol,
-            Kind::Heavy => Hold::Rifle,
+            Kind::Heavy | Kind::Plated => Hold::Rifle,
             _ => Hold::Nothing,
         }
     }
@@ -183,6 +187,8 @@ pub struct Person {
 }
 
 /// What a shield takes before it goes to pieces.
+/// How far round from straight ahead the plates of one in plates go.
+pub const OPEN: f32 = 1.75;
 pub const SHIELD: f32 = 300.0;
 
 impl Person {
@@ -285,6 +291,19 @@ impl Person {
             && wrapped((from - self.pos).angle() - self.heading).abs() < 0.95
     }
 
+    /// How much of a shot from `from` the plates let through.
+    pub fn plates(&self, from: Vec2, head: bool) -> f32 {
+        if self.kind != Kind::Plated {
+            return 1.0;
+        }
+        let ahead = wrapped((from - self.pos).angle() - self.heading).abs() < OPEN;
+        match (ahead, head) {
+            (true, false) => 0.4,
+            (true, true) => 0.6,
+            (false, _) => 1.7,
+        }
+    }
+
     /// A body someone may still find.
     pub fn is_body(&self) -> bool {
         self.is_down() && !self.hidden
@@ -314,7 +333,7 @@ impl Person {
         let of = |looks: &[Look]| looks[self.look as usize % looks.len()];
         match self.kind {
             Kind::Guard => of(&GUARDS),
-            Kind::Heavy | Kind::Shield => of(&HEAVIES),
+            Kind::Heavy | Kind::Shield | Kind::Plated => of(&HEAVIES),
             Kind::Mark => of(&MARKS),
             Kind::Guest => of(&GUESTS),
             Kind::Clerk => of(&STAFF),

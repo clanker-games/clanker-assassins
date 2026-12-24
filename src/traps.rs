@@ -195,7 +195,7 @@ impl World {
                 self.count_marks();
                 self.tally.mishap = true;
             }
-            Kind::Guard | Kind::Heavy | Kind::Shield => self.tally.guards += 1,
+            Kind::Guard | Kind::Heavy | Kind::Shield | Kind::Plated => self.tally.guards += 1,
             Kind::Guest | Kind::Clerk => self.tally.bystanders += 1,
         }
         events.push(Event::Mishap { person: k as u8, x: at.x, y: at.y });

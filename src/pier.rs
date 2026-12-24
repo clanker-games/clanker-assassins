@@ -70,6 +70,8 @@ pub const SPOTS: Spots = Spots {
         Mount { at: vec3(46.0, 27.5, 3.4), facing: 2.6 },
         Mount { at: vec3(49.7, 8.6, 3.0), facing: 2.7 },
     ],
+    // Over the yard from the north and the east, and on the cab of the crane.
+    nests: &[vec3(43.0, -0.6, 6.4), vec3(66.7, 26.0, 6.4), vec3(49.4, 31.5, 8.7)],
     tin: None,
     glass: None,
     edge: Some(RAIL),

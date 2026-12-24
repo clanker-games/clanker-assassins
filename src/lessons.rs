@@ -32,6 +32,14 @@ impl<const S: usize> Of<S> {
                 !w.people.iter().any(|person| person.is_up() && person.shield > 0.0)
             }),
         ]),
+        Lesson::new("plated", |w| near::<S>(w, 24.0, |person| person.kind == Kind::Plated && person.is_up()), &[
+            Step::new("plated_down", "Plates in front: one draws him, the other shoots him in the back", |w| {
+                !w.people.iter().any(|person| person.is_up() && person.kind == Kind::Plated)
+            }),
+        ]),
+        Lesson::new("marksman", |w| w.lined(S).is_some(), &[
+            Step::new("marksman_lost", "The red line drags behind who runs. Go in, get behind something, or shoot back", |w| w.lined(S).is_none()),
+        ]),
         Lesson::new("noticed", |w| quiet(w) && sure_of::<S>(w) > WONDERS, &[
             Step::new("noticed_lost", "Someone wonders about you. Walk out of sight before the mark fills", |w| {
                 !quiet(w) || sure_of::<S>(w) < SETTLED

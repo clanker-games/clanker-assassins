@@ -177,7 +177,7 @@ impl World {
         let person = &self.people[k];
         let gun = match person.kind {
             Kind::Guard => PISTOL,
-            Kind::Heavy => RIFLE,
+            Kind::Heavy | Kind::Plated => RIFLE,
             Kind::Shield => REVOLVER,
             _ => return,
         };
@@ -363,7 +363,7 @@ impl World {
             let far = person.pos.distance(here);
             let aside = wrapped((here - person.pos).angle() - person.heading).abs();
             if far < FLASH && (aside < 1.9 || far < 3.0) && ground.sees(person.eye(), at, &self.leaves) {
-                person.daze(steps(if person.kind.is_heavy() { 3.5 } else { 5.0 }), here);
+                person.daze(steps(if person.kind == Kind::Plated { 2.4 } else if person.kind.is_heavy() { 3.5 } else { 5.0 }), here);
             }
         }
         for player in self.players.iter_mut().flatten().filter(|player| player.is_up()) {

@@ -529,6 +529,29 @@ fn guns(out: &mut String) {
     p.brick(vec3(-7.0, -8.0, 0.0), vec3(-1.6, -5.0, 14.0), ink('e'));
     p.write("shield", out);
 
+    // What one in plates has over all else. His back is open, and what is on it is bright.
+    let (steel, edge) = (('z', 6), ('z', 22));
+    let mut p = Part::default();
+    p.loft(UP, &[[-18.0, 2.0, 21.0, 22.0, 8.0], [4.0, 2.0, 25.0, 27.0, 9.0], [22.0, 0.0, 21.0, 24.0, 8.0], [30.0, 0.0, 14.0, 16.0, 6.0]], steel);
+    p.loft(UP, &[[25.0, -12.0, 16.0, 17.0, 6.0], [37.0, -12.0, 15.0, 15.0, 6.0]], ('z', -4));
+    p.brick(vec3(19.0, -12.0, -10.0), vec3(26.6, 12.0, -6.0), edge);
+    p.brick(vec3(20.0, -14.0, 9.0), vec3(26.4, 14.0, 12.0), ink('t'));
+    p.brick(vec3(-26.0, -9.0, -10.0), vec3(-14.0, 9.0, 18.0), ink('x'));
+    p.brick(vec3(-27.0, -9.6, 2.0), vec3(-13.0, 9.6, 5.0), ink('e'));
+    p.write("plates_chest", out);
+    let mut p = Part::default();
+    p.loft(UP, &[[-4.0, -12.0, 15.0, 13.0, 5.0], [16.0, -14.0, 16.4, 14.4, 5.0], [27.0, -11.0, 13.0, 12.0, 5.0], [31.0, -5.0, 6.0, 6.0, 3.0]], steel);
+    p.brick(vec3(12.0, -9.0, 10.4), vec3(17.4, 9.0, 13.8), ink('t'));
+    p.write("plates_head", out);
+    for side in ["l", "r"] {
+        let mut p = Part::default();
+        p.loft(bone(&format!("arm_{side}")).0, &[[-10.0, -10.0, 10.0, 9.0, 4.0], [0.0, -13.0, 13.0, 12.0, 4.0], [14.0, -11.0, 11.0, 10.0, 4.0]], edge);
+        p.write(&format!("plates_arm_{side}"), out);
+    }
+    let mut p = Part::default();
+    p.loft(vec3(0.0, 0.0, -1.0), &[[2.0, 1.0, 13.0, 9.6, 3.0], [18.0, 1.0, 14.0, 10.4, 3.0], [34.0, 2.0, 11.0, 8.0, 3.0]], steel);
+    p.write("plates_leg", out);
+
     // Two thin tubes one over the other, and a dart's tail behind.
     let mut p = Part::default();
     p.brick(vec3(-4.4, -1.3, -6.0), vec3(0.6, 1.3, 5.0), ink('w'));

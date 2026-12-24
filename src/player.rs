@@ -244,6 +244,11 @@ impl Player {
         }
     }
 
+    /// Whether they pass for one of the other side, or of the staff.
+    pub fn wears_theirs(&self) -> bool {
+        self.passes_for(Outfit::Guard) || self.passes_as_staff()
+    }
+
     /// Where a thing leaves the hand.
     pub fn throws_from(&self) -> Vec3 {
         let right = Vec2::from_angle(self.heading).perpendicular();

@@ -114,14 +114,14 @@ pub const GUNS: [Gun; 8] = [
         solid: "shotgun",
         hold: Hold::Rifle,
         rounds: Rounds::Big,
-        clip: 7,
+        clip: 8,
         clips: 6,
         every: 40,
-        damage: 20.0,
+        damage: 21.0,
         pellets: 8,
         strays: (0.034, 0.055),
         kick: 0.05,
-        reload: steps(0.55),
+        reload: steps(0.45),
         singly: true,
         heard: 60.0,
         zoom: 0.2,
@@ -199,6 +199,7 @@ pub const GUNS: [Gun; 8] = [
 
 pub const PISTOL: u8 = 1;
 pub const RIFLE: u8 = 2;
+pub const LONG_RIFLE: u8 = 5;
 pub const REVOLVER: u8 = 6;
 /// The guns of each place in a kit, in the order they are offered. No long gun is
 /// one of the choices.
