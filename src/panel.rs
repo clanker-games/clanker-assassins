@@ -9,7 +9,7 @@ use crate::hud::{AMBER, BACK, BLUE, DIM, FADED, GREEN, INK, PAPER, PRINT, RED, S
 use crate::pages::Way;
 use crate::player::Player;
 use crate::things::RINGS;
-use crate::{SEATS, World};
+use crate::{Deeds, NAMES, SEATS, World};
 
 /// A small drawing: `#` in the ink, `+` in the second color, `o` in white.
 type Icon = &'static [&'static str];
@@ -345,6 +345,38 @@ pub fn earned(world: &World, new: u8, since: u32, d: &mut DrawList) {
         (feat.name(), has >> k & 1 == 1 && (!fresh || landed), fresh && landed)
     });
     stamps(feats, vec2(x + 10.0, 50.0), d);
+}
+
+/// Who did what on the page that is over, side by side.
+pub fn deeds(world: &World, d: &mut DrawList) {
+    let here: Vec<usize> = (0..SEATS).filter(|&seat| world.players[seat].is_some()).collect();
+    let (x, y, wide, tall) = (452.0, 130.0, 178.0, 104.0);
+    d.rect(Rect::new(x + 4.0, y + 4.0, wide, tall), Color::rgba(0, 0, 0, 90)).tag("hud", 0);
+    d.rect(Rect::new(x, y, wide, tall), PAPER).tag("hud", 0);
+    d.rect(Rect::new(x + wide - 3.0, y, 3.0, tall), Color::hex(0x8a_2a_24)).tag("hud", 0);
+    let shown = |d: &mut DrawList, k: usize, line: f32, text: &str, color: Color| {
+        // Each column ends where its name does.
+        let end = x + if here.len() > 1 { 124.0 + k as f32 * 44.0 } else { 168.0 };
+        d.text(vec2(end - text.len() as f32 * 8.0, y + line), text, color).tag("hud", 0);
+    };
+    for (k, &seat) in here.iter().enumerate() {
+        shown(d, k, 10.0, NAMES[seat], PRINT);
+    }
+    type Column = (&'static str, fn(&Deeds) -> String);
+    let rows: [Column; 5] = [
+        ("Down", |deeds| deeds.down.to_string()),
+        ("Heads", |deeds| deeds.heads.to_string()),
+        ("On target", |deeds| if deeds.shots == 0 { "-".to_string() } else { format!("{}%", u32::from(deeds.met) * 100 / u32::from(deeds.shots)) }),
+        ("Fell", |deeds| deeds.fell.to_string()),
+        ("Helped up", |deeds| deeds.back.to_string()),
+    ];
+    for (row, (name, of)) in rows.into_iter().enumerate() {
+        let line = 28.0 + row as f32 * 14.0;
+        d.text(vec2(x + 10.0, y + line), name, FADED).tag("hud", 0);
+        for (k, &seat) in here.iter().enumerate() {
+            shown(d, k, line, &of(&world.deeds[seat]), STAMP);
+        }
+    }
 }
 
 pub fn kit(world: &World, seat: usize, d: &mut DrawList) {

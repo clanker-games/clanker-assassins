@@ -81,6 +81,7 @@ pub fn draw(world: &World, seat: usize, d: &mut DrawList) {
             if why.is_none() {
                 crate::panel::earned(world, *new, *since, d);
             }
+            crate::panel::deeds(world, d);
         }
     }
     if world.plans[seat] >= crate::plan::HELD && !matches!(world.phase, Phase::Over { .. }) {

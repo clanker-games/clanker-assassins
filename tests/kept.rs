@@ -80,3 +80,19 @@ fn the_stamps_can_be_earned() {
         assert!(had.count_ones() >= 2, "{}: {names:?}", PAGES[page].name);
     }
 }
+
+/// Who did what adds up to what was done, and begins anew with the next page.
+#[test]
+fn the_deeds_of_the_two_add_up() {
+    let world = play_out(1, 3, [Style::Asked; 2], 60 * 600, |_, _| {});
+    assert!(matches!(world.phase, Phase::Over { why: None, .. }));
+    let sum = |of: fn(&assassins::Deeds) -> u16| world.deeds.iter().map(of).sum::<u16>();
+    // The name is one more than the guards.
+    assert_eq!(sum(|deeds| deeds.down), world.tally.guards + 1);
+    assert_eq!(sum(|deeds| deeds.shots), world.tally.shots);
+    assert_eq!(sum(|deeds| deeds.fell), world.tally.downs);
+    assert!(world.deeds.iter().all(|deeds| deeds.met > 0 && deeds.met <= deeds.shots && deeds.down > 0));
+    let mut world = world;
+    world.open_page();
+    assert_eq!(world.deeds, [assassins::Deeds::default(); 2]);
+}

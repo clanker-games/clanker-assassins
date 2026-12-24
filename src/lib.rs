@@ -255,6 +255,20 @@ pub struct Trace {
     pub red: bool,
 }
 
+/// What one of the two did on a page, to be read side by side at its end.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Deeds {
+    /// Whom they put down, dead or asleep, and how often by the head.
+    pub down: u16,
+    pub heads: u16,
+    /// Shots, and how many of them met someone.
+    pub shots: u16,
+    pub met: u16,
+    /// How often they fell, and brought the other back.
+    pub fell: u16,
+    pub back: u16,
+}
+
 /// The whole state of the game. The place is no part of it but for its doors.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct World {
@@ -289,6 +303,7 @@ pub struct World {
     pub alarm: Option<u32>,
     pub waves: u8,
     pub tally: Tally,
+    pub deeds: [Deeds; SEATS],
     pub drill: Drill,
     pub cases: Vec<Case>,
     pub traces: Vec<Trace>,
@@ -454,6 +469,7 @@ impl World {
         self.alarm = None;
         self.waves = 0;
         self.tally = Tally::default();
+        self.deeds = Default::default();
         self.drill = Drill::default();
         self.cases = vec![Case::InSafe; page.loot.count.into()];
         self.traces.clear();
@@ -1450,6 +1466,35 @@ impl World {
         self.phase = Phase::Over { why: why.map(str::to_string), pay, new, since: 0 };
     }
 
+    /// Whose doing the step's events were.
+    fn count_deeds(&mut self, events: &[Event]) {
+        let mut met = [false; SEATS];
+        for event in events {
+            match *event {
+                Event::Killed { by, .. } | Event::Subdued { by, .. } | Event::Darted { by, .. } | Event::MarksmanDown { by } => {
+                    self.deeds[usize::from(by) % SEATS].down += 1;
+                }
+                _ => {}
+            }
+            match *event {
+                Event::Shot { by: Some(by), .. } => self.deeds[usize::from(by) % SEATS].shots += 1,
+                Event::Hit { by, head, .. } => {
+                    self.deeds[usize::from(by) % SEATS].heads += u16::from(head);
+                    met[usize::from(by) % SEATS] = true;
+                }
+                Event::Darted { by, .. } => met[usize::from(by) % SEATS] = true,
+                Event::Downed { seat } | Event::Lost { seat } => self.deeds[usize::from(seat) % SEATS].fell += 1,
+                Event::Revived { seat } if self.players[1 - usize::from(seat) % SEATS].is_some() => {
+                    self.deeds[1 - usize::from(seat) % SEATS].back += 1;
+                }
+                _ => {}
+            }
+        }
+        for (deeds, met) in self.deeds.iter_mut().zip(met) {
+            deeds.met += u16::from(met);
+        }
+    }
+
     fn judge(&mut self, escaped: bool, events: &mut Vec<Event>) {
         let page = self.page();
         // A bag brought to the way out is away, and a hand free for the next.
@@ -1775,6 +1820,7 @@ impl Game for World {
             alarm: None,
             waves: 0,
             tally: Tally::default(),
+            deeds: Default::default(),
             drill: Drill::default(),
             cases: Vec::new(),
             traces: Vec::new(),
@@ -1810,6 +1856,7 @@ impl Game for World {
     }
 
     fn step_players(&mut self, inputs: &[Input], events: &mut Vec<Event>) {
+        let before = events.len();
         let mut inputs: [Input; SEATS] =
             std::array::from_fn(|seat| inputs.get(seat).copied().unwrap_or(Input::AWAY));
         self.tick = self.tick.wrapping_add(1);
@@ -1851,6 +1898,7 @@ impl Game for World {
                 }
             }
         }
+        self.count_deeds(&events[before..]);
         for seat in 0..SEATS {
             let mut told = std::mem::take(&mut self.lessons[seat]);
             told.step(lessons::of(seat), self);
