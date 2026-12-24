@@ -317,8 +317,21 @@ fn draw_place(d: &mut DrawList, ground: &Place, panes: &[Pane], eye: Vec3, tick:
             d.solid("rock", at * M).turn(j as f32 * 1.3).scale(1.5 - j as f32 * 0.09);
         }
     }
-    // Street lamps.
+}
+
+/// The street's lamps, but for a post that would stand between the eye and whom it
+/// follows, who `stands` there.
+fn street_lamps(d: &mut DrawList, ground: &Place, eye: Vec3, stands: Option<Vec2>) {
     for at in ground.spots.lights {
+        let post = vec2(at.x, at.y - 0.34);
+        let hides = stands.is_some_and(|stands| {
+            let (from, way) = (vec2(eye.x, eye.y), stands - vec2(eye.x, eye.y));
+            let share = ((post - from).dot(way) / way.dot(way).max(0.01)).clamp(0.0, 0.9);
+            post.distance(from + way * share) < 0.5
+        });
+        if hides {
+            continue;
+        }
         block(d, vec3(at.x - 0.06, at.y - 0.4, 0.0), vec3(at.x + 0.06, at.y - 0.28, 4.4), Color::hex(0x20_24_28));
         d.block(at.at_height(4.4) * M, vec3(0.3, 0.9, 0.14) * M, Color::hex(0xff_d8_90)).no_shadow().shine(1.0);
     }
@@ -564,7 +577,9 @@ fn draw_by(world: &World, seat: usize, camera: Camera3, d: &mut DrawList) {
         .haze(horizon, near * M, far * M)
         .sky(above, horizon)
         .shadows(13.0 * M);
+    let stands = world.player(seat).filter(|_| world.phase == Phase::On).map(|player| player.pos);
     draw_place(d, ground, &world.panes, eye, world.tick, world.is_dark(), night);
+    street_lamps(d, ground, eye, stands);
     crate::town::draw(d, ground, eye, world.tick, world.page().sky);
     if ground.spots.ground == Ground::Lodge {
         let (thick, wind) = if storm { (300, 7.0) } else { (90, 0.7) };

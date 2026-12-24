@@ -670,13 +670,15 @@ fn asked(world: &World, player: &Player, d: &mut DrawList) {
         d.rect(Rect::new(10.0, y + 1.0, 5.0, 5.0), if done { GREEN } else { STAMP }).tag("hud", 0);
         say(d, vec2(20.0, y), &text, color);
         y += 12.0;
-        // Under a name what to look for, and where, in the color of it.
+        // Under a name what to look for, and where, with the color of it beside.
         let known = world.marks_left().find(|(k, person)| !person.sleeps() && !person.hidden && text.contains(world.mark_name(*k)));
         if let Some((_, person)) = known.filter(|_| !done) {
             let look = person.known_by();
             let room = world.ground().room(person.last);
             let place = if person.marked > 0 { String::new() } else { format!(", {} {}?", room.lies(), room.name()) };
-            say(d, vec2(20.0, y), &format!("{} {}{place}", look.paint.name(), look.outfit.name()), look.paint.color());
+            d.rect(Rect::new(20.0, y - 1.0, 9.0, 9.0), SHADE).tag("hud", 0);
+            d.rect(Rect::new(21.0, y, 7.0, 7.0), look.paint.color()).tag("hud", 0);
+            say(d, vec2(34.0, y), &format!("{} {}{place}", look.paint.name(), look.outfit.name()), INK);
             y += 12.0;
         }
     }
