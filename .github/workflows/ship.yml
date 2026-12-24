@@ -30,9 +30,8 @@
 # a second time.
 name: ship
 
-# This repository is private and pays for its minutes, so it builds on a tag or by
-# hand alone, and not on a push to main as the engine's template does. Without
-# those runs no cache is kept, and a tag's build compiles everything.
+# It builds on a tag or by hand alone, and not on a push to main as the engine's
+# template does, so no cache is kept and a tag's build compiles everything.
 on:
   push:
     tags: ["v*"]
