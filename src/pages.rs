@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::people::{Kind, Role, Stop, steps, stop};
 use crate::gallery::{CAR, VAN};
+use crate::fires::Papers;
 use crate::kept::{Feat, STAMPS};
 use crate::{lodge, pier};
 use crate::place::Ground;
@@ -66,6 +67,18 @@ pub struct Page {
     pub twins: Option<[&'static str; 2]>,
     /// The name is wanted alive: put out, and brought to where the two leave.
     pub alive: bool,
+    /// Boxes of papers to burn, in place of a safe.
+    pub papers: &'static [Papers],
+    pub sky: Sky,
+}
+
+/// What hangs over a page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sky {
+    /// The place's own.
+    Own,
+    Storm,
+    Night,
 }
 
 /// How long that takes, and how long where one plays alone.
@@ -82,7 +95,7 @@ impl Page {
     }
 }
 
-/// What there is to take from the safe of a loud page.
+/// What there is to take from the safe of a loud page, or to burn.
 #[derive(Clone, Copy, Debug)]
 pub struct Loot {
     /// How many there are, and how many the page is content with.
@@ -290,6 +303,24 @@ const PARTY: &[Role] = &[
     role(Kind::Guest, 5, &[stop(16.2, 17.0, NORTH, 20.0), stop(30.6, 20.6, WEST, 16.0)], 0),
 ];
 
+const TALLOW: &[Stop] = &[stop(33.4, 12.6, NORTH, 16.0), stop(29.4, 13.4, WEST, 10.0), stop(25.0, 17.4, WEST, 12.0)];
+
+/// A clear night: Tallow, nine of his own, and two of the house.
+const PAPER: &[Role] = &[
+    role(Kind::Mark, 9, TALLOW, 0),
+    Role { kind: Kind::Guard, look: 1, round: TALLOW, from: 0, minds: Some(0) },
+    role(Kind::Guard, 0, &[stop(27.4, 36.4, SOUTH, 14.0), stop(19.0, 36.0, SOUTH, 12.0)], 0),
+    role(Kind::Guard, 2, &[stop(37.4, 38.8, WEST, 12.0), stop(32.0, 35.4, SOUTH, 13.0)], 0),
+    role(Kind::Guard, 1, &[stop(26.6, 26.6, SOUTH, 14.0), stop(31.4, 27.6, WEST, 12.0)], 0),
+    role(Kind::Guard, 0, &[stop(20.0, 28.4, WEST, 12.0), stop(12.6, 28.4, EAST, 12.0)], 0),
+    role(Kind::Guard, 2, &[stop(37.0, 28.4, WEST, 13.0), stop(43.4, 27.6, WEST, 12.0)], 0),
+    role(Kind::Guard, 1, &[stop(17.0, 16.2, EAST, 12.0), stop(12.0, 18.4, EAST, 12.0)], 0),
+    role(Kind::Guard, 0, &[stop(40.0, 12.0, SOUTH, 12.0), stop(43.8, 19.4, WEST, 12.0)], 0),
+    role(Kind::Guard, 2, &[stop(27.8, 20.8, SOUTH, 14.0), stop(35.6, 18.8, WEST, 12.0)], 0),
+    role(Kind::Clerk, 0, &[stop(12.2, 24.0, EAST, ALWAYS)], 0),
+    role(Kind::Clerk, 1, &[stop(44.8, 11.2, SOUTH, ALWAYS)], 0),
+];
+
 const STROUD: &[Stop] = &[stop(55.6, 19.6, NORTH, 20.0), stop(57.2, 14.6, NORTH, 16.0), stop(52.6, 17.0, EAST, 10.0)];
 
 /// The storm after: Stroud, nine of his own, and two who could not leave.
@@ -313,7 +344,7 @@ const STORM: &[Role] = &[
 pub const ROLLS: u32 = steps(2.5);
 pub const NEARS: u32 = steps(9.0);
 
-pub const PAGES: [Page; 8] = [
+pub const PAGES: [Page; 9] = [
     Page {
         name: "PRIVATE VIEW",
         ground: Ground::Halden,
@@ -341,6 +372,8 @@ pub const PAGES: [Page; 8] = [
         feats: [Feat::Unseen, Feat::Luck, Feat::Own, Feat::Quick(2)],
         twins: None,
         alive: false,
+        papers: &[],
+        sky: Sky::Own,
     },
     Page {
         name: "CLOSING TIME",
@@ -369,6 +402,8 @@ pub const PAGES: [Page; 8] = [
         feats: [Feat::Stood, Feat::Sidearms, Feat::Quick(5), Feat::Hard],
         twins: None,
         alive: false,
+        papers: &[],
+        sky: Sky::Own,
     },
     Page {
         name: "NIGHT FERRY",
@@ -397,6 +432,8 @@ pub const PAGES: [Page; 8] = [
         feats: [Feat::Unseen, Feat::Luck, Feat::NoShot, Feat::Quick(3)],
         twins: None,
         alive: false,
+        papers: &[],
+        sky: Sky::Own,
     },
     Page {
         name: "DEAD FREIGHT",
@@ -425,6 +462,8 @@ pub const PAGES: [Page; 8] = [
         feats: [Feat::All, Feat::Stood, Feat::Quick(5), Feat::Hard],
         twins: None,
         alive: false,
+        papers: &[],
+        sky: Sky::Own,
     },
     Page {
         name: "DOUBLE ENTRY",
@@ -453,6 +492,8 @@ pub const PAGES: [Page; 8] = [
         feats: [Feat::Unseen, Feat::NoShot, Feat::Own, Feat::Quick(2)],
         twins: Some(["Ilse Marr", "Anton Marr"]),
         alive: false,
+        papers: &[],
+        sky: Sky::Own,
     },
     Page {
         name: "COLD CALL",
@@ -481,6 +522,8 @@ pub const PAGES: [Page; 8] = [
         feats: [Feat::Unseen, Feat::Luck, Feat::Own, Feat::Hard],
         twins: None,
         alive: false,
+        papers: &[],
+        sky: Sky::Own,
     },
     Page {
         name: "WHITEOUT",
@@ -509,6 +552,8 @@ pub const PAGES: [Page; 8] = [
         feats: [Feat::Stood, Feat::Sidearms, Feat::Quick(5), Feat::Hard],
         twins: None,
         alive: false,
+        papers: &[],
+        sky: Sky::Storm,
     },
     Page {
         name: "SAFE PASSAGE",
@@ -537,6 +582,38 @@ pub const PAGES: [Page; 8] = [
         feats: [Feat::Unseen, Feat::NoShot, Feat::Own, Feat::Quick(4)],
         twins: None,
         alive: true,
+        papers: &[],
+        sky: Sky::Own,
+    },
+    Page {
+        name: "OPEN FIRE",
+        ground: Ground::Lodge,
+        way: Way::Loud,
+        mark: "Aurel Tallow",
+        hour: "Kestrel Lodge, a clear night in January",
+        asks: [
+            "He writes down what he hears, and sells",
+            "it by the page. Kill him and burn the",
+            "boxes he keeps in the house. There are",
+            "four, two in each wing. Three will do.",
+        ],
+        word: "Paper takes a while to burn, and those who come stamp it out. One wing each is quicker. A charge beside a box starts it well.",
+        talk: ["I never forget a word.", "Paper keeps. People do not.", "Is that box locked?", "Put another log on."],
+        roles: PAPER,
+        extra: role(Kind::Guard, 0, &[stop(30.6, 20.6, SOUTH, 12.0), stop(22.0, 17.0, WEST, 12.0)], 0),
+        starts: [(vec2(26.6, 44.2), NORTH), (vec2(28.8, 44.2), NORTH)],
+        exit: lodge::CAR,
+        exit_name: "the car",
+        refuge: vec2(43.6, 26.8),
+        shut: true,
+        sails: None,
+        ride: None,
+        loot: Loot { count: 4, least: 3, name: "box" },
+        feats: [Feat::Ash, Feat::Stood, Feat::Quick(4), Feat::Hard],
+        twins: None,
+        alive: false,
+        papers: &lodge::PAPERS,
+        sky: Sky::Night,
     },
 ];
 
@@ -677,7 +754,7 @@ pub fn pay(page: &Page, tally: &Tally) -> Vec<Line> {
         }
         Way::Loud => {
             add("The name on the page", if tally.mark { 40_000 } else { 0 });
-            let what = if page.loot.count == 1 { "The case" } else { "Bags of his money" };
+            let what = if !page.papers.is_empty() { "Boxes burnt" } else if page.loot.count == 1 { "The case" } else { "Bags of his money" };
             add(what, 40_000 / i32::from(page.loot.count.max(1)) * i32::from(tally.loot));
             add("Out inside six minutes", if tally.steps <= HASTE { 20_000 } else { 0 });
             if tally.mark && tally.downs == 0 {

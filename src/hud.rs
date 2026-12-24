@@ -516,6 +516,12 @@ fn marks(world: &World, seat: usize, player: &Player, camera: &Camera3, d: &mut 
         let at = world.people[0].pos;
         pin(at.at_height(0.8), &format!("{} {}", page.mark, far(at)), GREEN, false);
     }
+    for (_, papers, fire) in world.papers().filter(|(_, _, fire)| !fire.is_ash()) {
+        // How far one that burns has got, and how far off one is that does not.
+        let text = if fire.lit { format!("{} {}%", papers.name, (fire.share() * 100.0) as u32) } else { format!("{} {}", papers.name, far(papers.at.ground())) };
+        let color = if !fire.lit { GREEN } else if fire.stamped > 0 { RED } else { AMBER };
+        pin(papers.at + vec3(0.0, 0.0, 0.9), &text, color, false);
+    }
     if world.done() || sleeps {
         let out = page.exit.center();
         if !page.exit.contains(player.pos) {
@@ -581,7 +587,8 @@ fn asked(world: &World, player: &Player, d: &mut DrawList) {
             } else {
                 format!("Drill the safe in {}", world.ground().room(world.ground().spots.safe).name())
             };
-            lines.push((safe, world.tally.loot >= page.loot.least));
+            let work = if page.papers.is_empty() { safe } else { format!("Boxes burnt: {} of {}, {} will do", world.tally.loot, page.loot.count, page.loot.least) };
+            lines.push((work, world.tally.loot >= page.loot.least));
             if world.done() {
                 lines.push((format!("Get to {}", page.exit_name), false));
             }
@@ -694,6 +701,7 @@ fn hand(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
         Task::Shove { person: id } => format!("shove {}", person(id)),
         Task::Pick { .. } => "pick the lock".to_string(),
         Task::Drill => "set the drill".to_string(),
+        Task::Light { .. } => "set the box alight".to_string(),
         Task::Fix => "free the drill".to_string(),
         Task::Take | Task::Lift => format!("take {} {}", if world.page().loot.count == 1 { "the" } else { "a" }, world.page().loot.name),
         Task::Grab { person: id } => format!("drag {}", person(id)),

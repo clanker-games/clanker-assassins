@@ -101,7 +101,13 @@ const LODGE: Post = Post {
     out: vec2(52.6, 7.4),
 };
 
+/// The same place when the work is in the house: its front door is not locked.
+const HOUSE: Post = Post { dock: "front", out: vec2(10.6, 38.0), ..LODGE };
+
 pub(crate) fn post(world: &World) -> &'static Post {
+    if !world.page().papers.is_empty() {
+        return &HOUSE;
+    }
     match world.page().ground {
         Ground::Halden => &HALDEN,
         Ground::Pier => &PIER,
@@ -899,7 +905,9 @@ impl Bot {
             }
             return self.walk(world, player, post.off[usize::from(charges)], true);
         }
-        if world.done() {
+        // A last box is worth waiting for while both are well.
+        let stays = world.fires.iter().any(|fire| fire.lit) && world.left().all(|(_, them)| them.is_up() && them.health > 70.0);
+        if world.done() && !stays {
             if within(world.page().exit, player.pos) && player.pos.distance(post.out) < 1.5 {
                 return Self::turn(world, player, -1.57, 0.0);
             }
@@ -907,6 +915,9 @@ impl Bot {
         }
         if let Some(mark) = Self::mark(world) {
             return self.walk(world, player, mark.pos, true);
+        }
+        if !world.fires.is_empty() {
+            return self.burn(world, player);
         }
         // Bags: both take one, bring it to the way out and come back while there is need.
         if world.page().loot.count > 1 && world.drill.open {
@@ -940,6 +951,32 @@ impl Bot {
         }
         let (swing, _) = trig::sin_cos(world.tick as f32 * 0.03);
         let input = Self::turn(world, player, (watches - player.pos).angle() + swing * 0.35, 0.0);
+        if player.drawn { input } else { self.tap(world, input, DRAW) }
+    }
+}
+
+impl Bot {
+    /// Boxes of papers: a wing each, each box lit and then kept until it is ash.
+    fn burn(&mut self, world: &World, player: &Player) -> Input {
+        let alone = hands(world) == 1;
+        let next = |lit: bool, own: bool| {
+            let left = world.papers().filter(|(k, _, fire)| !fire.is_ash() && fire.lit == lit && (!own || alone || k / 2 == self.seat));
+            left.min_by(|a, b| a.1.by.distance(player.pos).total_cmp(&b.1.by.distance(player.pos)))
+        };
+        // The next of one's own while one burns, and then what the other has left.
+        if let Some((k, papers, _)) = next(false, true).or_else(|| next(true, true).is_none().then(|| next(false, false)).flatten()) {
+            return self.work(world, player, papers.by, papers.at.ground(), |task| task == Task::Light { fire: k as u8 });
+        }
+        let Some((_, papers, _)) = next(true, true).or_else(|| next(true, false)) else {
+            return Input::NONE;
+        };
+        // With nothing left to light they are back to back, by what burns nearest the other.
+        let other = world.left().find(|(seat, them)| *seat != self.seat && them.is_up()).filter(|_| !alone && self.seat == 1);
+        let (to, reach) = other.map_or((papers.by, 1.0), |(_, them)| (them.pos, 3.0));
+        if to.distance(player.pos) > reach {
+            return self.walk(world, player, to, true);
+        }
+        let input = Self::turn(world, player, player.heading + 0.05, 0.0);
         if player.drawn { input } else { self.tap(world, input, DRAW) }
     }
 }

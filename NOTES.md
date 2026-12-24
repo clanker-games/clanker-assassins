@@ -13,6 +13,7 @@ v0.3, dated today, and commits nothing. -->
 
 - A second place, Pier Nine at first light, with two pages. Night Ferry is quiet, with a clock: Casimir Roth sails in seven minutes. Dead Freight is loud: drill the safe in the customs shed and carry the bags to the boat, one each at a time. Two will do, four pay best.
 - A third place, Kestrel Lodge in the snow, with two pages. Cold Call is quiet: each minute the guns on the ridge bring the snow down, and while it rolls no one hears a shot. Whiteout is loud: drill the safe, then hold the pad until the helicopter lands.
+- Open Fire, the lodge on a clear night, is loud and has no safe: four boxes of papers lie in four rooms, two in each wing. Set three alight and keep off those who come to stamp them out.
 - Double Entry, another quiet page, has two names on it. Take both at one time: twenty seconds after the first, the other hears of it and is gone.
 - Safe Passage, back at the pier, wants its name alive: put Livia Sorn out, and drag her past the windows to the car. Whoever drags has no hand free, so the other clears the way. Dead she is worth nothing.
 - Roth can have bad luck too: he leans on a rail over the sea, and he stands under a crane.
@@ -39,7 +40,7 @@ v0.3, dated today, and commits nothing. -->
 
 ## Alone
 
-- Play alone and Sable comes along: keeps beside you, holds fire until it is needed, brings you back when you are down, clears a jammed drill and carries bags. Look at a guard, a body, a locked door, the fuse box, the safe or a place and press V, and Sable sees to it; look at Sable and press V to be followed again.
+- Play alone and Sable comes along: keeps beside you, shoots only when it is needed and never past someone of the staff, brings you back when you are down, clears a jammed drill, carries bags and sets boxes alight. Look at a guard, a body, a locked door, the fuse box, the safe or a place and press V, and Sable sees to it; look at Sable and press V to be followed again.
 - In the book, one row says whether Sable comes, with which kit and in what color. A friend who joins takes the seat over with any button.
 
 ## Interface
@@ -56,7 +57,7 @@ v0.3, dated today, and commits nothing. -->
 - The first time something matters, a line says what to do about it, and goes once it is done.
 - Point something out to your friend (V, or use while you aim on a gamepad): a guard, a door, a way. You both see it.
 - The book remembers from one evening to the next: your kits and clothes, and the best each page has paid. A match with a friend online starts from a fresh book and keeps nothing yet.
-- Each page has four stamps to earn, such as Never made out, Bad luck, Sidearms only or Inside two minutes: 32 in all.
+- Each page has four stamps to earn, such as Never made out, Bad luck, Sidearms only or Inside two minutes: 36 in all.
 - A throw shows where it will land and which guard will go.
 
 ## Fixes

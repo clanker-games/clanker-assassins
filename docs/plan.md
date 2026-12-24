@@ -25,7 +25,7 @@ Low poly, simple shapes and flat colors, the people and the place alike, in the 
 
 | | A quiet page | A loud page |
 |---|---|---|
-| What it asks | One name, and no one else | A name, a thing to take, and a way out |
+| What it asks | One name, and no one else | A name, a thing to take or to burn, and a way out |
 | What it pays for | Only the name dead, no alarm, nothing found | The name, the thing, and the time |
 | What another death costs | A guard a quarter of the pay, a bystander half; three and the page is void | A guard nothing; a bystander a quarter |
 | What the book offers for it | Kits that do not show | Rifles, plates and charges |
@@ -190,6 +190,10 @@ A third page came last, made up in the same night:
 
 - **Cold Call**, quiet. Ottoline Krag sold a village walls against the snow and never built them. Each minute the guns on the ridge bring the snow down, and for two and a half seconds after no one hears a thing (`Spots::guns`), a loud gun and a broken window included. A line counts the last five seconds down. She leans on the wall over the valley at the end of the terrace, behind a stack of wood, and has a glass at the bar, a lamp over her and a suite to be alone in.
 - **Whiteout**, loud. The same house in a storm, with no one seeing far but the marksman. Kill Emil Stroud, drill the safe in the cable house and hold the pad for half a minute, until the helicopter is down.
+
+A third page came last here too:
+
+- **Open Fire**, loud, on a clear night, and the one loud page with no safe (`Page::papers`, `src/fires.rs`). Aurel Tallow writes down what he hears and sells it by the page. Four boxes of it lie in the kitchen, the dining room, the library and the suite; three burnt will do, and four pay best. A box burns for 26 seconds by itself, so where a drill keeps the two in one room this page sends them to two. Every second one of those who come goes for a fire and has it out in a moment and a half; what has burnt stays burnt. A charge beside a box lights it and does twelve seconds of its work. The smoke rings the bell, so no one burns the house in silence, and one fewer comes in each wave where two people play, since each of them stands alone more.
 
 ## Alone
 

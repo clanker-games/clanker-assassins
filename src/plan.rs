@@ -126,6 +126,9 @@ pub fn draw(world: &World, seat: usize, d: &mut DrawList) {
     if !quiet && world.cases.contains(&Case::InSafe) {
         spot(d, on(spots.safe), 4.0, GREEN);
     }
+    for (_, papers, fire) in world.papers().filter(|(_, _, fire)| !fire.is_ash()) {
+        spot(d, on(papers.at.ground()), 4.0, if fire.lit { AMBER } else { GREEN });
+    }
     for case in &world.cases {
         if let Case::Floor { at } = case {
             spot(d, on(*at), 3.0, GREEN);
@@ -174,7 +177,11 @@ pub fn draw(world: &World, seat: usize, d: &mut DrawList) {
     line(d, "a guard seen", &|d, at| arrow(d, at, -std::f32::consts::FRAC_PI_2, 3.5, AMBER));
     line(d, "the way out", &|d, at| square(d, at, 3.0, GREEN));
     if !quiet {
-        line(d, "the safe", &|d, at| spot(d, at, 4.0, GREEN));
+        let boxes = !page.papers.is_empty();
+        line(d, if boxes { "a box to burn" } else { "the safe" }, &|d, at| spot(d, at, 4.0, GREEN));
+        if boxes {
+            line(d, "one alight", &|d, at| spot(d, at, 4.0, AMBER));
+        }
     }
     if quiet {
         line(d, "a camera", &|d, at| arrow(d, at, 0.0, 3.0, BLUE));

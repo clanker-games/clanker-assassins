@@ -20,6 +20,7 @@ use people::{Kind, Mind, Person, Role, STEP, steps, stop, struck, wrapped};
 use place::{BODY, Ground, Leaf, Place, place};
 use player::{ALONE, BLEED, Doing, Felt, Player, Task, Turns, WINDED};
 use cameras::Lens;
+use fires::Fire;
 use nests::Marksman;
 use pings::Ping;
 use things::{Blast, Cloud, Drop, Thing};
@@ -31,6 +32,7 @@ pub mod bot;
 pub mod cameras;
 pub mod dark;
 pub mod figure;
+pub mod fires;
 pub mod gallery;
 pub mod gear;
 pub mod hud;
@@ -188,6 +190,10 @@ pub enum Event {
     DrillJammed,
     SafeOpen,
     CaseTaken { by: u8 },
+    /// A box of papers is alight, is put out by one of those who come, or is ash.
+    Lit { x: f32, y: f32 },
+    FireOut { x: f32, y: f32 },
+    Ash { x: f32, y: f32 },
     /// A bag is in the boat.
     BagAway { by: u8 },
     /// Someone went into the sea.
@@ -318,6 +324,8 @@ pub struct World {
     pub deeds: [Deeds; SEATS],
     pub drill: Drill,
     pub cases: Vec<Case>,
+    /// How each box of papers fares, where the page has any.
+    pub fires: Vec<Fire>,
     pub traces: Vec<Trace>,
     pub things: Vec<Thing>,
     pub clouds: Vec<Cloud>,
@@ -490,7 +498,8 @@ impl World {
         self.tally = Tally::default();
         self.deeds = Default::default();
         self.drill = Drill::default();
-        self.cases = vec![Case::InSafe; page.loot.count.into()];
+        self.cases = if page.papers.is_empty() { vec![Case::InSafe; page.loot.count.into()] } else { Vec::new() };
+        self.fires = vec![Fire::default(); page.papers.len()];
         self.traces.clear();
         self.jam = 0;
         self.leaving = 0;
@@ -711,6 +720,9 @@ impl World {
             return Some(Task::Pick { door: door as u8 });
         }
         if self.page().way == Way::Loud {
+            if let Some(fire) = self.unlit(|at| near(at, 1.8) && reaches(at)) {
+                return Some(Task::Light { fire });
+            }
             if near(self.ground().spots.safe, 1.7) && self.cases.contains(&Case::InSafe) && self.carries(seat).is_none() {
                 if self.drill.open {
                     return Some(Task::Take);
@@ -950,6 +962,7 @@ impl World {
                 self.drill.on = true;
                 events.push(Event::DrillStarted);
             }
+            Task::Light { fire } => self.light(fire.into(), noises, events),
             Task::Fix => {
                 self.drill.jammed = false;
                 events.push(Event::DrillStarted);
@@ -1438,7 +1451,7 @@ impl World {
         }
     }
 
-    fn raise_alarm(&mut self, events: &mut Vec<Event>) {
+    pub(crate) fn raise_alarm(&mut self, events: &mut Vec<Event>) {
         if self.alarm.is_some() {
             return;
         }
@@ -1488,6 +1501,7 @@ impl World {
                 events.push(Event::DrillStopped);
             }
         }
+        self.step_fires(events);
         let Some(since) = self.alarm else {
             return;
         };
@@ -1501,6 +1515,8 @@ impl World {
         let come = (each * here.max(1)).div_ceil(2) + here / 2;
         // One made of code is worth less than a friend.
         let come = come - usize::from(self.mate.is_some() && come > 2);
+        // Nor do as many come where the two have to be in two places.
+        let come = come - usize::from(!self.page().papers.is_empty() && here > 1 && self.mate.is_none());
         let come = (come as i32 + self.odds.more()).max(1) as usize;
         let come = come.min(MOST_HEAVIES.saturating_sub(up));
         self.waves = self.waves.saturating_add(1);
@@ -1603,7 +1619,9 @@ impl World {
             }
         }
         let away = |case: &&Case| matches!(case, Case::Away) || page.loot.count == 1 && matches!(case, Case::With { .. });
-        self.tally.loot = self.cases.iter().filter(away).count() as u8;
+        if page.papers.is_empty() {
+            self.tally.loot = self.cases.iter().filter(away).count() as u8;
+        }
         if let Some(why) = void(page.way, &self.tally) {
             return self.end(Some(why), events);
         }
@@ -1646,8 +1664,9 @@ impl World {
         let there = self.rides_in().is_none_or(|left| left == 0);
         self.leaving = if self.done() && all_out && there { self.leaving + 1 } else { 0 };
         // Longer where there is more to go back for.
-        let more = self.cases.iter().any(|case| *case != Case::Away) && page.loot.count > 1;
-        if self.leaving >= if more { steps(5.0) } else { steps(1.5) } {
+        let more = page.loot.count > 1 && self.tally.loot < page.loot.count;
+        let waits = if !more { steps(1.5) } else if page.papers.is_empty() { steps(5.0) } else { steps(2.5) };
+        if self.leaving >= waits {
             self.end(None, events);
         }
     }
@@ -1778,6 +1797,11 @@ impl World {
         if self.is_drowned() {
             noises.clear();
         }
+        // What those who come would put a stop to: the drill, or the fires.
+        let mut tend = self.fires_by();
+        if self.drill.on && !self.drill.open && !self.drill.jammed {
+            tend.push(self.ground().spots.safe + vec2(0.0, 0.7));
+        }
         let around = Around {
             place: self.ground(),
             leaves: &self.leaves,
@@ -1791,7 +1815,7 @@ impl World {
             jammed: self.jam > 0,
             dark: self.is_dark(),
             wary: self.odds.wary(),
-            drill: (self.drill.on && !self.drill.open && !self.drill.jammed).then_some(self.ground().spots.safe + vec2(0.0, 0.7)),
+            tend: &tend,
         };
         let sent = if self.page().way == Way::Quiet { cameras::step(&mut self.lenses, &mut self.people, &around) } else { Vec::new() };
         let came = minds::step(&mut self.people, &around, &mut self.rng);
@@ -1947,6 +1971,7 @@ impl Game for World {
             deeds: Default::default(),
             drill: Drill::default(),
             cases: Vec::new(),
+            fires: Vec::new(),
             traces: Vec::new(),
             things: Vec::new(),
             clouds: Vec::new(),
@@ -2137,6 +2162,9 @@ impl Game for World {
             Event::DrillJammed => "drill_jam",
             Event::SafeOpen => "safe_open",
             Event::CaseTaken { .. } => "case",
+            Event::Lit { .. } => "lit",
+            Event::FireOut { .. } => "fire_out",
+            Event::Ash { .. } => "ash",
             Event::BagAway { .. } => "bag_away",
             Event::Splash { .. } => "splash",
             Event::Fell { .. } => "fell",
@@ -2202,6 +2230,8 @@ impl Game for World {
             | Event::LampLoose { x, y }
             | Event::LampFell { x, y }
             | Event::Mishap { x, y, .. }
+            | Event::Lit { x, y }
+            | Event::FireOut { x, y }
             | Event::Hid { x, y, .. } => at(x, y),
             _ => None,
         }
@@ -2218,6 +2248,9 @@ impl Game for World {
         }
         if self.drill.on && !self.drill.open && !self.drill.jammed {
             voices.play("drill").level(0.9).place((self.ground().spots.safe.at_height(1.0) * place::M).into());
+        }
+        for (_, papers, _) in self.papers().filter(|(_, _, fire)| fire.lit) {
+            voices.play("fire").level(0.9).place((papers.at * place::M).into());
         }
         if self.alarm.is_some_and(|since| since < steps(12.0)) {
             voices.play("bell").level(0.5);

@@ -5,6 +5,7 @@
 
 use engine::prelude::*;
 
+use crate::pages::Sky;
 use crate::place::{Ground, M, Place};
 
 /// A house of the city, in meters: how wide, how deep and how high to its eaves, how
@@ -183,16 +184,18 @@ fn sky(d: &mut DrawList, eye: Vec3, dawn: bool) {
 }
 
 /// The mountains, the woods and the valley round the lodge, and the lodge's own roof.
-fn heights(d: &mut DrawList, eye: Vec3, tick: u32, storm: bool) {
-    let snow = Color::hex(0xd4_dc_ea);
+fn heights(d: &mut DrawList, eye: Vec3, tick: u32, over: Sky) {
+    let (storm, night) = (over == Sky::Storm, over == Sky::Night);
+    let under = |color: u32| if night { crate::view::moonlit(color) } else { color };
+    let snow = Color::hex(under(0xd4_dc_ea));
     let mut block = |low: Vec3, high: Vec3, color: Color| {
         d.block((low + high) * (0.5 * M), (high - low) * M, color).no_shadow();
     };
     // The ledge it stands on, and the valley floor a long way down.
     block(vec3(-70.0, 2.9, -4.0), vec3(130.0, 130.0, -0.26), snow);
-    block(vec3(-70.0, 2.4, -26.0), vec3(130.0, 3.0, -0.3), Color::hex(0x5c_64_78));
+    block(vec3(-70.0, 2.4, -26.0), vec3(130.0, 3.0, -0.3), Color::hex(under(0x5c_64_78)));
     block(vec3(-160.0, -190.0, -28.0), vec3(220.0, 2.0, -26.0), snow);
-    block(vec3(-160.0, -64.0, -26.0), vec3(220.0, -54.0, -25.8), Color::hex(0x7c_a4_c4));
+    block(vec3(-160.0, -64.0, -26.0), vec3(220.0, -54.0, -25.8), Color::hex(under(0x7c_a4_c4)));
     // Woods beyond the wire, and in the valley.
     for k in 0..86usize {
         let (pick, more) = (odd(k, 21), odd(k, 22));
@@ -233,7 +236,7 @@ fn heights(d: &mut DrawList, eye: Vec3, tick: u32, storm: bool) {
         d.block((low + high) * (0.5 * M), (high - low) * M, Color::hex(color)).no_shadow();
     };
     block(vec3(49.4, 11.4, 3.8), vec3(60.6, 22.6, 4.1), 0x5a_44_3a);
-    block(vec3(49.6, 11.6, 4.1), vec3(60.4, 22.4, 4.6), 0xe0_e8_f4);
+    block(vec3(49.6, 11.6, 4.1), vec3(60.4, 22.4, 4.6), under(0xe0_e8_f4));
     // The cable: its tower over the drop, two ropes, and a cabin on its way.
     for (x, y) in [(52.6, 1.4), (55.2, 1.4)] {
         block(vec3(x - 0.15, y - 0.15, -26.0), vec3(x + 0.15, y + 0.15, 9.0), 0x50_58_66);
@@ -277,7 +280,7 @@ pub fn snowfall(d: &mut DrawList, ground: &Place, eye: Vec3, tick: u32, thick: u
 }
 
 /// All that is beyond the walls of `ground`, seen from `eye`.
-pub fn draw(d: &mut DrawList, ground: &Place, eye: Vec3, tick: u32, storm: bool) {
+pub fn draw(d: &mut DrawList, ground: &Place, eye: Vec3, tick: u32, over: Sky) {
     // The balconies, each before a dark door of the house it is on.
     for &nest in ground.spots.nests.iter().filter(|nest| !ground.holds(nest.ground())) {
         let out = if nest.y < 0.0 { vec2(0.0, 1.0) } else if nest.x > ground.spots.wide { vec2(-1.0, 0.0) } else if nest.x < 0.0 { vec2(1.0, 0.0) } else { vec2(0.0, -1.0) };
@@ -312,7 +315,7 @@ pub fn draw(d: &mut DrawList, ground: &Place, eye: Vec3, tick: u32, storm: bool)
                 d.solid("poplar", vec3(x, 33.4, 1.3) * M).scale(0.42).turn(x);
             }
         }
-        Ground::Lodge => heights(d, eye, tick, storm),
+        Ground::Lodge => heights(d, eye, tick, over),
         Ground::Pier => {
             sky(d, eye, true);
             row(d, vec2(-6.0, -1.2), east, 78.0, south, 6, 2);

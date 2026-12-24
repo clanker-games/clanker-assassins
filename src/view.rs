@@ -7,6 +7,7 @@ use crate::figure::{Hold, Stance, pose};
 use crate::gear::Gear;
 use crate::look::{draw as draw_person, draw_in_hand, draw_slung, held};
 use crate::minds::unit;
+use crate::pages::Sky;
 use crate::people::{Kind, Mind, Person, wrapped};
 use crate::place::{DOOR, Ground, M, Place, Room, Stuff, Trim, WALL};
 use crate::player::Player;
@@ -111,10 +112,16 @@ fn sea(d: &mut DrawList, shore: f32, tick: u32) {
 }
 
 /// Everything of the place that stands still.
-fn draw_place(d: &mut DrawList, ground: &Place, panes: &[Pane], eye: Vec3, tick: u32, dark: bool) {
+/// What lies under the night sky: a color of the day, as blue and as dark as the moon has it.
+pub fn moonlit(color: u32) -> u32 {
+    let part = |by: u32, share: u32| ((color >> by & 0xff) * share / 100) << by;
+    part(16, 43) | part(8, 50) | part(0, 68)
+}
+
+fn draw_place(d: &mut DrawList, ground: &Place, panes: &[Pane], eye: Vec3, tick: u32, dark: bool, night: bool) {
     let mut pane = 0;
     for (which, on) in ground.rooms() {
-        let floor = Color::hex(match which {
+        let floor = match which {
             Room::Street => 0x44_4a_54,
             Room::Garden => 0x44_68_40,
             Room::Lane | Room::Yard => 0x50_50_54,
@@ -135,7 +142,8 @@ fn draw_place(d: &mut DrawList, ground: &Place, panes: &[Pane], eye: Vec3, tick:
             Room::LiftHouse => 0x6a_6c_70,
             Room::Sea | Room::Drop => continue,
             _ => 0x60_6a_6c,
-        });
+        };
+        let floor = Color::hex(if night && !which.is_inside() { moonlit(floor) } else { floor });
         // A house's floor is a little over the ground it stands on.
         block(d, vec3(on.x, on.y, -0.25), vec3(on.right(), on.bottom(), if which.is_inside() { 0.01 } else { 0.0 }), floor);
         if which.is_inside() {
@@ -145,7 +153,7 @@ fn draw_place(d: &mut DrawList, ground: &Place, panes: &[Pane], eye: Vec3, tick:
         }
     }
     for solid in &ground.solids {
-        let color = color(solid.stuff, solid.high.z);
+        let color = if night && solid.stuff == Stuff::Snow { Color::hex(moonlit(0xe0_e8_f4)) } else { color(solid.stuff, solid.high.z) };
         let (at, size) = ((solid.low + solid.high) * (0.5 * M), (solid.high - solid.low) * M);
         match solid.stuff {
             // Glass is a dim pane one sees the dark through.
@@ -283,7 +291,7 @@ fn draw_place(d: &mut DrawList, ground: &Place, panes: &[Pane], eye: Vec3, tick:
                 d.block(at, size, Color::hex(0x8c_28_34)).no_shadow();
             }
             Trim::Slab(color) => {
-                d.block(at, size, Color::hex(color));
+                d.block(at, size, Color::hex(if night { moonlit(color) } else { color }));
             }
             Trim::Paint(color) => {
                 d.block(at, size, Color::hex(color)).no_shadow();
@@ -504,22 +512,30 @@ pub fn draw_from(world: &World, from: Vec3, to: Vec3, angle: f32, d: &mut DrawLi
 fn draw_by(world: &World, seat: usize, camera: Camera3, d: &mut DrawList) {
     let ground = world.ground();
     let mood = &ground.spots.mood;
-    let storm = ground.spots.ground == Ground::Lodge && world.page().way == crate::pages::Way::Loud;
+    let storm = world.page().sky == Sky::Storm;
+    let night = world.page().sky == Sky::Night;
     let (horizon, above) = match ground.spots.ground {
         Ground::Halden => (world.tuning.bg_color, mood.above),
         _ if storm => (Color::hex(0xb8_c0_ce), Color::hex(0x8c_98_ac)),
+        _ if night => (Color::hex(0x2c_3a_66), Color::hex(0x0c_12_30)),
         _ => (mood.horizon, mood.above),
     };
     let eye = camera.from * (1.0 / M);
     // Far over the valley on a clear day, and not across the yard in a storm.
     let (near, far) = match ground.spots.ground {
         _ if storm => (8.0, 46.0),
+        _ if night => (24.0, 130.0),
         Ground::Lodge => (40.0, 190.0),
         _ => (26.0, 70.0),
     };
     // With the lamps out a room is as blue as the night, but no blacker than one can play in.
     let gloom = world.is_dark() && ground.room(eye.ground()).is_inside();
-    let (warm, shade) = if gloom { (Color::rgba(22, 40, 92, 168), Color::rgba(8, 12, 38, 205)) } else { (mood.warm, mood.shade) };
+    let (warm, shade) = if gloom { (Color::rgba(22, 40, 92, 168), Color::rgba(8, 12, 38, 205)) } else if night {
+        // The moon out there, and the lamps within.
+        if ground.room(eye.ground()).is_inside() { (Color::rgba(255, 190, 120, 60), Color::rgba(40, 34, 74, 120)) } else { (Color::rgba(80, 104, 190, 78), Color::rgba(12, 18, 56, 140)) }
+    } else {
+        (mood.warm, mood.shade)
+    };
     // Behind the book the two are lit from where one looks, so that no nose or brim lies
     // across a face.
     let light = if matches!(world.phase, Phase::Book { .. }) {
@@ -536,8 +552,8 @@ fn draw_by(world: &World, seat: usize, camera: Camera3, d: &mut DrawList) {
         .haze(horizon, near * M, far * M)
         .sky(above, horizon)
         .shadows(13.0 * M);
-    draw_place(d, ground, &world.panes, eye, world.tick, world.is_dark());
-    crate::town::draw(d, ground, eye, world.tick, storm);
+    draw_place(d, ground, &world.panes, eye, world.tick, world.is_dark(), night);
+    crate::town::draw(d, ground, eye, world.tick, world.page().sky);
     if ground.spots.ground == Ground::Lodge {
         let (thick, wind) = if storm { (300, 7.0) } else { (90, 0.7) };
         crate::town::snowfall(d, ground, eye, world.tick, thick, wind);
@@ -661,6 +677,7 @@ fn draw_all(world: &World, seat: usize, d: &mut DrawList, eye: Vec3) {
             draw_case(d, world, vec3(safe.x + 0.3 * (k % 2) as f32 - 0.12, safe.y - 0.3, 0.62 + 0.5 * (k / 2) as f32), 0.0);
         }
     }
+    draw_papers(d, world);
     for (k, case) in world.cases.iter().enumerate() {
         if let Case::Floor { at } = case {
             draw_case(d, world, at.at_height(0.17), 0.7 + k as f32);
@@ -670,6 +687,44 @@ fn draw_all(world: &World, seat: usize, d: &mut DrawList, eye: Vec3) {
     for k in 0..world.cases.iter().filter(|case| **case == Case::Away).count() {
         let out = world.page().exit.center();
         draw_case(d, world, vec3(out.x + 2.0 - 0.5 * k as f32, out.y + 3.6, 0.9), 0.3 * k as f32);
+    }
+}
+
+/// The boxes to burn: full of papers, alight, or ash.
+fn draw_papers(d: &mut DrawList, world: &World) {
+    for (k, papers, fire) in world.papers() {
+        let (at, gone) = (papers.at, fire.share());
+        let black = |color: u32| {
+            let [r, g, b] = [16, 8, 0].map(|by| (color >> by & 0xff) as f32 * (1.0 - gone) + 30.0 * gone);
+            Color::rgba(r as u8, g as u8, b as u8, 255)
+        };
+        let tall = 0.34 * (1.0 - gone * 0.75);
+        d.block((at + vec3(0.0, 0.0, tall / 2.0)) * M, vec3(0.62, 0.44, tall) * M, black(0xb0_84_4c)).tag("papers", k as u32);
+        if !fire.is_ash() {
+            // Sheets that stand out of it, no two alike.
+            for sheet in 0..4 {
+                let across = sheet as f32 * 0.13 - 0.2;
+                let up = tall + 0.05 - 0.02 * (sheet % 3) as f32;
+                d.block((at + vec3(across, 0.02, up)) * M, vec3(0.09, 0.36, 0.12) * M, black(if sheet % 2 == 0 { 0xf0_ec_dc } else { 0xd8_d0_b8 })).no_shadow();
+            }
+        }
+        if !fire.lit {
+            continue;
+        }
+        for tongue in 0..7u32 {
+            let (lick, sway) = trig::sin_cos(world.tick as f32 * (0.16 + 0.02 * tongue as f32) + tongue as f32 * 2.1 + k as f32);
+            let (x, y) = ((tongue % 4) as f32 * 0.16 - 0.24, (tongue / 4) as f32 * 0.2 - 0.1);
+            let high = (0.42 + 0.3 * (tongue % 3) as f32 * 0.5) * (1.0 + lick * 0.3);
+            let color = [0xff_78_28, 0xff_a0_38, 0xff_d0_60][tongue as usize % 3];
+            d.block((at + vec3(x + sway * 0.03, y, tall + high / 2.0 - 0.06)) * M, vec3(0.15, 0.14, high) * M, Color::hex(color)).turn(0.4).no_shadow().shine(1.0);
+        }
+        // Its smoke, up to the ceiling.
+        for puff in 0..3u32 {
+            let up = ((world.tick + puff * 40) % 120) as f32 / 120.0;
+            let wide = 0.16 + up * 0.3;
+            let at = at + vec3((puff as f32 - 1.0) * 0.12, up * 0.1, 0.8 + up * 1.1);
+            d.block(at * M, vec3(wide, wide, wide) * M, Color::hex(0x4c_48_4c)).turn(up * 2.0 + puff as f32).no_shadow();
+        }
     }
 }
 

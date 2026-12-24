@@ -1,9 +1,11 @@
 //! The third place: the wall over the valley, the guns on the ridge over which no one
 //! hears a thing, and a helicopter that has to come.
 
-use assassins::lodge::{LEDGE, PAD};
+use assassins::fires::BURNS;
+use assassins::lodge::{CAR, LEDGE, PAD, PAPERS};
 use assassins::pages::{PAGES, ROLLS};
-use assassins::people::{Kind, Mind, steps};
+use assassins::people::{Kind, Mind, Person, Role, steps};
+use assassins::pings::{Ping, STAYS};
 use assassins::player::Task;
 use assassins::{AIM, Case, Event, FIRE, Phase, Tuning, USE, World};
 use engine::prelude::*;
@@ -86,4 +88,89 @@ fn the_pad_is_held_until_the_helicopter_is_down() {
     assert_eq!(events.iter().filter(|event| matches!(event, Event::Rotor)).count(), 1);
     run(&mut world, Input::NONE, steps(4.0));
     assert!(matches!(world.phase, Phase::Over { why: None, .. }), "{:?}", world.phase);
+}
+
+const FIRE_PAGE: u8 = 8;
+
+/// The page of the boxes with one who plays by the box `k`, and the name dead already.
+fn by_box(k: usize) -> World {
+    let papers = &PAPERS[k];
+    let mut world = begin(FIRE_PAGE, papers.by, (papers.at.ground() - papers.by).angle());
+    let mut mark = world.people[0].clone();
+    mark.mind = Mind::Down { dead: true };
+    world.people = vec![mark];
+    world.tally.mark = true;
+    world
+}
+
+/// One of those who come, who stands at `at`.
+fn heavy(at: Vec2) -> Person {
+    let role = Role { kind: Kind::Heavy, look: 0, round: PAGES[FIRE_PAGE as usize].roles[0].round, from: 0, minds: None };
+    let mut heavy = Person::new(&role, u8::MAX);
+    heavy.pos = at;
+    heavy
+}
+
+#[test]
+fn a_box_burns_to_ash_and_three_of_the_four_will_do() {
+    for (k, papers) in PAPERS.iter().enumerate() {
+        let mut world = by_box(k);
+        assert_eq!(world.task(0), Some(Task::Light { fire: k as u8 }), "{}", papers.name);
+        run(&mut world, Input::NONE.holding(USE), Task::Light { fire: 0 }.takes() + 2);
+        assert!(world.fires[k].lit && world.task(0) != Some(Task::Light { fire: k as u8 }));
+        // Its smoke rings the bell.
+        world.jam = u32::MAX;
+        let events = run(&mut world, Input::NONE, BURNS);
+        assert!(events.contains(&Event::Alarm));
+        assert_eq!(events.iter().filter(|event| matches!(event, Event::Ash { .. })).count(), 1);
+        assert!(world.fires[k].is_ash() && world.tally.loot == 1 && !world.done());
+        for other in (0..PAPERS.len()).filter(|&other| other != k).take(2) {
+            (world.fires[other].lit, world.fires[other].burnt) = (true, BURNS - 1);
+        }
+        run(&mut world, Input::NONE, 1);
+        assert!(world.done() && world.tally.loot == 3);
+        world.players[0].as_mut().expect("one plays").pos = CAR.center() + vec2(3.6, 0.0);
+        run(&mut world, Input::NONE, steps(3.0));
+        assert!(matches!(world.phase, Phase::Over { why: None, .. }), "{:?}", world.phase);
+    }
+}
+
+#[test]
+fn who_comes_stamps_a_fire_out_and_what_has_burnt_stays_burnt() {
+    let mut world = by_box(1);
+    world.players[0].as_mut().expect("one plays").pos = vec2(5.0, 40.0);
+    (world.fires[1].lit, world.fires[1].burnt, world.jam) = (true, 500, u32::MAX);
+    world.people.push(heavy(PAPERS[1].by));
+    let events = run(&mut world, Input::NONE, 120);
+    assert!(events.iter().any(|event| matches!(event, Event::FireOut { .. })), "{:?}", world.fires);
+    assert!(!world.fires[1].lit && world.fires[1].burnt > 500 && !world.fires[1].is_ash());
+}
+
+#[test]
+fn a_charge_beside_a_box_lights_it() {
+    let mut world = by_box(2);
+    let at = PAPERS[2].at;
+    let (mut noises, mut events) = (Vec::new(), Vec::new());
+    world.players[0].as_mut().expect("one plays").pos = vec2(5.0, 40.0);
+    world.blast(at + vec3(0.8, 0.0, 0.0), 0, &mut noises, &mut events);
+    assert!(world.fires[2].lit && world.fires[2].burnt > steps(5.0));
+    assert_eq!(world.fires.iter().filter(|fire| fire.lit).count(), 1);
+}
+
+#[test]
+fn who_comes_along_lights_the_box_they_are_shown() {
+    let mut world = World::new(3, Tuning { page: FIRE_PAGE, begin: true, ..Tuning::default() });
+    world.step_players(&[Input::NONE; 2], &mut Vec::new());
+    world.people.truncate(1);
+    world.people[0].mind = Mind::Down { dead: true };
+    world.tally.mark = true;
+    let at = PAPERS[3].at;
+    world.pings[0] = Some(Ping { at, person: None, friend: false, left: STAYS - 1 });
+    for _ in 0..60 * 40 {
+        world.step_players(&[Input::NONE; 2], &mut Vec::new());
+        if world.fires[3].lit {
+            return;
+        }
+    }
+    panic!("{:?} {:?}", world.fires, world.mate);
 }

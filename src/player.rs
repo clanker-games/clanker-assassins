@@ -73,6 +73,8 @@ pub enum Task {
     Fix,
     Take,
     Lift,
+    /// A box of papers, by its number.
+    Light { fire: u8 },
     Grab { person: u8 },
     Drop,
     Hide { bin: u8 },
@@ -110,6 +112,7 @@ impl Task {
             Task::Fix => 1.6,
             Task::Take => 1.0,
             Task::Lift => 0.3,
+            Task::Light { .. } => 1.3,
             Task::Grab { .. } => 0.4,
             Task::Drop => 0.05,
             Task::Hide { .. } => 1.2,

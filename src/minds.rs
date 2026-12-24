@@ -92,8 +92,8 @@ pub struct Around<'a> {
     pub wary: f32,
     /// The lamps indoors are out.
     pub dark: bool,
-    /// Where one stands to stop the drill, while it turns.
-    pub drill: Option<Vec2>,
+    /// Where one stands to stop the drill while it turns, or to put out a fire.
+    pub tend: &'a [Vec2],
 }
 
 /// What came of a step of thinking.
@@ -627,14 +627,15 @@ fn fight(
     ago = ago.saturating_add(1);
     person.seek = person.seek.saturating_sub(1);
     // Those who came for them are told where they are now and then, and one in two
-    // of those goes for the drill instead.
+    // of those goes for the drill or a fire instead.
     if around.page.way == Way::Loud && around.alarm.is_some() && ago > steps(5.0) && (around.tick + id as u32 * 37).is_multiple_of(150) {
         let up = around.players.iter().flatten().filter(known);
         if let Some(player) = up.min_by(|a, b| a.pos.distance(person.pos).total_cmp(&b.pos.distance(person.pos))) {
             seen = player.pos;
         }
-        if let Some(drill) = around.drill.filter(|_| heavy && id.is_multiple_of(2)) {
-            seen = drill;
+        let nearest = around.tend.iter().min_by(|a, b| a.distance(person.pos).total_cmp(&b.distance(person.pos)));
+        if let Some(&work) = nearest.filter(|_| heavy && id.is_multiple_of(2)) {
+            seen = work;
         }
     }
     let Some((far, player)) = target else {
@@ -655,7 +656,7 @@ fn fight(
             person.flashes -= 1;
             came.tosses.push((id, seen));
         }
-        if off > if around.drill == Some(seen) { 0.5 } else { 1.4 } {
+        if off > if around.tend.contains(&seen) { 0.5 } else { 1.4 } {
             // They wait a moment, then go to where they last saw them.
             if ago > 45 {
                 find_way(person, around, seen);

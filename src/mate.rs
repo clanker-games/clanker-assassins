@@ -44,6 +44,8 @@ pub enum Order {
     Use { trap: Trap },
     /// The drill, the safe or what lies on the floor.
     Safe,
+    /// A box of papers.
+    Light { fire: u8 },
 }
 
 /// What they say to it.
@@ -138,10 +140,12 @@ impl Bot {
             });
             let loud = world.page().way == Way::Loud;
             let lies = world.cases.iter().any(|case| matches!(case, Case::Floor { at: lies } if lies.distance(at) < 1.6));
+            let box_ = world.papers().find(|(_, papers, fire)| !fire.lit && !fire.is_ash() && papers.at.ground().distance(at) < 1.5);
             Some(match (door, trap) {
+                _ if box_.is_some() => Order::Light { fire: box_.map_or(0, |(k, ..)| k as u8) },
                 (Some(door), _) => Order::Pick { door: door as u8 },
                 (_, Some(trap)) => Order::Use { trap },
-                _ if loud && (ground.spots.safe.distance(at) < 1.8 || lies) => Order::Safe,
+                _ if loud && world.fires.is_empty() && (ground.spots.safe.distance(at) < 1.8 || lies) => Order::Safe,
                 _ => Order::Go { at: ground.pushed(at, 0.5, &world.leaves, true) },
             })
         };
@@ -165,6 +169,7 @@ impl Bot {
             }
             Order::Pick { door } => !world.leaves[door as usize].locked,
             Order::Use { trap } => !world.is_set(self.seat, trap),
+            Order::Light { fire } => world.fires.get(usize::from(fire)).is_none_or(|fire| fire.lit || fire.is_ash()),
             Order::Safe => {
                 let lies = world.cases.iter().any(|case| matches!(case, Case::Floor { .. }));
                 let drill = &world.drill;
@@ -363,6 +368,10 @@ impl Bot {
                 let stand = if trap == Trap::Fuses { at + ground.spots.fuses_out * 0.65 } else { ground.pushed(at, 0.42, &world.leaves, true) };
                 self.work(world, player, stand, at, |task| matches!(task, Task::Fuses | Task::Winch | Task::Tin | Task::Pour))
             }
+            Order::Light { fire } => {
+                let papers = &world.page().papers[usize::from(fire)];
+                self.work(world, player, papers.by, papers.at.ground(), |task| task == Task::Light { fire })
+            }
             Order::Safe => {
                 let lies = world.cases.iter().find_map(|case| if let Case::Floor { at } = case { Some(*at) } else { None });
                 if let Some(at) = lies.filter(|_| world.drill.open) {
@@ -451,6 +460,16 @@ impl Bot {
         }
         if world.drill.jammed && !lead.is_some_and(|lead| lead.doing.is_some()) && near {
             return Some(self.work(world, player, safe + vec2(0.0, 0.5), safe, |task| task == Task::Fix));
+        }
+        // A box of papers near them, unless the player has a hand on it.
+        let theirs = lead.and_then(|lead| lead.doing).map(|doing| doing.task);
+        let unlit = world.papers().filter(|(k, papers, fire)| {
+            !fire.lit && !fire.is_ash() && theirs != Some(Task::Light { fire: *k as u8 }) && papers.by.distance(player.pos) < 11.0
+                && lead.is_none_or(|lead| lead.pos.distance(papers.by) < 14.0)
+        });
+        let near_box = unlit.min_by(|a, b| a.1.by.distance(player.pos).total_cmp(&b.1.by.distance(player.pos)));
+        if let Some((k, papers, _)) = near_box.filter(|_| !world.done()) {
+            return Some(self.work(world, player, papers.by, papers.at.ground(), |task| task == Task::Light { fire: k as u8 }));
         }
         if world.done() && lead.is_none_or(|lead| within(page.exit, lead.pos)) {
             if within(page.exit, player.pos) && player.pos.distance(out) < 1.5 {

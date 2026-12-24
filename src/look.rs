@@ -182,7 +182,8 @@ pub const HEAVIES: [Look; 2] =
     [look(Body::Heavy0, Outfit::Armor, Paint::Olive), look(Body::Heavy1, Outfit::Armor, Paint::Olive)];
 /// The names on the pages: Vale in a wine suit, Brandt in a long cream coat, Roth in a
 /// teal one, Hale in orange, and the Marrs in wine, both of them. Krag is in lilac, and Stroud in olive.
-pub const MARKS: [Look; 9] = [
+/// Sorn has a cream coat, and Tallow an orange suit.
+pub const MARKS: [Look; 10] = [
     look(Body::Vale, Outfit::Suit, Paint::Wine),
     look(Body::Brandt, Outfit::Coat, Paint::Cream),
     look(Body::Roth, Outfit::Coat, Paint::Teal),
@@ -192,6 +193,7 @@ pub const MARKS: [Look; 9] = [
     look(Body::Krag, Outfit::Coat, Paint::Lilac),
     look(Body::Stroud, Outfit::Hood, Paint::Olive),
     look(Body::Two, Outfit::Coat, Paint::Cream),
+    look(Body::Three, Outfit::Suit, Paint::Orange),
 ];
 /// Those who are only there.
 pub const GUESTS: [Look; 6] = [

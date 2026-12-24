@@ -391,6 +391,7 @@ impl World {
                 *leaf = Leaf { open: 1.0, locked: false, gone: true };
             }
         }
+        self.blow_papers(here, noises, events);
         if here.distance(ground.spots.safe) < 1.9 && !self.drill.blown && !self.drill.open {
             self.drill.blown = true;
             self.drill.turned += BLOWS;

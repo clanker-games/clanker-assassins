@@ -29,6 +29,8 @@ pub enum Feat {
     Stood,
     /// Everything there was to take.
     All,
+    /// All the papers there were to burn.
+    Ash,
     /// No long gun fired.
     Sidearms,
     /// On hard odds.
@@ -50,6 +52,7 @@ impl Feat {
             Feat::Quick(_) => "In good time",
             Feat::Stood => "Neither of us fell",
             Feat::All => "Every last bag",
+            Feat::Ash => "Every last page",
             Feat::Sidearms => "Sidearms only",
             Feat::Hard => "On hard odds",
         }
@@ -64,7 +67,7 @@ impl Feat {
             Feat::NoShot => tally.shots == 0,
             Feat::Quick(minutes) => tally.steps <= steps(60.0) * u32::from(minutes),
             Feat::Stood => tally.downs == 0,
-            Feat::All => tally.loot >= page.loot.count,
+            Feat::All | Feat::Ash => tally.loot >= page.loot.count,
             Feat::Sidearms => tally.long == 0,
             Feat::Hard => odds == Odds::Hard,
         }

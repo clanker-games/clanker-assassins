@@ -63,7 +63,7 @@ impl World {
             let loud = self.page().way == Way::Loud;
             let set = self.things.iter().any(|thing| thing.gear == Gear::Charge);
             let by_safe = at.distance(ground.spots.safe) < 2.0 && self.drill.on && !self.drill.open && !self.drill.blown;
-            let by_door = matches!(self.task(seat), Some(Task::Pick { .. }));
+            let by_door = matches!(self.task(seat), Some(Task::Pick { .. } | Task::Light { .. }));
             if loud && !set && (by_safe || by_door) {
                 return Some(k);
             }

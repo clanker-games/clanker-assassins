@@ -5,6 +5,7 @@
 use engine::prelude::*;
 
 use crate::cameras::Mount;
+use crate::fires::Papers;
 use crate::people::steps;
 use crate::place::{Alone, Building, Gap, Ground, Hung, Mood, Room, Spot, Spots, Stage, Stuff, Trim, WALL};
 
@@ -43,6 +44,14 @@ pub const LEDGE: Vec2 = vec2(43.0, 3.9);
 pub const CAR: Rect = Rect { x: 3.0, y: 37.0, w: 10.0, h: 6.5 };
 pub const PAD: Rect = Rect { x: 49.6, y: 4.2, w: 5.4, h: 5.6 };
 pub const LANDS: Vec2 = vec2(57.6, 7.2);
+
+/// Where boxes of papers lie on the night they are burnt, two in each wing.
+pub const PAPERS: [Papers; 4] = [
+    Papers { at: vec3(15.7, 26.9, 0.92), by: vec2(15.7, 28.1), name: "kitchen" },
+    Papers { at: vec3(16.0, 19.4, 0.76), by: vec2(16.95, 19.4), name: "dining room" },
+    Papers { at: vec3(41.7, 15.0, 0.76), by: vec2(40.5, 15.0), name: "library" },
+    Papers { at: vec3(40.9, 30.7, 0.78), by: vec2(40.9, 29.7), name: "suite" },
+];
 
 pub const SPOTS: Spots = Spots {
     ground: Ground::Lodge,

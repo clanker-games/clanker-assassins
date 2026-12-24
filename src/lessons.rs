@@ -66,6 +66,9 @@ impl<const S: usize> Of<S> {
         Lesson::new("jam", |w| w.phase == Phase::On && w.drill.jammed, &[
             Step::new("jam_free", "The drill has stopped. A hand on it sets it going again", |w| !w.drill.jammed),
         ]),
+        Lesson::new("fires", |w| w.phase == Phase::On && w.fires.iter().any(|fire| fire.lit), &[
+            Step::new("fires_kept", "It burns until one of those who come stamps it out. Keep them off", |w| !w.fires.iter().any(|fire| fire.lit)),
+        ]),
         Lesson::new("belt", |w| loud(w) && lit::<S>(w), &[
             Step::new("belt_used", "takes out what would help here: the place on your belt that is lit", |w| !loud(w) || !lit::<S>(w)).key("{a}"),
         ]),
