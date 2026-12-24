@@ -193,6 +193,10 @@ The game is for two, and most evenings one of them is not there. `src/mate.rs` p
 
 Bots who play as one alone fill 11, 4 and 4 of 12 loud pages by themselves, and 23, 22 and 20 of 24 with them along.
 
+## The view
+
+Each sets how fast their own view turns, from 1 to 10 with 5 as the game is made, and whether up is down: in the book, on a page with `-` and `=`, and in the menu of Esc. It is the first player's that is kept.
+
 ## What is kept
 
 `src/kept.rs`: the kits, the clothes, the odds, the page, the best each has paid, its stamps, and which lessons the first player has had. It is written as a page is begun and as it is over, and read at the launch. A page is kept by its name, so one put between two others later takes no one's stamps. An online match begins from a new world on both machines, so it neither reads nor writes any of this: that wants a choice of the owner's, whose book counts there.

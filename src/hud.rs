@@ -178,7 +178,7 @@ fn book(world: &World, seat: usize, ready: [bool; 2], d: &mut DrawList) {
         Hint::key("^v", "choose"),
         Hint::key("<>", if at_page { "turn the page" } else { "change it" }),
         Hint::key("{swap}", if theirs { "Sable's kit" } else { "outfit" }),
-        Hint::key("{reload}", if theirs { "Sable's color" } else { "color" }),
+        Hint::key("{reload}", if theirs { "Sable's color" } else if world.rows[seat] == Row::Mouse { "up is down" } else { "color" }),
         Hint::key("{plan}", "the plan"),
         Hint::key(buttons::A, if ready[seat] { "wait" } else { "ready" }),
     ];
@@ -266,6 +266,9 @@ fn on(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
         say(d, vec2((320.0 - wide / 2.0).round(), 266.0), &line, GREEN);
     }
     blinded(player, d);
+    if world.turned[seat] > 0 {
+        say_mid(d, 320.0, 176.0, &format!("view turns {} of 10", world.turns[seat].speed), INK);
+    }
     if world.quits > 8 {
         say_mid(d, 320.0, 150.0, "Letting it go", INK);
         bar(d, Rect::new(280.0, 162.0, 80.0, 3.0), f32::from(world.quits) / f32::from(crate::QUITS), RED);

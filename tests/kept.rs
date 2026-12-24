@@ -5,6 +5,7 @@ use assassins::bot::{Style, play_out};
 use assassins::gear::KITS;
 use assassins::kept::{EVERY, Feat, Kept, STAMPS, stamps};
 use assassins::pages::{Odds, PAGES, Tally, Way};
+use assassins::player::Turns;
 use assassins::{Phase, Tuning, World};
 use engine::prelude::*;
 
@@ -15,10 +16,11 @@ fn what_the_two_chose_and_earned_is_there_the_next_time() {
     assert!(world.best[0] > 0 && world.stamps[0] != 0);
     world.kits[1][1] = KITS[5].1;
     world.looks[0] = world.looks[0].next_outfit(2).next_paint(3);
+    world.turns[0] = Turns { speed: 8, flipped: true };
     let save = world.save().expect("it can be saved at any time");
     let again = World::load(9, Tuning::default(), &save).expect("it loads");
     assert_eq!((&again.kits, &again.looks, &again.best, &again.stamps), (&world.kits, &world.looks, &world.best, &world.stamps));
-    assert_eq!(again.lessons[0], world.lessons[0]);
+    assert_eq!((&again.lessons[0], again.turns[0]), (&world.lessons[0], world.turns[0]));
     assert!(matches!(again.phase, Phase::Book { .. }), "it opens on the book");
     assert_eq!(again.save(), Some(save));
 }

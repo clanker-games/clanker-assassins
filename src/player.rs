@@ -27,6 +27,39 @@ pub const ALONE: u32 = steps(6.0);
 /// Between one shove and the next.
 pub const WINDED: u32 = steps(4.0);
 
+/// How a player likes their view to follow the mouse, or the stick.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Turns {
+    /// From 1 to 10, and 5 as the game is made.
+    pub speed: u8,
+    /// Whether the mouse drawn back looks up.
+    pub flipped: bool,
+}
+
+impl Default for Turns {
+    fn default() -> Turns {
+        Turns { speed: 5, flipped: false }
+    }
+}
+
+impl Turns {
+    pub fn faster(self, by: i32) -> Turns {
+        Turns { speed: (i32::from(self.speed) + by).clamp(1, 10) as u8, ..self }
+    }
+
+    /// What a count of the mouse is worth, as a share of what the game makes it.
+    fn share(self) -> f32 {
+        const SHARES: [f32; 10] = [0.35, 0.48, 0.62, 0.8, 1.0, 1.25, 1.55, 1.95, 2.4, 3.0];
+        SHARES[usize::from(self.speed.clamp(1, 10)) - 1]
+    }
+
+    /// Radians a count to the right and down turn the view and tip it.
+    pub fn of(self, speed: f32) -> Vec2 {
+        let speed = speed * self.share();
+        vec2(speed, if self.flipped { -speed } else { speed })
+    }
+}
+
 /// What a hand held on `use` works at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "at", rename_all = "snake_case")]
@@ -343,10 +376,9 @@ impl Player {
     }
 
     /// Moves them as `input` says; the walls are the caller's.
-    pub fn step_moves(&mut self, input: &Input, run: bool, aim: bool, look_speed: f32, laden: bool) {
+    pub fn step_moves(&mut self, input: &Input, run: bool, aim: bool, turns: Vec2, laden: bool) {
         let slow = 1.0 - 0.45 * self.aim;
-        self.heading = wrapped(self.heading + f32::from(input.look.0) * look_speed * slow);
-        self.tilt = (self.tilt - f32::from(input.look.1) * look_speed * slow).clamp(-1.1, 0.9);
+        self.look(input, turns * slow);
         let ahead = Vec2::from_angle(self.heading);
         let go = (ahead * -input.axis_y() + ahead.perpendicular() * input.axis_x()).normalized();
         let busy = self.doing.is_some();
@@ -387,6 +419,12 @@ impl Player {
             let most = if ready { 0.4 } else { 0.16 };
             self.facing = wrapped(self.facing + wrapped(toward - self.facing).clamp(-most, most));
         }
+    }
+
+    /// Turns and tips the view.
+    pub fn look(&mut self, input: &Input, turns: Vec2) {
+        self.heading = wrapped(self.heading + f32::from(input.look.0) * turns.x);
+        self.tilt = (self.tilt - f32::from(input.look.1) * turns.y).clamp(-1.1, 0.9);
     }
 
     pub fn stance(&self, clock: f32) -> Stance {

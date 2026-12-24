@@ -387,6 +387,8 @@ pub fn kit(world: &World, seat: usize, d: &mut DrawList) {
     d.text(vec2(x + 10.0, 32.0), "WHAT YOU TAKE", FADED).tag("hud", 0);
     let (kit, look, row) = (world.kit(seat), world.looks[seat], world.rows[seat]);
     let gun = |gun: u8| GUNS[gun as usize].name;
+    let turns = world.turns[seat];
+    let mouse = format!("{}{}", turns.speed, if turns.flipped { ", flipped" } else { " of 10" });
     let rows = [
         (Row::Kit, "KIT", kit.name()),
         (Row::Long, "LONG", kit.long.map_or("none", gun)),
@@ -396,6 +398,7 @@ pub fn kit(world: &World, seat: usize, d: &mut DrawList) {
         (Row::Armor, "BODY", kit.armor.name()),
         (Row::Outfit, "WEAR", look.outfit.name()),
         (Row::Color, "COLOR", look.paint.name()),
+        (Row::Mouse, "MOUSE", &mouse),
     ];
     let mut y = 47.0;
     for (which, name, value) in rows {
@@ -421,7 +424,7 @@ pub fn kit(world: &World, seat: usize, d: &mut DrawList) {
         Row::Second => Some(icon(kit.gear[1])),
         _ => None,
     };
-    let mut at = 170.0;
+    let mut at = 180.0;
     if let Some((icon, second)) = drawn {
         // Three times its size, in blocks.
         for (k, line) in icon.iter().enumerate() {

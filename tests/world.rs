@@ -9,7 +9,7 @@ use engine::prelude::*;
 use assassins::bot::{Style, play_out};
 use assassins::look::PLAYERS;
 use assassins::pages::PAGES;
-use assassins::{Phase, RELOAD, SWAP, Tuning, World};
+use assassins::{FASTER, Phase, RELOAD, SLOWER, SWAP, Tuning, World};
 
 #[test]
 fn the_assets_folder_is_the_asset_list_and_it_loads() {
@@ -135,4 +135,33 @@ fn a_page_can_be_let_go_and_begun_again() {
     step(&mut world, Input::NONE.holding(assassins::RELOAD), 1);
     assert_eq!((&world.phase, world.page), (&Phase::On, 2));
     assert!(world.tally.steps < 3 && world.mate.is_some());
+}
+
+/// The view follows the mouse as each of the two likes, on the page as in the book.
+#[test]
+fn a_player_sets_how_fast_their_view_turns() {
+    let right = Input { look: (40, 40), ..Input::NONE };
+    let turned = |world: &mut World| {
+        let was = world.players[0].clone().expect("one plays");
+        world.step(&right, &mut Vec::new());
+        let now = world.players[0].clone().expect("one plays");
+        (now.heading - was.heading, now.tilt - was.tilt)
+    };
+    let mut world = World::new(1, Tuning { begin: true, ..Tuning::default() });
+    let (as_made, down) = turned(&mut world);
+    for _ in 0..3 {
+        world.step(&Input::NONE.holding(FASTER), &mut Vec::new());
+        world.step(&Input::NONE, &mut Vec::new());
+    }
+    assert_eq!(world.turns[0].speed, 8);
+    let (faster, _) = turned(&mut world);
+    assert!(faster > as_made * 1.8, "{as_made} and {faster}");
+    world.turns[0].flipped = true;
+    assert!(turned(&mut world).1 * down < 0.0);
+    for _ in 0..30 {
+        world.step(&Input::NONE.holding(SLOWER), &mut Vec::new());
+        world.step(&Input::NONE, &mut Vec::new());
+    }
+    assert_eq!(world.turns[0].speed, 1);
+    assert!(turned(&mut world).0 > 0.0);
 }

@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::gear::Kit;
 use crate::look::Look;
 use crate::pages::{Odds, PAGES, Page, Tally};
+use crate::player::Turns;
 use crate::people::steps;
 use crate::{SEATS, World, lessons};
 
@@ -103,6 +104,9 @@ pub struct Kept {
     /// The first player's own. The second is whoever sits beside them tonight.
     #[serde(default)]
     pub lessons: Lessons,
+    /// Theirs too: how the view follows their mouse.
+    #[serde(default)]
+    pub turns: Turns,
     /// Whether someone comes along with one who plays alone.
     #[serde(default = "yes")]
     pub with: bool,
@@ -128,6 +132,7 @@ impl Kept {
                 .map(|(page, (&best, &stamps))| Filled { name: page.name.to_string(), best, stamps })
                 .collect(),
             lessons: world.lessons[0].clone(),
+            turns: world.turns[0],
             with: world.with,
         }
     }
@@ -139,6 +144,7 @@ impl Kept {
         world.odds = self.odds;
         world.with = self.with;
         world.looks = self.looks;
+        world.turns[0] = self.turns.faster(0);
         world.kits = self.kits.map(|kits| kits.map(Kit::mended));
         for filled in self.pages {
             if let Some(k) = PAGES.iter().position(|page| page.name == filled.name) {

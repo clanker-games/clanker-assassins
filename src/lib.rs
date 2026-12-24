@@ -18,7 +18,7 @@ use minds::{Around, BEHIND, Noise};
 use pages::{DRILL, HASTE, JAMS, MOST_HEAVIES, Odds, PAGES, Page, Tally, STOPS, WAVE_EVERY, WAVES, Way, void};
 use people::{Kind, Mind, Person, Role, STEP, steps, stop, struck, wrapped};
 use place::{BODY, Ground, Leaf, Place, place};
-use player::{ALONE, BLEED, Doing, Felt, Player, Task, WINDED};
+use player::{ALONE, BLEED, Doing, Felt, Player, Task, Turns, WINDED};
 use cameras::Lens;
 use nests::Marksman;
 use pings::Ping;
@@ -73,6 +73,8 @@ pub const SWAP: Act = Act::of(World::ACTIONS, "swap");
 pub const GEAR: Act = Act::of(World::ACTIONS, "gear");
 pub const POINT: Act = Act::of(World::ACTIONS, "point");
 pub const PLAN: Act = Act::of(World::ACTIONS, "plan");
+pub const SLOWER: Act = Act::of(World::ACTIONS, "slower");
+pub const FASTER: Act = Act::of(World::ACTIONS, "faster");
 /// The places of the inventory: two guns, then the belt.
 pub const SLOTS: [Act; 5] = [
     Act::of(World::ACTIONS, "slot_1"),
@@ -333,6 +335,9 @@ pub struct World {
     pub plans: [u8; SEATS],
     /// Steps for which all who play have held `start`, to let a page go.
     pub quits: u8,
+    /// How each likes their view to turn, and steps for which it still says so.
+    pub turns: [Turns; SEATS],
+    pub turned: [u8; SEATS],
     /// One with a long rifle over a loud page, and steps until the next.
     pub marksman: Option<Marksman>,
     pub nest_due: u32,
@@ -586,6 +591,10 @@ impl World {
                     }
                     Row::Outfit => self.looks[seat] = self.looks[seat].next_outfit(by),
                     Row::Color => self.looks[seat] = self.looks[seat].next_paint(by),
+                    Row::Mouse => {
+                        self.turns[seat] = self.turns[seat].faster(by);
+                        events.push(Event::Picks { by: seat as u8 });
+                    }
                     row => {
                         let way = PAGES[self.page as usize].way as usize;
                         self.kits[seat][way] = self.kits[seat][way].turned(row, by);
@@ -600,7 +609,10 @@ impl World {
             } else if pressed.held(SWAP) {
                 self.looks[seat] = self.looks[seat].next_outfit(1);
             }
-            if pressed.held(RELOAD) {
+            if pressed.held(RELOAD) && self.rows[seat] == Row::Mouse {
+                self.turns[seat].flipped ^= true;
+                events.push(Event::Picks { by: seat as u8 });
+            } else if pressed.held(RELOAD) {
                 self.looks[whose] = self.looks[whose].next_paint(1);
             }
             if self.looks[whose] != was {
@@ -1302,7 +1314,9 @@ impl World {
     }
 
     fn step_player(&mut self, seat: usize, input: &Input, pressed: &Input, noises: &mut Vec<Noise>, events: &mut Vec<Event>) {
-        let look_speed = self.tuning.look_speed;
+        // One made of code turns as the game is made to.
+        let turns = if seat == 1 && self.mate.is_some() { Turns::default() } else { self.turns[seat] };
+        let turns = turns.of(self.tuning.look_speed);
         let ground = self.ground();
         let alone = self.left().count() == 1;
         let laden = self.page().loot.count > 1 && self.carries(seat).is_some();
@@ -1317,8 +1331,7 @@ impl World {
             player.fall = (player.fall + 0.03).min(1.0);
             player.vel = Vec2::ZERO;
             // They may still look about.
-            player.heading = wrapped(player.heading + f32::from(input.look.0) * look_speed);
-            player.tilt = (player.tilt - f32::from(input.look.1) * look_speed).clamp(-1.1, 0.9);
+            player.look(input, turns);
             if left > 0 {
                 player.down = Some(left - 1);
             } else if alone && !player.second {
@@ -1342,8 +1355,7 @@ impl World {
         }
         if climbs {
             // Hands and feet are taken; the eyes are not.
-            player.heading = wrapped(player.heading + f32::from(input.look.0) * look_speed);
-            player.tilt = (player.tilt - f32::from(input.look.1) * look_speed).clamp(-1.1, 0.9);
+            player.look(input, turns);
             player.crouch = (player.crouch + if player.crouched { 0.09 } else { -0.09 }).clamp(0.0, 1.0);
             player.aim = (player.aim - 0.09).max(0.0);
             return;
@@ -1354,7 +1366,7 @@ impl World {
             player.crouched = false;
         }
         let stride = player.stride;
-        player.step_moves(input, run, input.held(AIM), look_speed, laden);
+        player.step_moves(input, run, input.held(AIM), turns, laden);
         let to = player.pos + player.vel * STEP;
         let pushed = ground.pushed(to, BODY, &self.leaves, true);
         if pushed.distance(to) > 1e-4 {
@@ -1830,6 +1842,9 @@ impl Game for World {
         Action::new("point", "Point something out").key(Bind::V),
         // On a pad: `reload`, held.
         Action::new("plan", "Hold up the plan").key(Bind::Tab).key(Bind::M),
+        // In the menu too, for a pad has no button left.
+        Action::new("slower", "Turn slower").key(Bind::Minus).menu(),
+        Action::new("faster", "Turn faster").key(Bind::Equal).menu(),
         Action::new("slot_1", "Long gun").key(Bind::Digit1),
         Action::new("slot_2", "Sidearm").key(Bind::Digit2),
         Action::new("slot_3", "Belt: rocks").key(Bind::Digit3),
@@ -1891,6 +1906,8 @@ impl Game for World {
             called: 0,
             plans: [0; SEATS],
             quits: 0,
+            turns: [Turns::default(); SEATS],
+            turned: [0; SEATS],
             dark: 0,
             lessons: Default::default(),
             leaving: 0,
@@ -1916,6 +1933,15 @@ impl Game for World {
         self.comings_and_goings(&inputs, events);
         let pressed: [Input; SEATS] = std::array::from_fn(|seat| inputs[seat].newly_pressed(&self.prev_inputs[seat]));
         self.prev_inputs = inputs.to_vec();
+        for (seat, press) in pressed.iter().enumerate() {
+            self.turned[seat] = self.turned[seat].saturating_sub(1);
+            let by = i32::from(press.held(FASTER)) - i32::from(press.held(SLOWER));
+            if by != 0 {
+                self.turns[seat] = self.turns[seat].faster(by);
+                self.turned[seat] = 120;
+                events.push(Event::Picks { by: seat as u8 });
+            }
+        }
         for (held, input) in self.plans.iter_mut().zip(&inputs) {
             *held = match (input.held(PLAN), input.held(RELOAD)) {
                 (true, _) => plan::HELD,
