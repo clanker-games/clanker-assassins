@@ -81,6 +81,9 @@ impl<const S: usize> Of<S> {
         Lesson::new("mate", |w| S == 0 && w.phase == Phase::On && w.mate.is_some() && w.tally.steps > steps(9.5) && me::<S>(w).is_some(), &[
             Step::new("mate_asked", "at someone, a door or a place, and Sable sees to it", |w| w.pings[S].is_some() || w.phase != Phase::On || w.tally.steps > steps(20.0)).key("{point}"),
         ]),
+        Lesson::new("two_names", |w| S == 0 && quiet(w) && to_share(w) && w.people.iter().take(2).any(|name| name.marked > 0), &[
+            Step::new("two_names_asked", "at one of the two: Sable waits where that one is alone, and goes with you", |w| !quiet(w) || !to_share(w)).key("{point}"),
+        ]),
         Lesson::new("plan", |w| w.phase == Phase::On && w.tally.steps > steps(10.0) && me::<S>(w).is_some(), &[
             Step::new("plan_held", "for the plan of the place", |w| w.plans[S] >= crate::plan::HELD || w.phase != Phase::On || w.tally.steps > steps(18.0)).key("hold {plan}"),
         ]),
@@ -106,6 +109,12 @@ impl<const S: usize> Of<S> {
 /// The lessons of a seat.
 pub fn of(seat: usize) -> &'static [Lesson<World>] {
     if seat == 0 { Of::<0>::ALL } else { Of::<1>::ALL }
+}
+
+/// Two names, both alive, and one who comes along and has not been told whom to take.
+fn to_share(world: &World) -> bool {
+    world.page().twins.is_some() && world.marks_left().count() == 2
+        && world.mate.as_ref().is_some_and(|mate| !matches!(mate.order, Some(crate::mate::Order::Take { .. })))
 }
 
 fn me<const S: usize>(world: &World) -> Option<&Player> {

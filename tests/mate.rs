@@ -287,3 +287,23 @@ fn they_keep_to_the_players_side_of_a_wall() {
         assert!(mate(&world).distance(vec2(16.0, 16.2)) < 4.5, "turned {turn}: at {:?}", mate(&world));
     }
 }
+
+/// Where there are two names, one who plays alone is told that Sable can take one.
+#[test]
+fn with_two_names_one_is_told_to_share_them() {
+    let page = PAGES.iter().position(|page| page.twins.is_some()).expect("there is one") as u8;
+    let mut world = World::new(5, Tuning { page, begin: true, ..Tuning::default() });
+    step(&mut world, Input::NONE, 60 * 21);
+    world.people.truncate(2);
+    let line = |world: &World| assassins::lessons::line(world, 0).unwrap_or_default();
+    let shown = (0..60 * 40).any(|_| {
+        world.people[1].marked = 600;
+        step(&mut world, Input::NONE, 1);
+        line(&world).contains("Sable waits where that one is alone")
+    });
+    assert!(shown, "{}", line(&world));
+    let at = world.people[1].pos;
+    point(&mut world, Some(1), at, false);
+    step(&mut world, Input::NONE, 3);
+    assert!(!line(&world).contains("Sable waits where"));
+}
