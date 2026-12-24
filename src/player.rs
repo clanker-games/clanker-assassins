@@ -6,8 +6,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::figure::{Hold, Stance, stride_length};
 use crate::gear::{Arm, Gear, Kit, Pouch, runs};
+use crate::look::Outfit;
+use crate::pages::Page;
 use crate::people::{STEP, steps, wrapped};
-use crate::place::{Leaf, Met, Place};
+use crate::place::{Leaf, Met, Place, Room};
 
 /// Meters a second: walking, running, crouched, aiming, and with a body.
 pub const WALK: f32 = 2.3;
@@ -40,6 +42,13 @@ pub enum Task {
     Fill { thing: u8 },
     /// The name on the page, who lies there and only sleeps.
     Finish { person: u8 },
+    /// The clothes of one who lies there.
+    Dress { person: u8 },
+    /// Rat poison out of a cupboard, and into a glass.
+    Tin,
+    Pour,
+    /// The great lamp's winch.
+    Winch,
 }
 
 impl Task {
@@ -59,6 +68,10 @@ impl Task {
             Task::Arm { .. } => 0.35,
             Task::Fill { .. } => 0.7,
             Task::Finish { .. } => 1.4,
+            Task::Dress { .. } => 1.8,
+            Task::Tin => 0.8,
+            Task::Pour => 0.7,
+            Task::Winch => 0.7,
         })
     }
 
@@ -123,8 +136,12 @@ pub struct Player {
     /// How many shoot at them now.
     pub drawn_foes: u8,
     pub case: bool,
-    /// Whether a guard knows their face.
+    /// Whether a guard knows them, in what they have on now.
     pub wanted: bool,
+    /// The clothes they took from someone, and pass in.
+    pub wears: Option<Outfit>,
+    /// A tin of rat poison in a pocket.
+    pub poison: bool,
     pub fall: f32,
 }
 
@@ -167,6 +184,8 @@ impl Player {
             drawn_foes: 0,
             case: false,
             wanted: false,
+            wears: None,
+            poison: false,
             fall: 0.0,
         }
     }
@@ -196,6 +215,22 @@ impl Player {
 
     pub fn has(&self, gear: Gear) -> bool {
         self.belt.iter().any(|pouch| pouch.gear == gear && (pouch.left > 0 || gear == Gear::LockGun))
+    }
+
+    /// Whether they pass for a guard, or for one of the staff, to those who do not
+    /// know them.
+    pub fn passes_for(&self, outfit: Outfit) -> bool {
+        self.wears == Some(outfit) && !self.wanted
+    }
+
+    /// Whether they are where they may not be, on `page`.
+    pub fn trespasses(&self, page: &Page, room: Room) -> bool {
+        let shut = if page.shut { room != Room::Street } else { !room.is_public() };
+        shut && !match self.wears {
+            Some(Outfit::Guard) => true,
+            Some(Outfit::Staff) => !matches!(room, Room::Office | Room::Guards),
+            _ => false,
+        }
     }
 
     /// Where a thing leaves the hand.

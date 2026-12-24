@@ -10,6 +10,7 @@ use crate::place::{SAFE, room};
 use crate::player::{Player, Task};
 use crate::view::{bearing, camera, on_canvas, trespasses};
 use crate::gear::Row;
+use crate::look::Outfit;
 use crate::{Case, NAMES, Phase, World};
 
 pub const INK: Color = Color::hex(0xf0_e8_d8);
@@ -84,7 +85,7 @@ fn sheet(d: &mut DrawList, tall: f32) {
 
 fn book(world: &World, seat: usize, ready: [bool; 2], d: &mut DrawList) {
     let page = world.page();
-    sheet(d, 226.0);
+    sheet(d, 268.0);
     let mut y = 32.0;
     let mut line = |d: &mut DrawList, x: f32, text: &str, color: Color, more: f32| {
         d.text(vec2(x, y), text, color).tag("hud", 0);
@@ -115,11 +116,14 @@ fn book(world: &World, seat: usize, ready: [bool; 2], d: &mut DrawList) {
         line(d, at, &text, PRINT);
         at += 10.0;
     }
-    let best = match page.way {
-        Way::Quiet => crate::pages::Tally { mark: true, ..Default::default() },
-        Way::Loud => crate::pages::Tally { mark: true, case: true, ..Default::default() },
-    };
-    line(d, 226.0, &format!("Pays up to {}", dollars(total(&pay(page.way, &best)))), PRINT);
+    line(d, at + 6.0, "WORD IS", FADED);
+    at += 17.0;
+    for text in wrap(page.word, 27) {
+        line(d, at, &text, FADED);
+        at += 10.0;
+    }
+    let best = crate::pages::Tally::best(page.way);
+    line(d, 276.0, &format!("Pays up to {}", dollars(total(&pay(page.way, &best)))), PRINT);
     for k in 0..2 {
         let here = world.players[k].is_some();
         let (what, color) = match (here, ready[k]) {
@@ -365,6 +369,9 @@ fn marks(world: &World, seat: usize, player: &Player, camera: &Camera3, d: &mut 
             pin(person.pos.at_height(2.0), "", color, true);
         }
     }
+    for trap in crate::traps::Trap::ALL.into_iter().filter(|trap| world.knows_of(seat, *trap)) {
+        pin(trap.at().at_height(1.5), trap.name(), DIM, true);
+    }
     let page = world.page();
     if world.done() {
         let out = page.exit.center();
@@ -439,8 +446,16 @@ fn gauges(world: &World, player: &Player, d: &mut DrawList) {
     let here = room(player.pos).name();
     let shut = trespasses(world, player);
     say(d, vec2(10.0, 312.0), here, if shut { AMBER } else { DIM });
-    if shut && !player.wanted {
-        say(d, vec2(10.0 + here.len() as f32 * 8.0 + 8.0, 312.0), "no guests", AMBER);
+    let after = 10.0 + here.len() as f32 * 8.0 + 8.0;
+    let passes = match player.wears {
+        Some(Outfit::Guard) => "you pass for a guard",
+        Some(Outfit::Staff) => "you pass for staff",
+        _ => "",
+    };
+    if !passes.is_empty() && !player.wanted && !shut {
+        say(d, vec2(after, 312.0), passes, GREEN);
+    } else if shut && !player.wanted {
+        say(d, vec2(10.0 + here.len() as f32 * 8.0 + 8.0, 312.0), if player.wears.is_some() { "not for staff" } else { "no guests" }, AMBER);
     } else if player.wanted {
         say(d, vec2(10.0 + here.len() as f32 * 8.0 + 8.0, 312.0), "they know you", RED);
     }
@@ -454,6 +469,14 @@ fn gauges(world: &World, player: &Player, d: &mut DrawList) {
 /// What a hand would do here, and how far it has got.
 fn hand(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
     let task = player.doing.map(|doing| doing.task).or_else(|| world.task(seat));
+    if player.doing.is_none()
+        && let Some(Task::Dress { person }) = world.clothes(seat)
+    {
+        let whose = if world.people[person as usize].kind == Kind::Clerk { "staff" } else { "the guard's" };
+        let text = format!("hold {{swap}}  put on {whose} clothes");
+        let shown = buttons::Names::begin(World::ACTIONS, Device::Keyboard).shown_len(&text);
+        say(d, vec2((320.0 - shown as f32 * 4.0).round(), 238.0), &text, INK);
+    }
     let Some(task) = task else {
         return;
     };
@@ -479,12 +502,17 @@ fn hand(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
         Task::Hide { bin } => format!("hide them in the {}", crate::place::BINS[bin as usize].name),
         Task::Arm { drop } => format!("take the {}", world.drops.get(drop as usize).map_or("gun", |lies| lies.arm.gun().name)),
         Task::Fill { .. } => "fill up on rounds".to_string(),
+        Task::Dress { .. } => "change".to_string(),
+        Task::Tin => "take the rat poison".to_string(),
+        Task::Pour => "pour it in his glass".to_string(),
+        Task::Winch => "let the lamp down".to_string(),
         Task::Finish { person: id } => format!("kill {}", person(id)),
     };
-    let text = format!("hold {{use}}  {what}");
+    let hold = if matches!(task, Task::Dress { .. }) { "{swap}" } else { "{use}" };
+    let text = format!("hold {hold}  {what}");
     let shown = buttons::Names::begin(World::ACTIONS, Device::Keyboard).shown_len(&text);
     say(d, vec2((320.0 - shown as f32 * 4.0).round(), 226.0), &text, INK);
     if let Some(doing) = player.doing {
-        bar(d, Rect::new(280.0, 238.0, 80.0, 4.0), doing.held as f32 / world.takes(seat, doing.task) as f32, AMBER);
+        bar(d, Rect::new(280.0, 240.0, 80.0, 4.0), doing.held as f32 / world.takes(seat, doing.task) as f32, AMBER);
     }
 }

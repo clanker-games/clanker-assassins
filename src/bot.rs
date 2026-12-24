@@ -9,7 +9,8 @@ use crate::gear::{Gear, Kit, thrown};
 use crate::minds::{HEEDS, unit};
 use crate::pages::Way;
 use crate::people::{Kind, Mind, Person, shows, wrapped};
-use crate::place::{Room, SAFE, place, room};
+use crate::place::{GLASS_AT, Room, SAFE, TIN, WINCH, place, room};
+use crate::traps::Lamp;
 use crate::player::{Player, Task};
 use crate::{AIM, CROUCH, Case, DRAW, FIRE, GEAR, Phase, RELOAD, RUN, SLOTS, SWAP, USE, World, within};
 
@@ -22,6 +23,8 @@ const REACTS: u32 = 16;
 const PRIVATE: Vec2 = vec2(17.2, 16.1);
 /// Where Wren looks at the pictures while Sable works.
 const WATCH: Vec2 = vec2(17.2, 22.6);
+/// By the glass at the bar.
+const BAR: Vec2 = vec2(36.45, 14.2);
 /// In the yard before the dock's door.
 const DOCK: Vec2 = vec2(53.0, 11.9);
 
@@ -32,6 +35,9 @@ pub enum Style {
     Asked,
     /// Shooting whoever there is, whatever the page asks.
     Wild,
+    /// By the lamp over the hall, or by a glass at the bar: a name dead of bad luck.
+    Lamp,
+    Poison,
     /// Not there: the other plays alone.
     Away,
 }
@@ -91,7 +97,7 @@ impl Bot {
         self.since += 1;
         self.tossed += 1;
         match (self.style, world.page().way) {
-            (Style::Asked, Way::Quiet) => self.quiet(world, player),
+            (Style::Asked | Style::Lamp | Style::Poison, Way::Quiet) => self.quiet(world, player),
             _ => self.loud(world, player),
         }
     }
@@ -168,7 +174,8 @@ impl Bot {
 
     /// The gear that would get them out of what they are in, if they have it.
     fn in_need(&mut self, world: &World, player: &Player, foe: Option<usize>) -> Option<Input> {
-        if player.wind > 0 {
+        let lure = matches!(player.belt[usize::from(player.pick)].gear, Gear::Rock | Gear::Ringer);
+        if player.wind > 0 && !lure {
             let at = foe.map(|foe| world.people[foe].pos);
             let gear = player.belt[usize::from(player.pick)].gear;
             return Some(self.use_gear(world, player, usize::from(player.pick), if gear == Gear::Smoke { None } else { at }));
@@ -219,6 +226,9 @@ impl Bot {
             // Out as they came, at a guest's pace, unless it has gone wrong.
             return self.walk(world, player, world.page().exit.center(), world.alarm.is_some());
         };
+        if matches!(self.style, Style::Lamp | Style::Poison) {
+            return if self.seat == 1 { self.by_bad_luck(world, player, vale) } else { self.beside(world, player) };
+        }
         let door = &world.leaves[ground.door("private")];
         let alone = room(vale.pos) == Room::Office && vale.wait > 0 && vale.way.is_empty();
         // Whoever could see a hand at the private door.
@@ -266,6 +276,80 @@ impl Bot {
             return self.walk(world, player, PRIVATE, false);
         }
         Self::turn(world, player, 1.6, 0.0)
+    }
+
+    /// The other's part of it: a rock behind the man at the bar as the poison goes in.
+    fn beside(&mut self, world: &World, player: &Player) -> Input {
+        let post = if self.style == Style::Lamp { WATCH } else { vec2(31.6, 14.4) };
+        let ready = world.player(1).is_some_and(|sable| sable.poison && sable.pos.distance(BAR) < 0.5);
+        let far = Self::mark(world).is_some_and(|vale| vale.pos.distance(BAR) > 7.0);
+        if (ready && far && self.tossed > 420 || player.wind > 0) && player.belt[0].left > 0 {
+            return self.use_gear(world, player, 0, Some(vec2(38.6, 18.8)));
+        }
+        // Out of rocks: those thrown lie where they fell.
+        let lies = world.things.iter().find(|thing| thing.gear == Gear::Rock && thing.still.is_some());
+        if let Some(lies) = lies.filter(|_| player.belt[0].left == 0 && ready) {
+            return self.walk(world, player, lies.at.ground(), false);
+        }
+        if player.pos.distance(post) > 0.5 { self.walk(world, player, post, false) } else { Self::turn(world, player, 1.2, 0.0) }
+    }
+
+    /// Through the staff's door when no guard looks, and at the winch or the tin.
+    fn by_bad_luck(&mut self, world: &World, player: &Player, vale: &Person) -> Input {
+        let ground = place();
+        // Whether a guard would see one who stood at `spot`.
+        let sees_within = |spot: Vec2, far: f32| {
+            world.people.iter().any(|person| {
+                person.is_up() && person.pos.distance(spot) < if person.kind.is_armed() { far } else { 5.0 }
+                    && wrapped((spot - person.pos).angle() - person.heading).abs() < 1.25
+                    && shows(ground, &world.leaves, person.eye(), spot, 1.7)
+            })
+        };
+        let seen = |spot: Vec2| sees_within(spot, 22.0);
+        let hall = vec2(30.0, 13.4);
+        let within_reach = matches!(room(player.pos), Room::Corridor);
+        let waits = |bot: &mut Bot| {
+            if player.pos.distance(hall) > 0.5 { bot.walk(world, player, hall, false) } else { Self::turn(world, player, 1.6, 0.0) }
+        };
+        if self.style == Style::Lamp {
+            let post = WINCH + vec2(0.0, -0.75);
+            if world.traps.lamp != Lamp::Up {
+                return self.walk(world, player, world.page().exit.center(), false);
+            }
+            if player.pos.distance(post) > 0.45 {
+                // Not while he goes by there: he comes out of his office that way.
+                let soon = vale.stop <= 1;
+                let clear = soon && !seen(vec2(30.0, 11.0)) && !seen(vec2(26.0, 10.6)) && !seen(post);
+                return if within_reach || clear { self.walk(world, player, post, false) } else { waits(self) };
+            }
+            let under = world.is_under_lamp(vale.pos) && vale.way.is_empty() && vale.wait > 70;
+            if under || player.doing.is_some() {
+                return self.work(world, player, post, WINCH, |task| task == Task::Winch);
+            }
+            return Self::turn(world, player, 1.57, 0.0);
+        }
+        let shelf = TIN + vec2(0.0, 0.65);
+        if !world.traps.tin_taken {
+            let clear = matches!(vale.stop, 0..=2) && !seen(vec2(30.0, 11.0)) && !seen(vec2(32.0, 10.6)) && !seen(shelf);
+            return if within_reach || clear {
+                self.work(world, player, shelf, TIN, |task| task == Task::Tin)
+            } else {
+                waits(self)
+            };
+        }
+        if player.poison {
+            let glass = GLASS_AT.ground();
+            if player.pos.distance(BAR) > 0.45 {
+                return self.walk(world, player, BAR, false);
+            }
+            // One far off makes nothing of it in the moment it takes.
+            let clear = !sees_within(BAR, 9.0) && vale.pos.distance(BAR) > 7.0;
+            if clear || player.doing.is_some() {
+                return self.work(world, player, BAR, glass, |task| task == Task::Pour);
+            }
+            return Self::turn(world, player, (glass - player.pos).angle(), 0.0);
+        }
+        self.walk(world, player, world.page().exit.center(), false)
     }
 
     /// Whom they shoot at now: the nearest armed one they can see, or the name.

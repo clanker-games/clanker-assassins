@@ -5,7 +5,7 @@ use engine::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::figure::{Hold, Stance, stride_length};
-use crate::look::{GUARDS, GUESTS, HEAVIES, Look, MARKS, STAFF};
+use crate::look::{GUARDS, GUESTS, HEAVIES, Look, MARKS, Outfit, Paint, STAFF};
 use crate::place::{Leaf, Place, enter};
 
 /// Seconds a step.
@@ -145,11 +145,20 @@ pub struct Person {
     /// A body: whether someone found it, whether it is hidden, who drags it.
     pub found: bool,
     pub hidden: bool,
+    /// Someone has their clothes.
+    pub stripped: bool,
     pub dragged: Option<u8>,
     /// Steps for which both players know where they are.
     pub marked: u32,
     /// Steps they stand yet, who took a dart.
     pub drowsy: Option<u32>,
+    /// Steps they stand yet, who drank what they should not.
+    pub sick: Option<u32>,
+    /// How often a small noise has sent them to look, and a rock has met them.
+    pub lured: u8,
+    pub stoned: u8,
+    /// Dead of what looks like bad luck.
+    pub mishap: bool,
 }
 
 impl Person {
@@ -180,9 +189,14 @@ impl Person {
             hands: 0.0,
             found: false,
             hidden: false,
+            stripped: false,
             dragged: None,
             marked: 0,
             drowsy: None,
+            sick: None,
+            lured: 0,
+            stoned: 0,
+            mishap: false,
         }
     }
 
@@ -241,7 +255,19 @@ impl Person {
         self.pos.at_height(1.25)
     }
 
+    /// What they have on that lets another pass, if any.
+    pub fn clothes(&self) -> Option<Outfit> {
+        let outfit = self.dressed().outfit;
+        (matches!(outfit, Outfit::Guard | Outfit::Staff) && !self.stripped).then_some(outfit)
+    }
+
     pub fn dressed(&self) -> Look {
+        let look = self.known_by();
+        if self.stripped { Look { outfit: Outfit::Knit, paint: Paint::Cream, ..look } } else { look }
+    }
+
+    /// The look they came in.
+    fn known_by(&self) -> Look {
         let of = |looks: &[Look]| looks[self.look as usize % looks.len()];
         match self.kind {
             Kind::Guard => of(&GUARDS),

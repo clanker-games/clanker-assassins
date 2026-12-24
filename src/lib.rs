@@ -19,6 +19,7 @@ use people::{Kind, Mind, Person, Role, STEP, steps, stop, struck, wrapped};
 use place::{BINS, BODY, Leaf, SAFE, place};
 use player::{ALONE, BLEED, Doing, Player, Task};
 use things::{Blast, Cloud, Drop, Thing};
+use traps::{Trap, Traps};
 
 pub mod belt;
 pub mod bot;
@@ -33,6 +34,7 @@ pub mod people;
 pub mod place;
 pub mod player;
 pub mod things;
+pub mod traps;
 pub mod view;
 
 /// The canvas, in pixels.
@@ -88,6 +90,8 @@ impl Default for Tuning {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Event {
     Opened { page: u8 },
+    /// One of the two put on someone else's clothes.
+    Changed { by: u8, x: f32, y: f32 },
     /// One of the two changed what they wear, or its color.
     Dressed { seat: u8 },
     Shot { by: Option<u8>, gun: u8, x: f32, y: f32 },
@@ -125,6 +129,10 @@ pub enum Event {
     SetDown { by: u8, x: f32, y: f32 },
     Blasted { x: f32, y: f32 },
     Jammed { by: u8 },
+    Drank { x: f32, y: f32 },
+    LampLoose { x: f32, y: f32 },
+    LampFell { x: f32, y: f32 },
+    Mishap { person: u8, x: f32, y: f32 },
     Mended { seat: u8 },
     /// Rocks or rounds went into a pocket.
     Took { by: u8, x: f32, y: f32 },
@@ -220,6 +228,7 @@ pub struct World {
     pub panes: Vec<bool>,
     /// Steps for which no call gets out.
     pub jam: u32,
+    pub traps: Traps,
     /// Steps everyone left has stood at the way out, the page's work done.
     pub leaving: u32,
 }
@@ -295,6 +304,7 @@ impl World {
         self.drops.clear();
         self.panes = vec![false; place().panes.len()];
         self.jam = 0;
+        self.traps = Traps::SET;
         self.leaving = 0;
         for seat in 0..SEATS {
             if self.players[seat].is_some() {
@@ -441,6 +451,11 @@ impl World {
                 return Some(Task::Lift);
             }
         }
+        for (trap, task) in [(Trap::Tin, Task::Tin), (Trap::Glass, Task::Pour), (Trap::Winch, Task::Winch)] {
+            if self.is_set(seat, trap) && near(trap.at(), 1.45) {
+                return Some(task);
+            }
+        }
         let bag = self.things.iter().position(|thing| {
             thing.gear == Gear::Rounds && near(thing.at.ground(), 1.5)
                 && player.arms.iter().any(|arm| arm.spare + arm.gun().clip < arm.most())
@@ -462,6 +477,18 @@ impl World {
         body.map(|person| Task::Grab { person })
     }
 
+    /// Whose clothes a seat could take here: one who lies there, dressed as someone
+    /// they do not pass for now.
+    pub fn clothes(&self, seat: usize) -> Option<Task> {
+        let player = self.player(seat).filter(|player| player.is_up() && player.dragging.is_none())?;
+        let near = self.people.iter().enumerate().filter(|(_, person)| {
+            person.is_body() && person.fall >= 1.0 && person.dragged.is_none() && person.pos.distance(player.pos) < 1.7
+                && person.clothes().is_some_and(|outfit| !player.passes_for(outfit))
+        });
+        near.min_by(|a, b| a.1.pos.distance(player.pos).total_cmp(&b.1.pos.distance(player.pos)))
+            .map(|(k, _)| Task::Dress { person: k as u8 })
+    }
+
     /// How long `task` takes a seat, by what is on their belt.
     pub fn takes(&self, seat: usize, task: Task) -> u32 {
         let has = |gear| self.player(seat).is_some_and(|player| player.has(gear));
@@ -473,10 +500,12 @@ impl World {
         }
     }
 
-    /// Steps a hand held on `use`.
-    fn step_hands(&mut self, seat: usize, held: bool, noises: &mut Vec<Noise>, events: &mut Vec<Event>) {
+    /// Steps a hand held on `use`, or on what changes clothes.
+    fn step_hands(&mut self, seat: usize, input: &Input, noises: &mut Vec<Noise>, events: &mut Vec<Event>) {
         let by = seat as u8;
-        let task = self.task(seat);
+        let dresses = if input.held(SWAP) { self.clothes(seat) } else { None };
+        let held = input.held(USE) || dresses.is_some();
+        let task = dresses.or_else(|| self.task(seat));
         let Some(player) = self.players[seat].as_mut() else {
             return;
         };
@@ -557,6 +586,36 @@ impl World {
                 self.tally.mark = true;
                 events.push(Event::Subdued { person: id, by, x: at.x, y: at.y });
             }
+            Task::Dress { person: id } => {
+                let person = &mut self.people[id as usize];
+                player.wears = person.clothes();
+                person.stripped = true;
+                // In other clothes they are someone else, to all who did not see it.
+                let eye = player.eye();
+                let seen = self.people.iter().any(|person| {
+                    person.kind.is_armed() && person.is_up() && !person.is_dazed() && person.pos.distance(at) < 24.0
+                        && wrapped((at - person.pos).angle() - person.heading).abs() < 1.4
+                        && place().sees(person.eye(), eye, &self.leaves)
+                });
+                if !seen {
+                    player.wanted = false;
+                    for person in &mut self.people {
+                        person.notice[seat] = 0.0;
+                    }
+                }
+                events.push(Event::Changed { by, x: at.x, y: at.y });
+            }
+            Task::Tin => {
+                player.poison = true;
+                self.traps.tin_taken = true;
+                events.push(Event::Took { by, x: at.x, y: at.y });
+            }
+            Task::Pour => {
+                player.poison = false;
+                self.traps.glass = true;
+                events.push(Event::SetDown { by, x: at.x, y: at.y });
+            }
+            Task::Winch => self.loose_lamp(events),
             Task::Arm { drop } => self.take_gun(seat, drop as usize, events),
             Task::Fill { thing } => self.fill_from(seat, thing as usize, events),
             Task::Pick { door } => {
@@ -649,6 +708,9 @@ impl World {
                 self.traces.push(Trace { from, to, left: 7, red });
             }
             self.break_panes(from, to, noises, events);
+            if by.is_some() && self.traps.meets_lamp(from, to).is_some() {
+                self.loose_lamp(events);
+            }
             match met {
                 Some(Met::Wall) => events.push(Event::Struck { x: to.x, y: to.y }),
                 Some(Met::Person(k, head)) => {
@@ -735,6 +797,7 @@ impl World {
             return;
         }
         player.health = 0.0;
+        self.tally.downs += 1;
         player.doing = None;
         player.aim = 0.0;
         player.wind = 0;
@@ -761,6 +824,7 @@ impl World {
     fn step_arms(&mut self, seat: usize, input: &Input, pressed: &Input, noises: &mut Vec<Noise>, events: &mut Vec<Event>) {
         let by = seat as u8;
         let ground = place();
+        let changes = self.clothes(seat).is_some();
         let Some(player) = self.players[seat].as_mut().filter(|player| player.is_up()) else {
             return;
         };
@@ -797,7 +861,7 @@ impl World {
         let last = player.arms.len() - 1;
         let other = (usize::from(player.arm) + 1) % player.arms.len();
         let long = player.arms.iter().position(|arm| arm.gun().is_long());
-        let wanted = if pressed.held(SWAP) && last > 0 {
+        let wanted = if pressed.held(SWAP) && last > 0 && !changes {
             Some(other)
         } else if pressed.held(SLOTS[0]) {
             long
@@ -861,6 +925,7 @@ impl World {
         let start = eye + looks * (muzzle - eye).dot(looks).max(0.0);
         let far = start + looks * 70.0;
         let mut share = ground.ray(start, far, &self.leaves).map_or(1.0, |met| met.share);
+        share = share.min(self.traps.meets_lamp(start, far).unwrap_or(1.0));
         for person in self.people.iter().filter(|person| person.is_up()) {
             if let Some((met, _)) = struck(start, far, person.pos, 1.8) {
                 share = share.min(met);
@@ -969,7 +1034,7 @@ impl World {
         self.alarm = Some(0);
         self.tally.alarm = true;
         events.push(Event::Alarm);
-        for player in self.players.iter_mut().flatten().filter(|player| player.drawn) {
+        for player in self.players.iter_mut().flatten().filter(|player| player.drawn && player.wears.is_none()) {
             player.wanted = true;
         }
         let page = self.page();
@@ -1082,11 +1147,12 @@ impl World {
             self.step_player(seat, &inputs[seat], &pressed[seat], &mut noises, events);
         }
         for seat in 0..SEATS {
-            self.step_hands(seat, inputs[seat].held(USE), &mut noises, events);
+            self.step_hands(seat, &inputs[seat], &mut noises, events);
             self.step_belt(seat, &inputs[seat], &pressed[seat], &mut noises, events);
             self.step_arms(seat, &inputs[seat], &pressed[seat], &mut noises, events);
         }
         self.step_things(&mut noises, events);
+        self.step_traps(&mut noises, events);
         if self.page().way == Way::Loud {
             self.step_loud(&mut noises, events);
         }
@@ -1126,7 +1192,7 @@ impl World {
         for (by, body) in came.found {
             if !self.people[body].found {
                 self.people[body].found = true;
-                self.tally.found += 1;
+                self.tally.found += u16::from(!self.people[body].mishap);
                 events.push(Event::BodyFound { person: body as u8, by: by as u8 });
             }
         }
@@ -1151,6 +1217,12 @@ impl World {
                         person.mind = Mind::Check { at, left: steps(4.0) };
                     }
                 }
+            }
+        }
+        // Whoever is sure of one of the two knows them from then on.
+        for (seat, player) in self.players.iter_mut().enumerate() {
+            if let Some(player) = player {
+                player.wanted |= self.people.iter().any(|person| person.kind.is_armed() && person.is_up() && person.notice[seat] >= 1.0);
             }
         }
         if came.called.is_some() {
@@ -1239,6 +1311,7 @@ impl Game for World {
             drops: Vec::new(),
             panes: vec![false; place().panes.len()],
             jam: 0,
+            traps: Traps::SET,
             leaving: 0,
             tuning,
         };
@@ -1314,6 +1387,7 @@ impl Game for World {
             Event::Picked { .. } => "picked",
             Event::DoorOpened { .. } => "door",
             Event::Step { .. } => "step",
+            Event::Changed { .. } => "changed",
             Event::Picks { by } if own(by) => "draw",
             Event::Threw { .. } => "threw",
             Event::Landed { gear: Gear::Rock, .. } => "rock",
@@ -1329,6 +1403,10 @@ impl Game for World {
             Event::SetDown { .. } => "set_down",
             Event::Blasted { .. } => "blast",
             Event::Jammed { .. } => "jammed",
+            Event::Drank { .. } => "drank",
+            Event::LampLoose { .. } => "lamp_loose",
+            Event::LampFell { .. } => "lamp_fell",
+            Event::Mishap { .. } => "asleep",
             Event::Mended { .. } => "mended",
             Event::Took { by, .. } if own(by) => "took",
             Event::Hid { .. } => "hid",
@@ -1353,6 +1431,7 @@ impl Game for World {
             | Event::Picked { x, y, .. }
             | Event::DoorOpened { x, y }
             | Event::Step { x, y }
+            | Event::Changed { x, y, .. }
             | Event::Threw { x, y, .. }
             | Event::Landed { x, y, .. }
             | Event::Bonked { x, y, .. }
@@ -1365,6 +1444,10 @@ impl Game for World {
             | Event::Flashed { x, y }
             | Event::SetDown { x, y, .. }
             | Event::Blasted { x, y }
+            | Event::Drank { x, y }
+            | Event::LampLoose { x, y }
+            | Event::LampFell { x, y }
+            | Event::Mishap { x, y, .. }
             | Event::Hid { x, y, .. } => at(x, y),
             _ => None,
         }

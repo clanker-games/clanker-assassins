@@ -34,6 +34,8 @@ pub struct Page {
     pub hour: &'static str,
     /// What it asks, in a few lines of the board's width.
     pub asks: [&'static str; 4],
+    /// What is said of him: ways in, for those who read.
+    pub word: &'static str,
     pub roles: &'static [Role],
     pub starts: [(Vec2, f32); 2],
     pub exit: Rect,
@@ -114,6 +116,7 @@ pub const PAGES: [Page; 2] = [
             "else. Walk in as guests, leave as guests.",
             "Three more dead and the page is void.",
         ],
+        word: "He is alone in his office for a while. He comes back to one glass at the bar, and the man behind it turns for any noise. The great lamp hangs on one chain, over where he stops.",
         roles: VIEW,
         starts: [(vec2(14.0, 38.8), EAST), (vec2(13.0, 36.8), EAST)],
         exit: CAR,
@@ -132,6 +135,7 @@ pub const PAGES: [Page; 2] = [
             "the case and get to the van. More will",
             "come, and keep coming. Leave the staff be.",
         ],
+        word: "Until the bell goes, a man in a guard's clothes is a guard. The drill jams twice. A charge does some of its work.",
         roles: CLOSING,
         starts: [(vec2(54.3, 21.6), WEST), (vec2(54.3, 23.6), WEST)],
         exit: VAN,
@@ -163,7 +167,18 @@ pub struct Tally {
     pub alarm: bool,
     pub found: u16,
     pub case: bool,
+    /// The name died of what looks like bad luck.
+    pub mishap: bool,
+    /// How often one of the two went down.
+    pub downs: u16,
     pub steps: u32,
+}
+
+impl Tally {
+    /// The best there is of a page.
+    pub fn best(way: Way) -> Tally {
+        Tally { mark: true, case: way == Way::Loud, mishap: way == Way::Quiet, ..Tally::default() }
+    }
 }
 
 /// A line of the pay: what for, and how much, in dollars.
@@ -189,6 +204,9 @@ pub fn pay(way: Way, tally: &Tally) -> Vec<Line> {
             add("No alarm", if tally.alarm { 0 } else { 20_000 });
             add("Nobody found", if tally.found == 0 { 10_000 } else { 0 });
             add("No one else dead", if guards + bystanders == 0 { 10_000 } else { 0 });
+            if tally.mishap {
+                add("Bad luck, they will say", 10_000);
+            }
             if guards > 0 {
                 add("Guards dead", guards * -15_000);
             }
@@ -200,6 +218,9 @@ pub fn pay(way: Way, tally: &Tally) -> Vec<Line> {
             add("The name on the page", if tally.mark { 40_000 } else { 0 });
             add("The case", if tally.case { 40_000 } else { 0 });
             add("Out inside six minutes", if tally.steps <= HASTE { 20_000 } else { 0 });
+            if tally.mark && tally.downs == 0 {
+                add("Neither of you fell", 10_000);
+            }
             if bystanders > 0 {
                 add("Staff dead", bystanders * -25_000);
             }

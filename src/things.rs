@@ -237,6 +237,9 @@ impl World {
                 // It goes on, slower.
                 thing.vel = thing.vel * 0.7;
             }
+            if hard && self.traps.meets_lamp(from, flown.at).is_some() {
+                self.loose_lamp(events);
+            }
             if hard && thing.gear == Gear::Rock && self.strike(&thing, flown.at, events) {
                 thing.vel = vec3(thing.vel.x * -0.2, thing.vel.y * -0.2, 0.5);
                 thing.at = from;
@@ -305,6 +308,14 @@ impl World {
         let person = &mut self.people[k];
         let helmet = person.kind == Kind::Heavy;
         person.daze(steps(if head && !helmet { 4.5 } else { 1.2 }), from);
+        person.stoned = person.stoned.saturating_add(1);
+        if person.stoned > 1
+            && person.kind.is_armed()
+            && let Mind::Dazed { fights, .. } = &mut person.mind
+        {
+            // Once may be anything. Twice is someone.
+            *fights = true;
+        }
         events.push(Event::Bonked { person: k as u8, by: rock.by, x: person.pos.x, y: person.pos.y });
         true
     }

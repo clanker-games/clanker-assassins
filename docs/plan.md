@@ -56,6 +56,8 @@ Where people may be, a guest is a guest: walking about the halls with empty hand
 
 A person has a cone they see in and an eye that fills. It fills faster the nearer, the more in the open and the worse what they see. A third full, they turn and look; full, a guard goes for his gun and three seconds later has called it in, which is the alarm. A guard stopped before he has called has told no one.
 
+He is no fool: a guard who has gone to look for nothing four times stays where he is, and one who is hit by a second rock knows it for what it is.
+
 They hear, too: a shot across the whole place, a quiet one across a room, running feet near by, a rock, a phone or a pane of glass. A shot sets them all going. A small noise draws the nearest guard to look, and the others only turn their heads.
 
 ## What the two carry
@@ -96,6 +98,21 @@ The owner's words of 2026-12-24 for this: "add guns, mechanics like throwing a r
 **The belt sorts itself.** The owner said "smart inventories" and no more; this plan reads it as an inventory that needs no managing. There is no bag to open. Five places stand at the foot of the picture: two guns, rocks, and the two pieces of gear. The place that would help here beats, one button takes it out, and `World::suggests` is the whole of that rule. Rounds that fit go into the guns as one walks over them, rocks into a pocket, an empty gun gives way to the other by itself, and a medkit goes to whichever of the two is worse off.
 
 **A throw shows its end** before it is made: the arc, where it lands, and over whose head the mark stands who will go.
+
+## Clothes
+
+A guard's clothes, or the staff's, come off one who lies there (hold the button that changes guns). A guard's pass everywhere, a pistol in the hand and all; the staff's pass in the corridor, the store and the yard, and at the bar a hand over a glass is only work. They hold until someone is sure of the face: a guard within four and a half meters makes it out slowly, and in a house that is hunting, within eight. Clothes changed where no guard sees make a known face a new one. On the loud page they are a way in: until the bell goes, a man in a guard's clothes is a guard.
+
+## Bad luck
+
+Every quiet page should have a death in it that looks like none. Whoever finds him comes and stands about, no one reaches for a gun or a bell, he does not count as found, and the page pays a tenth more. At Private View there are two (`src/traps.rs`):
+
+- **His glass.** Rat poison stands on the cupboard in the staff corridor. Vale comes back to one glass at the bar, and the man behind it looks at it all evening, but turns his head for a noise. One throws, the other pours.
+- **The lamp.** It hangs over where he stops in the great hall, on one chain, from a winch on the other side of the wall. From the winch one cannot see him: the other says when. A shot or a rock at the chain does it too.
+
+Both are open to a loud page's guards as well.
+
+A loud page has the same tenth more for a pair of whom neither went down.
 
 ## The first place
 

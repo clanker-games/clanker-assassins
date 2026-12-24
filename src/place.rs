@@ -178,6 +178,13 @@ pub const BINS: [Spot; 4] = [
 ];
 /// Heaps of stones, where a pocket is filled with rocks.
 pub const STONES: [Vec2; 5] = [vec2(4.4, 11.4), vec2(4.4, 25.2), vec2(21.0, 5.6), vec2(56.0, 9.6), vec2(24.6, 34.4)];
+/// What looks like bad luck: a tin in the staff corridor's cupboard, the mark's glass
+/// on the bar, the great lamp over the hall's west side, and the winch that holds it,
+/// on the other side of the wall.
+pub const TIN: Vec2 = vec2(34.0, 9.05);
+pub const GLASS_AT: Vec3 = vec3(37.12, 14.6, 1.12);
+pub const LAMP_AT: Vec2 = vec2(27.3, 19.8);
+pub const WINCH: Vec2 = vec2(24.2, 11.75);
 /// Where the two leave: a car in the street, or a van in the yard.
 pub const CAR: Rect = Rect { x: 3.0, y: 37.0, w: 10.0, h: 6.5 };
 pub const VAN: Rect = Rect { x: 52.6, y: 18.5, w: 7.0, h: 9.0 };

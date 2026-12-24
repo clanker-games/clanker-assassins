@@ -1,5 +1,5 @@
 //! Moments of a page that the two bots play, as the window draws them: `cargo run -q
-//! --release --example film -- PAGE SEED OUT SECOND[:SEAT] ...` writes `OUT_1.png` on.
+//! --release --example film -- PAGE[:lamp|:poison] SEED OUT SECOND[:SEAT] ...` writes `OUT_1.png` on.
 
 use assassins::bot::{Style, play_out};
 use assassins::hud::name_buttons;
@@ -11,7 +11,13 @@ use gpu::{Renderer, headless};
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let (page, seed) = (args[0].parse().expect("a page"), args[1].parse().expect("a seed"));
+    let (page, way) = args[0].split_once(':').unwrap_or((&args[0], ""));
+    let styles = match way {
+        "lamp" => [Style::Lamp; 2],
+        "poison" => [Style::Poison; 2],
+        _ => [Style::Asked; 2],
+    };
+    let (page, seed) = (page.parse().expect("a page"), args[1].parse().expect("a seed"));
     let assets = Assets::of::<World>().expect("the assets load");
     let (device, queue) = headless().expect("a GPU, or one made of software");
     let mut gpu = Renderer::new(&device, &queue, gpu::FORMAT, assets);
@@ -22,7 +28,7 @@ fn main() {
         })
         .collect();
     let mut number = 0;
-    play_out(page, seed, [Style::Asked; 2], 60 * 600, |world, _| {
+    play_out(page, seed, styles, 60 * 600, |world, _| {
         let over = matches!(world.phase, Phase::Over { .. });
         while shots.first().is_some_and(|(at, _)| world.tick == *at || over) {
             let (_, seat) = shots.remove(0);

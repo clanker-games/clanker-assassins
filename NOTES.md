@@ -17,6 +17,10 @@ v0.3, dated today, and commits nothing. -->
 - Pick a kit for each page in the book, or put your own together. What you carry shows: on a quiet page guards look twice at a guest with a rifle.
 - Guards drop their guns. Rounds that fit go in your pocket as you walk over them, and the gun is yours to take.
 - Windows break, and that is heard.
+- Put on the clothes of a guard or of the staff who lies there, and go where they go. One who comes close may still know a stranger, and a known face is a new one in new clothes.
+- Vale can die of bad luck: there is rat poison in the staff corridor and one glass at the bar, and a great lamp on one chain. No one calls that murder, and it pays more.
+- A guard who has gone to look for nothing four times goes no more, and the second rock to hit him tells him it is you.
+- A loud page pays more when neither of you goes down.
 
 ## Interface
 

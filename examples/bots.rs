@@ -1,5 +1,5 @@
 //! Two simulated players at a page: `cargo run -q --release --example bots -- PAGE
-//! [SEEDS] [asked|wild|solo] [KIT KIT] [LOUDLY]`, what came of each seed on a line,
+//! [SEEDS] [asked|wild|lamp|poison|solo] [KIT KIT] [LOUDLY]`, what came of each seed on a line,
 //! with the kits of those numbers, and with a last word every event but steps.
 
 // What a step costs is asked here. The game itself reads no clock.
@@ -16,6 +16,8 @@ fn main() {
     let seeds: u64 = args.get(1).and_then(|a| a.parse().ok()).unwrap_or(4);
     let styles = match args.get(2).map(String::as_str) {
         Some("wild") => [Style::Wild; 2],
+        Some("lamp") => [Style::Lamp; 2],
+        Some("poison") => [Style::Poison; 2],
         Some("solo") => [Style::Asked, Style::Away],
         _ => [Style::Asked; 2],
     };

@@ -2,11 +2,13 @@
 //! the belt that sorts itself.
 
 use assassins::gear::{Arm, Armor, GEAR as ALL_GEAR, GUNS, Gear, HIDES, KITS, Kit, Pouch, Row, SIDES};
+use assassins::look::Outfit;
 use assassins::minds::SIGHT;
 use assassins::people::{Kind, Mind, steps};
-use assassins::place::{SAFE, place};
+use assassins::place::{LAMP_AT, SAFE, WINCH, place};
 use assassins::player::Task;
-use assassins::things::{CLOUD_FOR, RINGS};
+use assassins::things::{CLOUD_FOR, RINGS, Thing};
+use assassins::traps::Lamp;
 use assassins::{AIM, Case, Event, FIRE, GEAR, Phase, SLOTS, SWAP, Tuning, USE, World};
 use engine::assets::Assets;
 use engine::prelude::*;
@@ -72,6 +74,9 @@ impl Scene {
                 }
             }
             self.world.check_invariants().expect("all is as it may be");
+            let mut drawn = DrawList::new();
+            self.world.draw(&mut drawn);
+            drawn.check_scenes().expect("every moment can be drawn");
         }
     }
 
@@ -436,4 +441,83 @@ fn an_empty_gun_gives_way_to_the_other() {
     assert_eq!(scene.player().arm, 0);
     scene.press(SWAP);
     assert_eq!(scene.player().arm, 1);
+}
+
+#[test]
+fn in_a_guards_clothes_one_goes_where_guards_go_until_one_looks_close() {
+    // Two in the staff corridor, and one of the two in a suit there.
+    let sure = |dressed: bool, far: f32| {
+        let at = vec2(30.0, 10.0);
+        let mut scene = Scene::new(QUIET, at, WEST, &[(at - vec2(far, 0.0), EAST)]);
+        if dressed {
+            scene.world.players[0].as_mut().expect("one plays").wears = Some(Outfit::Guard);
+        }
+        scene.hold(Input::NONE, 60 * 3);
+        scene.world.people[1].notice[0]
+    };
+    assert!(sure(false, 8.0) >= 1.0);
+    assert_eq!(sure(true, 8.0), 0.0);
+    assert!(sure(true, 2.5) > 0.5, "one who stands by him he knows is new");
+}
+
+#[test]
+fn clothes_are_taken_from_one_who_lies_there_and_make_a_known_face_new() {
+    let mut scene = Scene::new(QUIET, vec2(4.2, 24.0), NORTH, &[(vec2(4.2, 23.0), NORTH)]);
+    scene.world.people[1].health = 0.0;
+    scene.world.people[1].mind = Mind::Down { dead: false };
+    scene.world.people[1].fall = 1.0;
+    let player = scene.world.players[0].as_mut().expect("one plays");
+    player.wanted = true;
+    let gun = player.arm;
+    assert_eq!(scene.world.clothes(0), Some(Task::Dress { person: 1 }));
+    scene.hold(Input::NONE.holding(SWAP), 120);
+    assert!(scene.player().passes_for(Outfit::Guard) && !scene.player().wanted);
+    assert_eq!(scene.player().arm, gun, "the same button changes no gun there");
+    assert!(scene.world.people[1].clothes().is_none() && scene.world.clothes(0).is_none());
+}
+
+#[test]
+fn the_lamp_kills_who_stands_under_it_and_no_one_calls_it_murder() {
+    for way in ["winch", "shot"] {
+        // The mark under the lamp, a guard who looks at him, and one of the two.
+        let mut scene = Scene::new(QUIET, WINCH + vec2(0.0, -0.8), -NORTH, &[(vec2(31.8, 21.6), WEST)]);
+        scene.world.people[0].pos = LAMP_AT;
+        scene.world.people[0].stop = 1;
+        assert_eq!(scene.world.task(0), Some(Task::Winch));
+        if way == "winch" {
+            scene.hold(Input::NONE.holding(USE), 60);
+        } else {
+            // A quiet shot at the chain, from farther than it is heard.
+            let player = scene.world.players[0].as_mut().expect("one plays");
+            (player.pos, player.arms[0], player.drawn) = (vec2(27.3, 27.6), Arm::new(0), true);
+            player.heading = NORTH;
+            scene.world.people.truncate(1);
+            scene.hold(Input::NONE.holding(AIM), 40);
+            let player = scene.world.players[0].as_mut().expect("one plays");
+            let way = LAMP_AT.at_height(2.75) - player.camera(place(), &scene.world.leaves).0;
+            (player.heading, player.tilt) = (way.ground().angle(), trig::atan2(way.z, way.ground().length()));
+            scene.world.people[0].mind = Mind::Calm;
+            scene.hold(Input::NONE.holding(AIM).holding(FIRE), 2);
+        }
+        scene.hold(Input::NONE, 60);
+        assert_eq!(scene.world.traps.lamp, Lamp::Down, "{way}");
+        assert!(scene.world.people[0].is_dead() && scene.world.tally.mishap, "{way}");
+        scene.hold(Input::NONE, 60 * 6);
+        assert!(scene.world.alarm.is_none() && scene.world.tally.found == 0, "{way}");
+        assert!(scene.world.people.iter().skip(1).all(|person| !matches!(person.mind, Mind::Fight { .. })));
+    }
+}
+
+#[test]
+fn a_guard_grows_wise_to_rocks() {
+    let mut scene = Scene::new(QUIET, vec2(4.0, 40.0), NORTH, &[(vec2(4.2, 14.0), NORTH)]);
+    let mut goes = 0;
+    for k in 0..7 {
+        let at = vec2(4.2, 22.0 - (k % 2) as f32 * 9.0).at_height(0.6);
+        scene.world.put_thing(Thing { gear: Gear::Rock, by: 0, at, vel: vec3(0.0, 0.0, -4.0), age: 0, still: None, left: 1 });
+        scene.hold(Input::NONE, 20);
+        goes += u32::from(matches!(scene.mind(1), Mind::Check { .. }));
+        scene.hold(Input::NONE, 60 * 12);
+    }
+    assert_eq!(goes, 4, "after that it is only the wind");
 }

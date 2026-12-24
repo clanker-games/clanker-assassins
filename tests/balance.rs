@@ -82,8 +82,7 @@ fn shooting_through_the_quiet_page_does_not_fill_it() {
 #[test]
 fn both_pay_the_same_at_best_and_take_about_as_long() {
     let best = |way| {
-        let tally = Tally { mark: true, case: way == Way::Loud, ..Tally::default() };
-        total(&pay(way, &tally))
+        total(&pay(way, &Tally::best(way)))
     };
     let (quiet, loud) = (best(Way::Quiet), best(Way::Loud));
     assert!((quiet - loud).abs() * 10 <= quiet, "{quiet} and {loud}");
@@ -147,4 +146,18 @@ fn a_run_comes_to_the_same_world_twice() {
         let twice = [0, 1].map(|_| came(page, 3, [Style::Asked; 2]).world);
         assert_eq!(twice[0], twice[1]);
     }
+}
+
+/// The quiet page has other ways in than a hand round a neck: the lamp over the hall,
+/// and the glass at the bar. No one who finds him thinks of murder, and that pays.
+#[test]
+fn bad_luck_fills_the_quiet_page_too_and_pays_more() {
+    let runs = |style: Style| (1..=8).map(|seed| came(QUIET, seed, [style; 2]).world).collect::<Vec<_>>();
+    let lamp = runs(Style::Lamp);
+    let paid_lamp = lamp.iter().filter(|world| paid(world).is_ok() && world.tally.mishap).count();
+    assert!(paid_lamp >= 6, "the lamp: {paid_lamp} of 8");
+    let glass = runs(Style::Poison);
+    let best = total(&pay(Way::Quiet, &Tally::best(Way::Quiet)));
+    let clean = glass.iter().filter(|world| paid(world) == Ok(best)).count();
+    assert!(clean >= 6, "the glass: {clean} of 8");
 }
