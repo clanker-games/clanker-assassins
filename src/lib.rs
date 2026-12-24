@@ -42,6 +42,7 @@ pub mod pier;
 pub mod pings;
 pub mod player;
 pub mod things;
+pub mod town;
 pub mod traps;
 pub mod view;
 

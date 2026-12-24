@@ -6,6 +6,7 @@
 use std::fmt::Write as _;
 
 use assassins::figure::{CM, REST};
+use assassins::town::{HOUSES, PANE};
 use engine::prelude::*;
 
 /// A shape's cut across: how far along it is, from where to where ahead, half its
@@ -79,6 +80,18 @@ impl Part {
         for [a, b, c, d] in [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]] {
             self.faces.push(([a, b, c].map(|k| first + k), ink));
             self.faces.push(([a, c, d].map(|k| first + k), ink));
+        }
+        self
+    }
+
+    /// A face of three or four corners, turned so that it is seen from outside `inside`.
+    fn side(&mut self, corners: &[Vec3], inside: Vec3, ink: Ink) -> &mut Part {
+        let first = self.corners.len();
+        let out = cross(corners[1] - corners[0], corners[2] - corners[0]).dot(corners[0] - inside) > 0.0;
+        self.corners.extend(corners);
+        for k in 1..corners.len() - 1 {
+            let [a, b, c] = if out { [0, k, k + 1] } else { [0, k + 1, k] };
+            self.faces.push(([first + a, first + b, first + c], ink));
         }
         self
     }
@@ -585,6 +598,108 @@ fn gear(out: &mut String) {
     });
 }
 
+/// The letters of the signs, five dots wide and seven high.
+const LETTERS: [(char, [&str; 7]); 9] = [
+    ('H', ["#...#", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"]),
+    ('A', [".###.", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"]),
+    ('L', ["#....", "#....", "#....", "#....", "#....", "#....", "#####"]),
+    ('D', ["####.", "#...#", "#...#", "#...#", "#...#", "#...#", "####."]),
+    ('E', ["#####", "#....", "#....", "####.", "#....", "#....", "#####"]),
+    ('N', ["#...#", "##..#", "##..#", "#.#.#", "#..##", "#..##", "#...#"]),
+    ('P', ["####.", "#...#", "#...#", "####.", "#....", "#....", "#...."]),
+    ('I', ["#####", "..#..", "..#..", "..#..", "..#..", "..#..", "#####"]),
+    ('R', ["####.", "#...#", "#...#", "####.", "#.#..", "#..#.", "#...#"]),
+];
+
+/// What stands outside the walls: the houses, the trees, the moon and the signs.
+fn town(out: &mut String) {
+    let up = vec3(0.0, 0.0, 1.0);
+    let mut write = |name: &str, make: &dyn Fn(&mut Part)| {
+        let mut p = Part::default();
+        make(&mut p);
+        p.write(name, out);
+    };
+    for (house, (wall, trim, roof)) in HOUSES.iter().zip([
+        (('4', 0), ('v', -10), ('l', 8)),
+        (('m', 10), ('v', 4), ('l', 12)),
+        (('q', 18), ('h', -14), ('l', 10)),
+        (('r', 14), ('v', -6), ('l', 8)),
+        (('4', -6), ('v', -4), ('q', 4)),
+    ]) {
+        write(house.name, &|p| {
+            let [half, deep, tall, rise] = [house.wide / 2.0, house.deep, house.tall, house.roof].map(|v| v * 100.0);
+            // Its front is at y 0 and the rest behind it.
+            p.brick(vec3(-half, -deep, 0.0), vec3(half, 0.0, tall), wall);
+            p.brick(vec3(-half - 18.0, -deep - 18.0, tall), vec3(half + 18.0, 30.0, tall + 30.0), trim);
+            p.brick(vec3(-half, 0.0, tall / house.floors as f32 - 12.0), vec3(half, 14.0, tall / house.floors as f32 + 12.0), trim);
+            let (low, high) = (tall + 30.0, tall + 30.0 + rise);
+            if rise > 0.0 {
+                let (front, back, middle) = (30.0, -deep - 18.0, (12.0 - deep) / 2.0);
+                let inside = vec3(0.0, middle, low);
+                let (a, b) = (-half - 18.0, half + 18.0);
+                p.side(&[vec3(a, front, low), vec3(b, front, low), vec3(b, middle, high), vec3(a, middle, high)], inside, roof);
+                p.side(&[vec3(a, back, low), vec3(b, back, low), vec3(b, middle, high), vec3(a, middle, high)], inside, roof);
+                for x in [a, b] {
+                    p.side(&[vec3(x, front, low), vec3(x, back, low), vec3(x, middle, high)], inside, wall);
+                }
+            } else {
+                // A flat roof with a rim, and a tank on it.
+                p.brick(vec3(-half, -deep, low), vec3(half, 10.0, low + 50.0), wall);
+                p.loft(up, &[[low + 90.0, -110.0, 110.0, 110.0, 60.0], [low + 300.0, -110.0, 110.0, 110.0, 60.0], [low + 370.0, -20.0, 20.0, 20.0, 8.0]], ('2', 0));
+            }
+            // A chimney.
+            let x = half * 0.55;
+            p.brick(vec3(x - 40.0, -deep * 0.5 - 45.0, low), vec3(x + 40.0, -deep * 0.5 + 45.0, high + 110.0), ('4', -8));
+            p.brick(vec3(x - 50.0, -deep * 0.5 - 55.0, high + 110.0), vec3(x + 50.0, -deep * 0.5 + 55.0, high + 130.0), trim);
+            // Its windows, all dark: the game lights some.
+            for floor in 0..house.floors {
+                for k in 0..house.across {
+                    let at = house.window(floor, k) * 100.0;
+                    let (w, h) = (PANE.x * 50.0, PANE.y * 50.0);
+                    p.brick(vec3(at.x - w - 12.0, 0.0, at.y - h - 22.0), vec3(at.x + w + 12.0, 6.0, at.y - h), trim);
+                    let corners = [(-w, -h), (w, -h), (w, h), (-w, h)].map(|(x, z)| vec3(at.x + x, 3.0, at.y + z));
+                    p.side(&corners, vec3(at.x, -100.0, at.y), ('p', -4));
+                }
+            }
+        });
+    }
+    write("tree", &|p| {
+        p.loft(up, &[[0.0, -14.0, 14.0, 14.0, 5.0], [220.0, -9.0, 9.0, 9.0, 3.0]], ink('2'));
+        p.loft(up, &[[170.0, -50.0, 60.0, 55.0, 24.0], [250.0, -130.0, 120.0, 125.0, 56.0], [340.0, -105.0, 115.0, 105.0, 46.0], [420.0, -30.0, 40.0, 35.0, 14.0]], ink('5'));
+        p.loft(up, &[[260.0, 30.0, 110.0, 40.0, 18.0], [320.0, 20.0, 170.0, 80.0, 34.0], [390.0, 60.0, 120.0, 30.0, 12.0]], ('5', 7));
+    });
+    write("poplar", &|p| {
+        p.loft(up, &[[0.0, -12.0, 12.0, 12.0, 4.0], [120.0, -8.0, 8.0, 8.0, 3.0]], ink('2'));
+        p.loft(up, &[[80.0, -30.0, 30.0, 30.0, 12.0], [180.0, -75.0, 75.0, 75.0, 32.0], [340.0, -60.0, 60.0, 60.0, 26.0], [560.0, -4.0, 4.0, 4.0, 1.0]], ('5', -5));
+    });
+    // A disc with its flat side toward where it hangs from, along x.
+    write("moon", &|p| {
+        p.loft(vec3(0.0, 0.0, 1.0), &[[-500.0, -40.0, 40.0, 200.0, 1.0], [-200.0, -40.0, 40.0, 500.0, 1.0], [200.0, -40.0, 40.0, 500.0, 1.0], [500.0, -40.0, 40.0, 200.0, 1.0]], ('h', 10));
+    });
+    // The letters of the signs, one meter high, each read from the south.
+    for (letter, rows) in LETTERS {
+        write(&format!("letter_{}", letter.to_ascii_lowercase()), &|p| {
+            let dot = 100.0 / 7.0;
+            for (down, dots) in rows.iter().enumerate() {
+                let z = (6 - down) as f32 * dot;
+                // Dots side by side are one bar.
+                let mut from = None;
+                for (x, on) in dots.chars().chain(['.']).enumerate() {
+                    match (from, on) {
+                        (None, '#') => from = Some(x),
+                        (Some(first), '.') => {
+                            let at = |x: usize| (x as f32 - 2.5) * dot;
+                            p.brick(vec3(at(first), 0.0, z), vec3(at(x), 9.0, z + dot), ('h', 6));
+                            from = None;
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        });
+    }
+}
+
 fn main() {
     let mut out = String::from(
         "# written by `cargo run -q --release --example people`, which makes it\n# A part hangs from the bone of its name in src/figure.rs, in the scene's units.\n",
@@ -609,6 +724,7 @@ fn main() {
     println!("heads of {:?} triangles, clothes of {:?}", heads.iter().max(), clothes.iter().max());
     guns(&mut out);
     gear(&mut out);
+    town(&mut out);
     println!("{} KB", out.len() / 1024);
     std::fs::write("assets/people.mesh", out).expect("the file is written");
 }

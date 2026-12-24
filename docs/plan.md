@@ -144,6 +144,10 @@ A loud page is a fight with people who mean to win it (`minds.rs`):
 - **A flash**, from one of the others in the later waves, at a player who has gone to ground. "LOOK AWAY" stands over it, and who does sees on.
 - **The drill.** One in two of those who have lost sight of the players makes for it, and a second and a half there stops it. So the store has to be held, not only outlived.
 
+## The city round them
+
+What no one can reach is drawn and is not of the rules (`town.rs`): rows of houses behind the walls, some windows lit, trees between them, an upper floor on each house with its name in letters, stars and a moon over the gallery, and clouds over the pier.
+
 ## The first place
 
 **The Halden Gallery**, a private house of pictures on the quay: a foyer and a great hall with a gallery on either side, where guests may be, and behind them an office, a corridor, a guards' room and a store with a loading dock, where they may not. There is a street before it, a garden on one side and a yard on the other. Two pages:

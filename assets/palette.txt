@@ -30,3 +30,5 @@ z steel   #4a4e54
 1 scarf   #c8a034
 2 brown   #5a4030
 3 olive   #6a7044
+4 brick   #8a5046
+5 leaf    #3a6a40

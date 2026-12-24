@@ -486,6 +486,7 @@ fn draw_by(world: &World, seat: usize, camera: Camera3, d: &mut DrawList) {
         .sky(mood.above, horizon)
         .shadows(13.0 * M);
     draw_place(d, ground, &world.panes, eye, world.tick, world.is_dark());
+    crate::town::draw(d, ground, eye);
     draw_doors(d, world);
     draw_traps(d, world);
     draw_fuses(d, world);

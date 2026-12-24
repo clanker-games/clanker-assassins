@@ -33,6 +33,7 @@ v0.3, dated today, and commits nothing. -->
 
 ## Interface
 
+- A city stands round both places, with lit windows, trees and a moon, and the gallery has an upper floor and its name over the door.
 - The belt at the foot of the picture lights what would help, and one button takes it out.
 - The first time something matters, a line says what to do about it, and goes once it is done.
 - Point something out to your friend (V, or use while you aim on a gamepad): a guard, a door, a way. You both see it.
