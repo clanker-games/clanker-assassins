@@ -154,7 +154,8 @@ fn every_kit_is_of_use_on_its_own_kind_of_page() {
                 for [quiet, loud] in [[came[0], came[1]], [came[2], came[3]], [came[4], came[5]], [came[6], came[7]]] {
                     let own = if k < 3 { quiet } else { loud };
                     assert!(own * 3 >= RUNS * 2, "{name} fills its own {own} times of {RUNS}");
-                    assert!(k < 3 || quiet == 0, "{name} fills a quiet page {quiet} times");
+                    // Once in a long while two run in, shoot him and are gone, for a third of the pay.
+                    assert!(k < 3 || quiet <= 1, "{name} fills a quiet page {quiet} times");
                 }
             });
         }

@@ -561,8 +561,13 @@ impl Bot {
         let to = if there {
             page.exit.center()
         } else {
-            let ahead = Vec2::from_angle(lead.heading);
-            ground.pushed(lead.pos - ahead * 1.7 + ahead.perpendicular() * 1.1, 0.4, &world.leaves, true)
+            // Behind the player's shoulder, and where a wall is there, round them from it:
+            // on their side of every wall, and nowhere a guest may not be if they are not.
+            let shut = |at: Vec2| player.trespasses(page, ground.room(at));
+            let round = [0.0f32, 1.1, 0.5, 1.7, -0.6, 2.4, -1.4, 3.2].map(|by| lead.pos + Vec2::from_angle(lead.heading + 2.57 + by) * 2.0);
+            let round = round.into_iter().filter(|&at| ground.fits(at, 0.4));
+            let mut round = round.filter(|&at| ground.walks(lead.pos, at) && ground.reaches(lead.pos, at, &world.leaves) && (!shut(at) || shut(lead.pos)));
+            round.next().unwrap_or(lead.pos)
         };
         let settled = if there { within(page.exit, player.pos) } else { far < NEAR && ground.sees(player.eye(), lead.eye(), &world.leaves) };
         if settled {

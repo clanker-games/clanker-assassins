@@ -269,3 +269,21 @@ fn one_who_is_down_leaves_the_name_wanted_alive_alone() {
     assert!(world.player(1).is_some_and(|mate| mate.fights_on()) || world.player(1).is_some_and(|mate| mate.is_up()));
     assert!(world.people[0].is_up() && world.tally.shots == 0, "{:?}", world.tally);
 }
+
+/// With a wall behind the player they stand beside them, and not in the room behind it.
+#[test]
+fn they_keep_to_the_players_side_of_a_wall() {
+    for turn in 0..8 {
+        // By the wall of the office, where no guest may be.
+        let mut world = begin(0, vec2(16.0, 16.2), turn as f32 * std::f32::consts::FRAC_PI_4, &[]);
+        world.players[1].as_mut().expect("they are there").pos = vec2(15.0, 22.0);
+        world.people[0].pos = vec2(48.0, 27.0);
+        world.people[0].wait = u32::MAX;
+        for _ in 0..60 * 12 {
+            step(&mut world, Input::NONE, 1);
+            let room = world.ground().room(mate(&world));
+            assert!(room.is_public(), "turned {turn}: in {}", room.name());
+        }
+        assert!(mate(&world).distance(vec2(16.0, 16.2)) < 4.5, "turned {turn}: at {:?}", mate(&world));
+    }
+}
