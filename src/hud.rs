@@ -220,6 +220,11 @@ fn on(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
     crate::panel::marks(world, &camera, d);
     crate::panel::throw(world, seat, player, &camera, d);
     hand(world, seat, player, d);
+    if let Some(line) = crate::lessons::line(world, seat) {
+        let wide = buttons::Names::begin(World::ACTIONS, Device::Keyboard).shown_len(&line) as f32 * 8.0;
+        d.rect(Rect::new((316.0 - wide / 2.0).round(), 263.0, wide + 8.0, 13.0), BACK).tag("hud", 0);
+        say(d, vec2((320.0 - wide / 2.0).round(), 266.0), &line, GREEN);
+    }
     blinded(player, d);
     let mut hints = Vec::new();
     if player.dragging.is_some() {

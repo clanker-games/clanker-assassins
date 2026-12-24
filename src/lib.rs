@@ -27,6 +27,7 @@ pub mod figure;
 pub mod gallery;
 pub mod gear;
 pub mod hud;
+pub mod lessons;
 pub mod look;
 pub mod minds;
 pub mod pages;
@@ -246,6 +247,9 @@ pub struct World {
     /// Steps for which no call gets out.
     pub jam: u32,
     pub traps: Traps,
+    /// What each of the two has been told.
+    #[serde(default)]
+    pub lessons: [Lessons; SEATS],
     /// Steps everyone left has stood at the way out, the page's work done.
     pub leaving: u32,
 }
@@ -416,8 +420,12 @@ impl World {
         }
         if turned {
             ready = [false; SEATS];
-            // The picture behind the book is of the page's own place.
+            // The picture behind the book is of the page's own place, and those of the
+            // page before are not in it.
             self.clear_place();
+            self.people.clear();
+            self.cases.clear();
+            self.traces.clear();
             for seat in 0..SEATS {
                 if self.players[seat].is_some() {
                     self.players[seat] = Some(self.fresh(seat));
@@ -1477,6 +1485,7 @@ impl Game for World {
             panes: vec![false; start.panes.len()],
             jam: 0,
             traps: Traps::SET,
+            lessons: Default::default(),
             leaving: 0,
             tuning,
         };
@@ -1507,6 +1516,11 @@ impl Game for World {
                     self.phase = Phase::Book { ready: [false; SEATS] };
                 }
             }
+        }
+        for seat in 0..SEATS {
+            let mut told = std::mem::take(&mut self.lessons[seat]);
+            told.step(lessons::of(seat), self);
+            self.lessons[seat] = told;
         }
     }
 
@@ -1660,6 +1674,9 @@ impl Game for World {
 
     fn check_invariants(&self) -> Result<(), String> {
         let ground = self.ground();
+        for (seat, told) in self.lessons.iter().enumerate() {
+            told.check(lessons::of(seat))?;
+        }
         for (seat, player) in self.players.iter().enumerate() {
             let Some(player) = player else {
                 continue;
@@ -1705,6 +1722,7 @@ impl Game for World {
         goals.reach("mark_dead", self.tally.mark);
         goals.reach("filled", matches!(self.phase, Phase::Over { why: None, .. }));
         goals.reach("void", matches!(self.phase, Phase::Over { why: Some(_), .. }));
+        self.lessons[0].goals(lessons::of(0), goals);
     }
 
     /// A stretch of walking, with a look round, a shot, a hand on something.

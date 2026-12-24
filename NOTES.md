@@ -30,11 +30,13 @@ v0.3, dated today, and commits nothing. -->
 ## Interface
 
 - The belt at the foot of the picture lights what would help, and one button takes it out.
+- The first time something matters, a line says what to do about it, and goes once it is done.
 - A throw shows where it will land and which guard will go.
 
 ## Fixes
 
 - The two of you no longer stand inside one another.
+- Turning the book to another page no longer leaves the last page's people standing about behind it.
 - A wall you are pressed into no longer throws you back.
 
 # v0.1 · 2026-12-24

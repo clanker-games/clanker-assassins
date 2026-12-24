@@ -84,3 +84,27 @@ fn a_page_played_through_is_drawn_on_the_gpu() {
         });
     }
 }
+
+/// What a first player is told: each line fits the picture, names its lessons once, and
+/// a page played through has shown and passed most of them.
+#[test]
+fn a_first_player_is_told_what_matters_when_it_does() {
+    use assassins::lessons::{line, of};
+    for seat in 0..2 {
+        engine::lessons::check_lessons(of(seat)).expect("the lessons are well");
+    }
+    let mut lines = std::collections::BTreeSet::new();
+    for page in 0..PAGES.len() as u8 {
+        let world = play_out(page, 2, [Style::Asked; 2], 60 * 600, |world, _| {
+            lines.extend((0..2).filter_map(|seat| line(world, seat)));
+        });
+        for told in &world.lessons {
+            assert!(!told.taken.is_empty(), "page {page} tells nothing");
+        }
+    }
+    for line in &lines {
+        assert!(engine::buttons::Names::begin(World::ACTIONS, engine::buttons::Device::Keyboard).shown_len(line) <= 78, "{line}");
+    }
+    assert!(lines.len() >= 7, "{lines:?}");
+    println!("{lines:#?}");
+}

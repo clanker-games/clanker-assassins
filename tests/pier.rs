@@ -9,7 +9,7 @@ use assassins::pier::{BOAT, CRANE, GANGWAY, LOAD_AT, RAIL, SAFE};
 use assassins::place::{Ground, Room, place};
 use assassins::player::Task;
 use assassins::traps::Lamp;
-use assassins::{Case, Event, GEAR, Phase, Tuning, USE, World};
+use assassins::{AIM, CROUCH, Case, DRAW, Event, FIRE, GEAR, Phase, RELOAD, RUN, SLOTS, SWAP, Tuning, USE, World};
 use engine::prelude::*;
 
 const FERRY: u8 = 2;
@@ -232,4 +232,40 @@ fn no_two_stand_in_one_another() {
     run(&mut world, [Input::NONE; 2], 60);
     let [one, two] = [0, 1].map(|seat| world.player(seat).expect("two play").pos);
     assert!(one.distance(two) > 0.5, "{one:?} and {two:?}");
+}
+
+/// Hands that press anything, on every page and through the book between them.
+#[test]
+fn nothing_that_two_can_press_breaks_a_page() {
+    let acts = [USE, FIRE, AIM, RUN, CROUCH, RELOAD, DRAW, SWAP, GEAR, SLOTS[2], SLOTS[3], SLOTS[4]];
+    std::thread::scope(|scope| {
+        for page in 0..PAGES.len() as u8 {
+            scope.spawn(move || {
+                for seed in 1..=24u64 {
+                    let mut rng = Rng::new(seed * 77);
+                    let mut world = World::new(seed, Tuning { page, begin: true, ..Tuning::default() });
+                    let mut held = [Input::NONE; 2];
+                    for step in 0..1500 {
+                        for input in &mut held {
+                            if rng.range_i32(0, 20) > 0 {
+                                continue;
+                            }
+                            let mut one_in = |many: i32| rng.range_i32(0, many) == 0;
+                            *input = Input { up: one_in(2), down: one_in(5), left: one_in(4), right: one_in(4), a: one_in(5), ..Input::NONE };
+                            for act in acts {
+                                if one_in(5) {
+                                    *input = input.holding(act);
+                                }
+                            }
+                            input.look = (rng.range_i32(-30, 31) as i16, rng.range_i32(-8, 9) as i16);
+                        }
+                        world.step_players(&held, &mut Vec::new());
+                        if let Err(why) = world.check_invariants() {
+                            panic!("page {page}, seed {seed}, step {step}: {why}");
+                        }
+                    }
+                }
+            });
+        }
+    });
 }
