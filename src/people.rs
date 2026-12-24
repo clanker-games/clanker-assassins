@@ -168,6 +168,8 @@ pub struct Person {
     pub taped: bool,
     /// Steps they stand yet, who took a dart.
     pub drowsy: Option<u32>,
+    /// Steps left of a hit that rocked them.
+    pub jolt: u8,
     /// Steps they stand yet, who drank what they should not.
     pub sick: Option<u32>,
     /// How often a small noise has sent them to look, and a rock has met them.
@@ -190,6 +192,9 @@ pub struct Person {
 /// How far round from straight ahead the plates of one in plates go.
 pub const OPEN: f32 = 1.75;
 pub const SHIELD: f32 = 300.0;
+
+/// For how many steps a hit shows on one who stays up.
+const JOLT: u8 = 11;
 
 impl Person {
     pub fn new(role: &Role, number: u8) -> Person {
@@ -224,6 +229,7 @@ impl Person {
             marked: 0,
             taped: false,
             drowsy: None,
+            jolt: 0,
             sick: None,
             lured: 0,
             stoned: 0,
@@ -350,7 +356,8 @@ impl Person {
             aim: self.aim,
             pitch: self.pitch,
             hold: if drawn && self.fall == 0.0 { self.kind.hold() } else { Hold::Nothing },
-            fall: self.fall,
+            // One who is hit goes back on their heels for a moment.
+            fall: self.fall.max(f32::from(self.jolt) / f32::from(JOLT) * 0.1),
             onto: self.onto,
             hands_up: self.hands,
             clock,
@@ -385,6 +392,12 @@ impl Person {
 
     pub fn turn_to(&mut self, angle: f32, most: f32) {
         self.heading = wrapped(self.heading + wrapped(angle - self.heading).clamp(-most, most));
+    }
+
+    /// A hit that does not put them down.
+    pub fn jolted(&mut self, from: Vec2) {
+        self.jolt = JOLT;
+        self.onto = if Vec2::from_angle(self.heading).dot(self.pos - from) < 0.0 { -1.0 } else { 1.0 };
     }
 
     /// Puts them on the ground, `from` the way they were struck.

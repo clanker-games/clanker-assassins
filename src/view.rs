@@ -593,7 +593,9 @@ fn draw_all(world: &World, seat: usize, d: &mut DrawList, eye: Vec3) {
             continue;
         }
         let far = (person.pos.at_height(1.0) - eye).length();
-        if far > 60.0 || !seen(person.pos, if person.is_down() { 0.4 } else { 1.8 }) {
+        // Nor is a face that would fill the picture.
+        let face = (person.pos.at_height(eye.z.min(1.7)) - eye).length();
+        if far > 60.0 || face < 0.95 || !seen(person.pos, if person.is_down() { 0.4 } else { 1.8 }) {
             continue;
         }
         let stance = person.stance(clock + k as f32 * 1.7);

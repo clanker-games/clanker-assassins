@@ -831,3 +831,43 @@ fn a_guard_gets_free_when_the_one_who_holds_him_is_shot_down() {
     }
     panic!("no one shot");
 }
+
+#[test]
+fn when_the_last_of_a_thing_is_gone_the_hand_goes_to_what_there_is() {
+    let mut scene = Scene::new(LOUD, vec2(54.0, 12.0), NORTH, &[]).has(Gear::Flash);
+    scene.world.players[0].as_mut().expect("one plays").belt[1].left = 1;
+    scene.hold(Input::NONE.holding(GEAR), 6);
+    scene.hold(Input::NONE, 10);
+    assert_eq!((scene.player().belt[1].left, scene.player().pick), (0, 1), "it is still in the air");
+    scene.hold(Input::NONE, 40);
+    assert_eq!(scene.player().pick, 0);
+}
+
+#[test]
+fn the_button_for_the_other_gun_stays_that_beside_a_body_in_a_fight() {
+    let mut scene = Scene::new(LOUD, vec2(54.0, 12.0), NORTH, &[(vec2(54.0, 11.2), NORTH)]);
+    scene.world.people[1].put_down(true, vec2(54.0, 12.0));
+    scene.hold(Input::NONE, 80);
+    assert!(scene.world.clothes(0).is_some(), "before the bell they are worth having");
+    scene.world.alarm = Some(0);
+    assert_eq!(scene.world.clothes(0), None);
+}
+
+#[test]
+fn a_player_is_told_what_a_shot_of_theirs_did() {
+    use assassins::player::Felt;
+    let shoot = |gun: u8, health: f32, head: bool| {
+        let mut scene = Scene::new(LOUD, vec2(54.0, 12.0), NORTH, &[(vec2(54.0, 7.0), NORTH)]).arm(gun);
+        scene.world.people[1].health = health;
+        scene.hold(Input::NONE.holding(AIM), 30);
+        scene.aim_at(1);
+        if head {
+            let player = scene.world.players[0].as_mut().expect("one plays");
+            player.tilt += 0.09;
+        }
+        scene.hold(Input::NONE.holding(AIM).holding(FIRE), 1);
+        (scene.player().felt.map(|(felt, _)| felt), scene.world.people[1].jolt > 0)
+    };
+    assert_eq!(shoot(2, 900.0, false), (Some(Felt::Hit), true));
+    assert_eq!(shoot(2, 1.0, false), (Some(Felt::Killed), false));
+}

@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::minds::unit;
 use crate::pages::Way;
 use crate::people::{steps, struck};
-use crate::player::Player;
+use crate::player::{Felt, Player};
 use crate::things::clouded;
 use crate::{Event, SEATS, Shot, World, gear};
 
@@ -154,7 +154,11 @@ impl World {
         // It puts them off.
         man.sure = 0;
         man.rests = man.rests.max(steps(1.0));
-        if man.health <= 0.0 {
+        let left = man.health > 0.0;
+        if let Some(player) = self.players.get_mut(usize::from(by)).and_then(Option::as_mut) {
+            player.feels(if !left { Felt::Killed } else { Felt::Hit });
+        }
+        if !left {
             man.fall = 0.01;
             self.nest_due = NEXT;
             self.tally.guards += 1;

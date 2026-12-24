@@ -35,6 +35,8 @@ v0.3, dated today, and commits nothing. -->
 
 ## Interface
 
+- The cross says what your shot did: white for a hit, amber for the head, dim where a shield or plates took it, red for the last one. A red bow shows where a shot at you came from.
+- When the last of a thing on your belt is gone, your hand goes to what there still is. In a fight the button for the other gun is only that, bodies about or not.
 - A city stands round both places, with lit windows, trees and a moon, and the gallery has an upper floor and its name over the door.
 - Hold Tab or M for the plan of the place, in the book as well: where you may be, which doors are locked, the cameras, where a body can go, and the guards that either of you sees.
 - The belt at the foot of the picture lights what would help, and one button takes it out.

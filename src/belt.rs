@@ -5,7 +5,7 @@
 
 use engine::prelude::*;
 
-use crate::gear::{Arm, Gear, thrown};
+use crate::gear::{Arm, Gear, Pouch, thrown};
 use crate::minds::Noise;
 use crate::pages::Way;
 use crate::people::{Kind, Mind, steps, wrapped};
@@ -95,6 +95,14 @@ impl World {
             return;
         };
         let was = player.pick;
+        let held = &player.belt[usize::from(player.pick) % 3];
+        let set = held.gear == Gear::Charge && self.things.iter().any(|thing| thing.gear == Gear::Charge && thing.by == by);
+        if !held.is_ready() && !set && player.threw > 30 && player.mend == 0
+            && let Some(next) = player.belt.iter().position(Pouch::is_ready)
+        {
+            // The last of it is gone, and the hand goes to what there still is.
+            player.pick = next as u8;
+        }
         if pressed.a {
             // What helps here, and else the next there is anything in.
             let next = (1..=3).map(|k| (usize::from(player.pick) + k) % 3).find(|&k| player.belt[k].left > 0);

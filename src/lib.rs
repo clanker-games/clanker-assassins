@@ -18,7 +18,7 @@ use minds::{Around, BEHIND, Noise};
 use pages::{DRILL, HASTE, JAMS, MOST_HEAVIES, Odds, PAGES, Page, Tally, STOPS, WAVE_EVERY, WAVES, Way, void};
 use people::{Kind, Mind, Person, Role, STEP, steps, stop, struck, wrapped};
 use place::{BODY, Leaf, Place, place};
-use player::{ALONE, BLEED, Doing, Player, Task};
+use player::{ALONE, BLEED, Doing, Felt, Player, Task};
 use cameras::Lens;
 use nests::Marksman;
 use pings::Ping;
@@ -645,6 +645,10 @@ impl World {
     /// Whose clothes a seat could take here: one who lies there, dressed as someone
     /// they do not pass for now.
     pub fn clothes(&self, seat: usize) -> Option<Task> {
+        // Once all of a loud page knows, clothes hide no one, and the button is for guns.
+        if self.page().way == Way::Loud && self.alarm.is_some() {
+            return None;
+        }
         let player = self.player(seat).filter(|player| player.is_up() && player.dragging.is_none())?;
         let near = self.people.iter().enumerate().filter(|(_, person)| {
             person.is_body() && person.fall >= 1.0 && person.dragged.is_none() && person.pos.distance(player.pos) < 1.7
@@ -913,6 +917,9 @@ impl World {
                         let shield = self.people[k].shielded(from.ground()) && (0.36..1.6).contains(&to.z);
                         if shield && !gun.pierces {
                             self.batter(k, damage, from.ground(), events);
+                            if let Some(player) = self.players.get_mut(usize::from(by)).and_then(Option::as_mut) {
+                                player.feels(Felt::Stopped);
+                            }
                             return;
                         }
                         let plates = self.people[k].plates(from.ground(), head);
@@ -981,9 +988,15 @@ impl World {
             (true, _) => 999.0,
             (false, _) => damage,
         };
+        let plated = person.plates(from, head) < 1.0;
         person.health -= damage;
         events.push(Event::Hit { person: id, by, head });
-        if person.health > 0.0 {
+        let left = person.health > 0.0;
+        if let Some(player) = self.players.get_mut(usize::from(by)).and_then(Option::as_mut) {
+            player.feels(if !left { Felt::Killed } else if head { Felt::Head } else if plated { Felt::Stopped } else { Felt::Hit });
+        }
+        if left {
+            person.jolted(from);
             person.way.clear();
             person.mind = match person.kind {
                 Kind::Guard | Kind::Heavy | Kind::Shield | Kind::Plated => Mind::Fight { seen: from, ago: 0 },
@@ -1187,6 +1200,7 @@ impl World {
             return;
         };
         player.hurt = player.hurt.saturating_add(1);
+        player.felt = player.felt.map(|(felt, ago)| (felt, ago + 1)).filter(|(_, ago)| *ago < 24);
         if let Some(left) = player.down {
             player.fall = (player.fall + 0.03).min(1.0);
             player.vel = Vec2::ZERO;

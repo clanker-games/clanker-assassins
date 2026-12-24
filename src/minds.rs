@@ -231,6 +231,7 @@ pub fn step(people: &mut [Person], around: &Around, rng: &mut Rng) -> Came {
             }
             _ => {}
         }
+        person.jolt = person.jolt.saturating_sub(1);
         if let Some(left) = person.drowsy {
             person.drowsy = Some(left.saturating_sub(1));
             if left == 0 {

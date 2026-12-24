@@ -6,7 +6,7 @@ use engine::prelude::*;
 use crate::minds::{GOES, TURNS};
 use crate::pages::{DRILL, PAGES, Way, pay_on, total};
 use crate::people::{Kind, Mind, steps};
-use crate::player::{Player, Task};
+use crate::player::{Felt, Player, Task};
 use crate::view::{bearing, camera, on_canvas, trespasses};
 use crate::gear::Row;
 use crate::look::Outfit;
@@ -232,7 +232,8 @@ fn on(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
         asked(world, player, d);
         return;
     }
-    sights(world, player, d);
+    stung(player, d);
+    sights(player, d);
     if let Some(sure) = world.lined(seat) {
         // The line is on them.
         let color = if sure > 0.35 && (world.tick / 6).is_multiple_of(2) { INK } else { RED };
@@ -300,7 +301,49 @@ fn hurt(player: &Player, d: &mut DrawList) {
     }
 }
 
-fn sights(world: &World, player: &Player, d: &mut DrawList) {
+/// What a shot of one's own did, over the cross: white for a hit, amber for one to the
+/// head, short and dim where a shield or plates took it, and red and wide for the last.
+fn landed(felt: Felt, ago: u8, d: &mut DrawList) {
+    let (long, color, lasts) = match felt {
+        Felt::Stopped => (2, DIM, 10),
+        Felt::Hit => (4, Color::hex(0xff_ff_ff), 12),
+        Felt::Head => (5, AMBER, 14),
+        Felt::Killed => (7, RED, 24),
+    };
+    if ago >= lasts {
+        return;
+    }
+    // It opens as it comes.
+    let gap = 4 + i32::from(ago / 3).min(3);
+    for k in gap..gap + long {
+        for (x, y) in [(1, 1), (1, -1), (-1, 1), (-1, -1)] {
+            let at = vec2((320 + x * k) as f32 - 1.0, (180 + y * k) as f32 - 1.0);
+            d.rect(Rect::new(at.x + 1.0, at.y + 1.0, 2.0, 2.0), SHADE).tag("hud", 0);
+            d.rect(Rect::new(at.x, at.y, 2.0, 2.0), color).tag("hud", 0);
+        }
+    }
+}
+
+/// Where a shot that met one came from: a red bow round the middle on that side.
+fn stung(player: &Player, d: &mut DrawList) {
+    let ago = player.hurt as f32 / 70.0;
+    if ago >= 1.0 || player.hurt_from.distance(player.pos) < 0.05 {
+        return;
+    }
+    let round = bearing(player, player.hurt_from) - std::f32::consts::FRAC_PI_2;
+    let color = Color::rgba(214, 40, 30, ((1.0 - ago) * 210.0) as u8);
+    let on = |turn: f32, out: f32| vec2(320.0, 180.0) + Vec2::from_angle(round + turn) * out;
+    const PARTS: i32 = 6;
+    for k in -PARTS..PARTS {
+        let (a, b) = (k as f32 * 0.06, (k + 1) as f32 * 0.06);
+        // Thick in the middle and thin at its ends.
+        let thick = |turn: f32| 60.0 + 9.0 * (1.0 - (turn / 0.37).abs()).max(0.0);
+        d.triangle(on(a, 60.0), on(b, 60.0), on(b, thick(b)), color).tag("hud", 0);
+        d.triangle(on(a, 60.0), on(b, thick(b)), on(a, thick(a)), color).tag("hud", 0);
+    }
+}
+
+fn sights(player: &Player, d: &mut DrawList) {
     let (x, y) = (320.0, 180.0);
     if !player.drawn {
         d.rect(Rect::new(x - 1.0, y - 1.0, 2.0, 2.0), Color::rgba(240, 232, 216, 150)).tag("hud", 0);
@@ -309,8 +352,10 @@ fn sights(world: &World, player: &Player, d: &mut DrawList) {
     let gun = player.held().gun();
     let steady = player.aim;
     let gap = 3.0 + (1.0 - steady) * 9.0 + if player.fired < 8 { 3.0 } else { 0.0 };
-    let struck = world.traces.iter().any(|trace| trace.red && trace.left > 1) && player.fired < 8;
-    let color = if struck { RED } else { INK };
+    if let Some((felt, ago)) = player.felt {
+        landed(felt, ago, d);
+    }
+    let color = INK;
     let long = 5.0;
     for (w, h, ax, ay) in [(long, 1.0, 1.0, 0.0), (1.0, long, 0.0, 1.0)] {
         for side in [-1.0f32, 1.0] {

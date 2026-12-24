@@ -95,6 +95,17 @@ pub struct Doing {
     pub held: u32,
 }
 
+/// What a shot of one's own did, for the cross in the middle of the picture to say.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Felt {
+    /// A shield or plates took most of it.
+    Stopped,
+    Hit,
+    Head,
+    Killed,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Player {
     pub pos: Vec2,
@@ -117,6 +128,8 @@ pub struct Player {
     pub fired: u32,
     pub health: f32,
     pub armor: f32,
+    /// What their last shot that met anyone did, and steps since.
+    pub felt: Option<(Felt, u8)>,
     /// Steps since they were last hurt, and where from.
     pub hurt: u32,
     pub hurt_from: Vec2,
@@ -153,6 +166,14 @@ pub struct Player {
 }
 
 impl Player {
+    /// Tells them what a shot of theirs did: the most of what one shot of many did.
+    pub fn feels(&mut self, felt: Felt) {
+        self.felt = match self.felt {
+            Some((had, ago)) if ago < 2 && had > felt => Some((had, ago)),
+            _ => Some((felt, 0)),
+        };
+    }
+
     pub fn new(pos: Vec2, heading: f32, kit: Kit) -> Player {
         Player {
             pos,
@@ -170,6 +191,7 @@ impl Player {
             until: 0,
             reload: 0,
             fired: 9999,
+            felt: None,
             health: 100.0,
             armor: kit.armor.holds(),
             hurt: 9999,
