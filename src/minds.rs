@@ -86,6 +86,8 @@ pub struct Around<'a> {
     pub clouds: &'a [Cloud],
     /// No call gets out.
     pub jammed: bool,
+    /// How fast those who watch grow sure, by the odds.
+    pub wary: f32,
     /// The lamps indoors are out.
     pub dark: bool,
     /// Where one stands to stop the drill, while it turns.
@@ -278,7 +280,7 @@ fn look_round(id: usize, person: &mut Person, around: &Around, bodies: &[(usize,
         let more = seen * worth * low;
         let (bulge, most) = around.bulge(player, person.kind, player.pos.distance(person.pos));
         if more > 0.0 && worth >= bulge {
-            notice += more * STEP * 4.0 * 0.85;
+            notice += more * STEP * 4.0 * 0.85 * if armed { around.wary } else { 1.0 };
         } else if seen * bulge > 0.0 {
             notice = notice.max((notice + seen * bulge * STEP * 4.0 * 0.85).min(most));
         } else {

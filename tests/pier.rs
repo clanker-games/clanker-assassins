@@ -49,7 +49,7 @@ fn everyone_on_every_page_has_room_to_stand_and_ways_to_go() {
             let way = ground.way(start, to, None);
             assert!(way.last().is_some_and(|end| end.distance(to) < 0.6), "{}: no way to {who} at {to:?}", page.name);
         };
-        for role in page.roles {
+        for role in page.roles.iter().chain([&page.extra]) {
             for stop in role.round {
                 reach(stop.at, &format!("{:?}", role.look));
             }

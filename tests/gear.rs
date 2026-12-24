@@ -10,7 +10,7 @@ use assassins::place::{Ground, Place};
 use assassins::player::Task;
 use assassins::things::{CLOUD_FOR, RINGS, Thing};
 use assassins::traps::Lamp;
-use assassins::{AIM, Case, Event, FIRE, GEAR, Phase, SLOTS, SWAP, Tuning, USE, World};
+use assassins::{AIM, Case, Event, FIRE, GEAR, POINT, Phase, SLOTS, SWAP, Tuning, USE, World};
 use engine::assets::Assets;
 use engine::prelude::*;
 
@@ -148,7 +148,7 @@ fn the_rows_of_the_book_turn_a_kit_all_the_way_round() {
 
 #[test]
 fn a_player_picks_a_kit_in_the_book_and_has_it_on_the_page() {
-    let script = "wait:5 down:2 wait:2 right:2 wait:2 down:2 wait:2 down:2 wait:2 right:2 wait:2 a:2 wait:5";
+    let script = "wait:5 down:2 wait:2 down:2 wait:2 right:2 wait:2 down:2 wait:2 down:2 wait:2 right:2 wait:2 a:2 wait:5";
     let run = Run::<World>::new(1, Tuning::default(), Script::parse_for::<World>(script).expect("a script"));
     let mut runner = run.runner();
     runner.run_to(run.end());
@@ -664,4 +664,20 @@ fn with_the_lamps_out_a_guard_sees_half_as_far_and_one_goes_to_mend_it() {
     scene.hold(Input::NONE, steps(25.0));
     assert!(!scene.world.is_dark() && scene.world.alarm.is_none(), "{} {:?} {:?}", scene.world.dark, scene.world.people[1].pos, scene.world.people[1].mind);
     assert_eq!(scene.count(|event| matches!(event, Event::PowerBack { .. })), 1);
+}
+
+#[test]
+fn what_one_points_out_both_see_for_a_while() {
+    let mut scene = Scene::new(QUIET, vec2(42.4, 28.0), NORTH, &[(vec2(42.4, 18.0), NORTH)]);
+    scene.press(POINT);
+    let ping = scene.world.pings[0].expect("something is pointed out");
+    assert_eq!((ping.person, scene.world.pointed_at(&ping)), (Some(1), "guard"));
+    assert!(scene.world.people[1].marked > 0);
+    // Else the wall one looks at.
+    scene.world.players[0].as_mut().expect("one plays").heading = WEST;
+    scene.press(POINT);
+    let ping = scene.world.pings[0].expect("something is pointed out");
+    assert!(ping.person.is_none() && ping.at.x < 42.0, "{ping:?}");
+    scene.hold(Input::NONE, steps(9.0));
+    assert!(scene.world.pings[0].is_none());
 }

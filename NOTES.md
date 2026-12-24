@@ -19,6 +19,7 @@ v0.3, dated today, and commits nothing. -->
 - Pick a kit for each page in the book, or put your own together. What you carry shows: on a quiet page guards look twice at a guest with a rifle.
 - Guards drop their guns. Rounds that fit go in your pocket as you walk over them, and the gun is yours to take.
 - Windows break, and that is heard.
+- Choose the odds in the book. Easy forgives and pays less; on hard they see sooner, hit harder, one more guard is about, more come, and it pays half as much again.
 - Each place has a fuse box on an outside wall. With the lamps out a guard sees less than half as far and shoots wide, until one has walked out to mend it.
 - Put on the clothes of a guard or of the staff who lies there, and go where they go. One who comes close may still know a stranger, and a known face is a new one in new clothes.
 - Vale can die of bad luck: there is rat poison in the staff corridor and one glass at the bar, and a great lamp on one chain. No one calls that murder, and it pays more.
@@ -32,6 +33,8 @@ v0.3, dated today, and commits nothing. -->
 
 - The belt at the foot of the picture lights what would help, and one button takes it out.
 - The first time something matters, a line says what to do about it, and goes once it is done.
+- Point something out to your friend (V, or use while you aim on a gamepad): a guard, a door, a way. You both see it.
+- The book keeps the best each page has paid you while you play.
 - A throw shows where it will land and which guard will go.
 
 ## Fixes

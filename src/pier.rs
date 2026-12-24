@@ -66,7 +66,7 @@ pub const SPOTS: Spots = Spots {
     tin: None,
     glass: None,
     edge: Some(RAIL),
-    stage: Stage { from: vec3(22.6, 30.1, 1.5), to: vec3(22.6, 36.6, 1.2), stand: vec3(22.33, 34.3, 0.0) },
+    stage: Stage { from: vec3(22.6, 30.1, 1.4), to: vec3(22.6, 36.6, 1.04), stand: vec3(22.33, 34.3, 0.0) },
     lights: &[
         vec2(6.0, 8.4), vec2(24.0, 8.4), vec2(8.0, 34.9), vec2(20.0, 34.9), vec2(32.0, 34.9), vec2(46.0, 27.6), vec2(64.0, 34.0),
         vec2(47.2, 5.6),

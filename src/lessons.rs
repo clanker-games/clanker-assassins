@@ -59,6 +59,9 @@ impl<const S: usize> Of<S> {
         Lesson::new("start_loud", |w| loud(w) && me::<S>(w).is_some(), &[
             Step::new("start_loud_seen", "Once the bell goes more come, and keep coming. Stay by each other", |w| !loud(w) || w.tally.steps > steps(9.0)),
         ]),
+        Lesson::new("point", |w| w.phase == Phase::On && w.left().count() == 2 && w.tally.steps > steps(10.0) && me::<S>(w).is_some(), &[
+            Step::new("point_out", "shows the other what you look at", |w| w.pings[S].is_some() || w.phase != Phase::On || w.tally.steps > steps(20.0)).key("{point}"),
+        ]),
         Lesson::new("rock", |w| quiet(w) && guard_ahead::<S>(w), &[
             Step::new("rock_thrown", "to aim a rock and let go: the nearest guard goes to see what fell", |w| {
                 !quiet(w) || w.tally.mark || me::<S>(w).is_none_or(|player| player.threw < 30)

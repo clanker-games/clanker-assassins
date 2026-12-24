@@ -99,6 +99,14 @@ The owner's words of 2026-12-24 for this: "add guns, mechanics like throwing a r
 
 **A throw shows its end** before it is made: the arc, where it lands, and over whose head the mark stands who will go.
 
+## Odds
+
+The two choose easy, fair or hard in the book, and see what it does to the pay (`pages::Odds`). Hard: guards grow sure two fifths sooner, a hit takes a seventh more, one more comes with each wave, and one more guard goes his rounds, by a way the two would like to use. It pays half as much again. Easy takes a third off all that, one off each wave and three tenths off the pay. The numbers in this plan are for fair odds.
+
+## Between the two
+
+No one has to talk. What one looks at and points out, both see through walls for eight seconds, in the color of the one who did it, and a person pointed out stays marked for a while longer. A shot down the sights marks as well.
+
 ## Clothes
 
 A guard's clothes, or the staff's, come off one who lies there (hold the button that changes guns). A guard's pass everywhere, a pistol in the hand and all; the staff's pass in the corridor, the store and the yard, and at the bar a hand over a glass is only work. They hold until someone is sure of the face. A guard who has a stranger within four and a half meters grows doubtful and looks, but only one within two or so makes them out, so a guard can be walked past but not stood beside. In a house that is hunting it is eight meters. A docker's clothes, at the pier, pass wherever dockers work. Clothes changed where no guard sees make a known face a new one. On the loud page they are a way in: until the bell goes, a man in a guard's clothes is a guard.

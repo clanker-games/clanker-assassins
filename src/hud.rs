@@ -4,7 +4,7 @@
 use engine::prelude::*;
 
 use crate::minds::{GOES, TURNS};
-use crate::pages::{DRILL, PAGES, Way, pay, total};
+use crate::pages::{DRILL, PAGES, Way, pay_on, total};
 use crate::people::{Kind, Mind, steps};
 use crate::player::{Player, Task};
 use crate::view::{bearing, camera, on_canvas, trespasses};
@@ -84,7 +84,7 @@ fn sheet(d: &mut DrawList, tall: f32) {
 
 fn book(world: &World, seat: usize, ready: [bool; 2], d: &mut DrawList) {
     let page = world.page();
-    sheet(d, 268.0);
+    sheet(d, 281.0);
     let mut y = 32.0;
     let mut line = |d: &mut DrawList, x: f32, text: &str, color: Color, more: f32| {
         d.text(vec2(x, y), text, color).tag("hud", 0);
@@ -122,7 +122,18 @@ fn book(world: &World, seat: usize, ready: [bool; 2], d: &mut DrawList) {
         at += 10.0;
     }
     let best = crate::pages::Tally::best(page);
-    line(d, 276.0, &format!("Pays up to {}", dollars(total(&pay(page, &best)))), PRINT);
+    let at_odds = world.rows[seat] == Row::Odds;
+    if at_odds {
+        d.rect(Rect::new(25.0, 273.0, 64.0, 13.0), Color::hex(0xc0_b0_8c)).tag("hud", 0);
+        d.text(vec2(27.0, 276.0), "<", STAMP).tag("hud", 0);
+        d.text(vec2(80.0, 276.0), ">", STAMP).tag("hud", 0);
+    }
+    d.text(vec2(41.0, 276.0), world.odds.name(), if at_odds { STAMP } else { PRINT }).tag("hud", 0);
+    d.text(vec2(96.0, 276.0), format!("odds, to {}", dollars(total(&pay_on(page, &best, world.odds)))), PRINT).tag("hud", 0);
+    let paid = world.best[usize::from(world.page) % PAGES.len()];
+    if paid > 0 {
+        d.text(vec2(41.0, 289.0), format!("Your best: {}", dollars(paid)), STAMP).tag("hud", 0);
+    }
     for k in 0..2 {
         let here = world.players[k].is_some();
         let (what, color) = match (here, ready[k]) {
@@ -183,11 +194,11 @@ fn over(world: &World, why: Option<&str>, paid: i32, d: &mut DrawList) {
         }
         y += 6.0;
     }
-    for (what, much) in pay(page, &world.tally) {
+    for (what, much) in pay_on(page, &world.tally, world.odds) {
         d.text(vec2(28.0, y), what, if much == 0 { FADED } else { PRINT }).tag("hud", 0);
         let much = dollars(much);
         d.text(vec2(28.0, y + 10.0), much, if why.is_some() { FADED } else { STAMP }).tag("hud", 0);
-        y += 23.0;
+        y += 22.0;
     }
     let seconds = world.tally.steps / 60;
     d.text(vec2(28.0, 214.0), format!("In {}:{:02}", seconds / 60, seconds % 60), FADED).tag("hud", 0);
@@ -365,7 +376,14 @@ fn marks(world: &World, seat: usize, player: &Player, camera: &Camera3, d: &mut 
         };
         pin(them.pos.at_height(them.tall() + 0.35), &text, color, false);
     }
-    for person in world.people.iter().filter(|person| person.is_up() && person.marked > 0) {
+    for (by, ping) in world.pings.iter().enumerate().filter_map(|(by, ping)| ping.as_ref().map(|ping| (by, ping))) {
+        // Loud for a moment, then only there.
+        if ping.left < 420 || ping.left / 8 % 2 == 0 {
+            pin(ping.at, &format!("{} {}", world.pointed_at(ping), far(ping.at.ground())), world.looks[by].paint.color(), false);
+        }
+    }
+    let pointed = |k: usize| world.pings.iter().flatten().any(|ping| ping.person == Some(k as u8));
+    for (_, person) in world.people.iter().enumerate().filter(|(k, person)| person.is_up() && person.marked > 0 && !pointed(*k)) {
         if person.kind == Kind::Mark {
             pin(person.pos.at_height(2.1), &format!("{} {}", world.page().mark, far(person.pos)), RED, false);
         } else {

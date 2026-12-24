@@ -2,9 +2,9 @@
 //! the book to the pay (`src/bot.rs`), and by what the pages pay.
 //! `cargo run -q --release --example bots -- PAGE` shows what a run came to.
 
-use assassins::bot::{Style, play_out, play_with};
+use assassins::bot::{Style, play_on, play_out, play_with};
 use assassins::gear::KITS;
-use assassins::pages::{PAGES, Tally, Way, pay, total, void};
+use assassins::pages::{Odds, PAGES, Tally, Way, pay, pay_on, total, void};
 use assassins::{Event, Phase, World};
 use engine::prelude::*;
 
@@ -177,4 +177,31 @@ fn bad_luck_fills_a_quiet_page_too_and_pays_more() {
             assert!(filled >= 6, "page {page}, {style:?}: {filled} of 8");
         }
     }
+}
+
+/// The odds the two choose in the book: hard ones pay half as much again and are
+/// harder, and still can be beaten; easy ones pay less and forgive.
+#[test]
+fn hard_odds_are_harder_and_pay_for_it() {
+    for page in &PAGES {
+        let best = |odds| total(&pay_on(page, &Tally::best(page), odds));
+        assert!(best(Odds::Easy) < best(Odds::Fair) && best(Odds::Hard) == best(Odds::Fair) * 3 / 2);
+    }
+    let come = |page: u8, odds: Odds| {
+        let (mut downs, mut filled) = (0, 0);
+        for seed in 1..=SEEDS {
+            let kits = [0, 1].map(|seat| assassins::gear::Kit::first(PAGES[page as usize].way, seat));
+            let world = play_on((page, odds), seed, [Style::Asked; 2], kits, LONG, |world, _| {
+                world.check_invariants().unwrap_or_else(|why| panic!("page {page}, {odds:?}, seed {seed}: {why}"));
+            });
+            downs += u32::from(world.tally.downs);
+            filled += u32::from(paid(&world).is_ok());
+        }
+        (downs, filled)
+    };
+    let (easy, hard): (Vec<_>, Vec<_>) = (0..PAGES.len() as u8).map(|page| (come(page, Odds::Easy), come(page, Odds::Hard))).unzip();
+    assert!(easy.iter().all(|(_, filled)| *filled >= 9), "{easy:?}");
+    assert!(hard.iter().all(|(_, filled)| *filled >= 6), "{hard:?}");
+    let downs = |of: &[(u32, u32)]| of.iter().map(|(downs, _)| downs).sum::<u32>();
+    assert!(downs(&hard) > downs(&easy) * 3 + 4, "{} and {}", downs(&hard), downs(&easy));
 }

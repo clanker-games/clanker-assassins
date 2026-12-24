@@ -14,10 +14,11 @@ use belt::is_spent;
 use gear::{DROWSY, Gear, Kit, Row};
 use look::{Look, PLAYERS};
 use minds::{Around, BEHIND, Noise};
-use pages::{DRILL, HASTE, JAMS, MOST_HEAVIES, PAGES, Page, Tally, STOPS, WAVE_EVERY, WAVES, Way, void};
+use pages::{DRILL, HASTE, JAMS, MOST_HEAVIES, Odds, PAGES, Page, Tally, STOPS, WAVE_EVERY, WAVES, Way, void};
 use people::{Kind, Mind, Person, Role, STEP, steps, stop, struck, wrapped};
 use place::{BODY, Leaf, Place, place};
 use player::{ALONE, BLEED, Doing, Player, Task};
+use pings::Ping;
 use things::{Blast, Cloud, Drop, Thing};
 use traps::{Trap, Traps};
 
@@ -36,6 +37,7 @@ pub mod panel;
 pub mod people;
 pub mod place;
 pub mod pier;
+pub mod pings;
 pub mod player;
 pub mod things;
 pub mod traps;
@@ -56,6 +58,7 @@ pub const RELOAD: Act = Act::of(World::ACTIONS, "reload");
 pub const DRAW: Act = Act::of(World::ACTIONS, "draw");
 pub const SWAP: Act = Act::of(World::ACTIONS, "swap");
 pub const GEAR: Act = Act::of(World::ACTIONS, "gear");
+pub const POINT: Act = Act::of(World::ACTIONS, "point");
 /// The places of the inventory: two guns, then the belt.
 pub const SLOTS: [Act; 5] = [
     Act::of(World::ACTIONS, "slot_1"),
@@ -74,6 +77,8 @@ pub struct Tuning {
     /// The page a match opens on, and whether it is begun at once.
     pub page: u8,
     pub begin: bool,
+    /// Easy 0, fair 1, hard 2.
+    pub odds: u8,
     pub look_speed: f32,
     pub view_angle: f32,
 }
@@ -160,6 +165,8 @@ pub enum Event {
     /// The lamps indoors go out, and come on again.
     PowerCut { x: f32, y: f32 },
     PowerBack { x: f32, y: f32 },
+    /// One of the two points something out.
+    Pointed { by: u8, x: f32, y: f32 },
     Wave { number: u8 },
     Filled { pay: i32 },
     Void,
@@ -221,6 +228,9 @@ pub struct World {
     pub tuning: Tuning,
     pub tick: u32,
     pub page: u8,
+    /// How hard the next page is made, and the best each page has paid so far.
+    pub odds: Odds,
+    pub best: Vec<i32>,
     pub phase: Phase,
     pub players: Vec<Option<Player>>,
     pub prev_inputs: Vec<Input>,
@@ -251,6 +261,8 @@ pub struct World {
     /// Steps for which no call gets out.
     pub jam: u32,
     pub traps: Traps,
+    /// What each of the two points out.
+    pub pings: [Option<Ping>; SEATS],
     /// Steps the lamps indoors are still out.
     pub dark: u32,
     /// What each of the two has been told.
@@ -323,7 +335,8 @@ impl World {
     pub fn open_page(&mut self) {
         let page = self.page();
         self.phase = Phase::On;
-        self.people = page.roles.iter().enumerate().map(|(k, role)| Person::new(role, k as u8)).collect();
+        let extra = (self.odds == Odds::Hard).then_some(&page.extra);
+        self.people = page.roles.iter().chain(extra).enumerate().map(|(k, role)| Person::new(role, k as u8)).collect();
         // No two evenings run to the same minute.
         for person in &mut self.people {
             person.wait = (person.wait as f32 * self.rng.range_f32(0.3, 1.0)) as u32;
@@ -354,6 +367,7 @@ impl World {
         self.drops.clear();
         self.traps = Traps::SET;
         self.dark = 0;
+        self.pings = [None; SEATS];
     }
 
     fn fresh(&self, seat: usize) -> Player {
@@ -404,6 +418,11 @@ impl World {
                     Row::Page => {
                         self.page = (i32::from(self.page) + by).rem_euclid(PAGES.len() as i32) as u8;
                         turned = true;
+                    }
+                    Row::Odds => {
+                        self.odds = self.odds.next(by);
+                        ready = [false; SEATS];
+                        events.push(Event::Picks { by: seat as u8 });
                     }
                     Row::Outfit => self.looks[seat] = self.looks[seat].next_outfit(by),
                     Row::Color => self.looks[seat] = self.looks[seat].next_paint(by),
@@ -804,7 +823,7 @@ impl World {
                         }
                     }
                 }
-                Some(Met::Player(seat)) => self.hurt(seat, damage, from.ground(), events),
+                Some(Met::Player(seat)) => self.hurt(seat, damage * self.odds.hits(), from.ground(), events),
                 None => {}
             }
             return;
@@ -1182,6 +1201,7 @@ impl World {
         let up = self.people.iter().filter(|person| person.kind.is_heavy() && person.is_up()).count();
         let each = WAVES[usize::from(self.waves).min(WAVES.len() - 1)] as usize;
         let come = (each * here.max(1)).div_ceil(2) + here / 2;
+        let come = (come as i32 + self.odds.more()).max(1) as usize;
         let come = come.min(MOST_HEAVIES.saturating_sub(up));
         self.waves += 1;
         events.push(Event::Wave { number: self.waves });
@@ -1215,7 +1235,9 @@ impl World {
     }
 
     fn end(&mut self, why: Option<&str>, events: &mut Vec<Event>) {
-        let pay = if why.is_some() { 0 } else { pages::total(&pages::pay(self.page(), &self.tally)) };
+        let pay = if why.is_some() { 0 } else { pages::total(&pages::pay_on(self.page(), &self.tally, self.odds)) };
+        let best = &mut self.best[self.page as usize % PAGES.len()];
+        *best = pay.max(*best);
         events.push(if why.is_some() { Event::Void } else { Event::Filled { pay } });
         self.phase = Phase::Over { why: why.map(str::to_string), pay, since: 0 };
     }
@@ -1324,6 +1346,12 @@ impl World {
         self.step_things(&mut noises, events);
         self.step_traps(&mut noises, events);
         self.step_dark(events);
+        for seat in 0..SEATS {
+            if pressed[seat].held(POINT) || pressed[seat].held(USE) && inputs[seat].held(AIM) && self.player(seat).is_some_and(|player| player.drawn) {
+                self.point_out(seat, events);
+            }
+        }
+        self.step_pings();
         if self.page().way == Way::Loud {
             self.step_loud(&mut noises, events);
         }
@@ -1354,6 +1382,7 @@ impl World {
             clouds: &self.clouds,
             jammed: self.jam > 0,
             dark: self.is_dark(),
+            wary: self.odds.wary(),
             drill: (self.drill.on && !self.drill.open && !self.drill.jammed).then_some(self.ground().spots.safe + vec2(0.0, 0.7)),
         };
         let came = minds::step(&mut self.people, &around, &mut self.rng);
@@ -1448,6 +1477,8 @@ impl Game for World {
         Action::new("draw", "Draw or put away the gun").key(Bind::Q).pad(Bind::PadNorth),
         Action::new("swap", "Other gun, change your outfit").key(Bind::F).pad(Bind::PadLB),
         Action::new("gear", "Throw or use what is in hand on the belt").key(Bind::G).key(Bind::MouseMiddle).pad(Bind::PadRightStick),
+        // On a pad: `use` while one aims.
+        Action::new("point", "Point something out").key(Bind::V),
         Action::new("slot_1", "Long gun").key(Bind::Digit1),
         Action::new("slot_2", "Sidearm").key(Bind::Digit2),
         Action::new("slot_3", "Belt: rocks").key(Bind::Digit3),
@@ -1473,6 +1504,8 @@ impl Game for World {
             rng: Rng::new(seed),
             tick: 0,
             page: tuning.page % PAGES.len() as u8,
+            odds: Odds::ALL[usize::from(tuning.odds) % 3],
+            best: vec![0; PAGES.len()],
             phase: Phase::Book { ready: [false; SEATS] },
             players: vec![None; SEATS],
             prev_inputs: vec![Input::NONE; SEATS],
@@ -1495,6 +1528,7 @@ impl Game for World {
             panes: vec![false; start.panes.len()],
             jam: 0,
             traps: Traps::SET,
+            pings: [None; SEATS],
             dark: 0,
             lessons: Default::default(),
             leaving: 0,
@@ -1612,6 +1646,7 @@ impl Game for World {
             Event::Splash { .. } => "splash",
             Event::PowerCut { .. } => "power_cut",
             Event::PowerBack { .. } => "power_back",
+            Event::Pointed { .. } => "pointed",
             Event::Wave { .. } => "wave",
             Event::Filled { .. } => "filled",
             Event::Void => "void",

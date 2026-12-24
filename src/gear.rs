@@ -446,7 +446,7 @@ impl Kit {
             Row::First => self.gear[0] = self.gear[0].next(by),
             Row::Second => self.gear[1] = self.gear[1].next(by),
             Row::Armor => self.armor = on(&Armor::ALL, self.armor, by),
-            Row::Page | Row::Outfit | Row::Color => {}
+            Row::Page | Row::Odds | Row::Outfit | Row::Color => {}
         }
         self
     }
@@ -469,6 +469,7 @@ impl Kit {
             Row::Second => self.gear[1].facts().says,
             Row::Armor => self.armor.says(),
             Row::Page => "The contract the two of you take.",
+            Row::Odds => "How well they see and shoot, how many come, and what it pays.",
             Row::Outfit | Row::Color => "What your friend knows you by.",
         }
     }
@@ -479,6 +480,7 @@ impl Kit {
 #[serde(rename_all = "snake_case")]
 pub enum Row {
     Page,
+    Odds,
     Kit,
     Long,
     Side,
@@ -490,8 +492,8 @@ pub enum Row {
 }
 
 impl Row {
-    pub const ALL: [Row; 9] =
-        [Row::Page, Row::Kit, Row::Long, Row::Side, Row::First, Row::Second, Row::Armor, Row::Outfit, Row::Color];
+    pub const ALL: [Row; 10] =
+        [Row::Page, Row::Odds, Row::Kit, Row::Long, Row::Side, Row::First, Row::Second, Row::Armor, Row::Outfit, Row::Color];
 
     pub fn next(self, by: i32) -> Row {
         Row::ALL[(self as i32 + by).rem_euclid(Row::ALL.len() as i32) as usize]

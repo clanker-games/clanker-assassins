@@ -41,6 +41,7 @@ changed = { preset = "drag", pitch = 1.2, stretch = 0.9, energy = -31, vary = 0.
 drank = { preset = "glass_ring", pitch = 1.5, stretch = 0.4, energy = -33 }            # a glass is put back on the bar
 lamp_loose = { preset = "drag", pitch = 0.8, stretch = 1.0, energy = -26 }             # a chain runs out
 lamp_fell = { preset = "glass_break", pitch = 0.6, stretch = 1.5, energy = -27 }       # a great lamp meets the floor
+pointed = { preset = "pluck", pitch = 2.0, stretch = 0.35, energy = -30 }              # one of the two points something out
 took = { preset = "drag", pitch = 2.0, stretch = 0.4, energy = -34, vary = 0.6 }       # something goes into a pocket
 hid = { preset = "thud", pitch = 0.8, energy = -31 }                                   # a lid shut on someone
 drill_start = { preset = "whoosh", pitch = 1.4, energy = -28 }                         # the drill bites

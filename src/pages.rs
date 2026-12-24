@@ -40,6 +40,8 @@ pub struct Page {
     /// What is said of him: ways in, for those who read.
     pub word: &'static str,
     pub roles: &'static [Role],
+    /// One more, on hard odds.
+    pub extra: Role,
     pub starts: [(Vec2, f32); 2],
     pub exit: Rect,
     pub exit_name: &'static str,
@@ -185,6 +187,7 @@ pub const PAGES: [Page; 4] = [
         ],
         word: "He is alone in his office for a while. He comes back to one glass at the bar, and the man behind it turns for any noise. The great lamp hangs on one chain, over where he stops.",
         roles: VIEW,
+        extra: role(Kind::Guard, 0, &[stop(17.4, 18.2, NORTH, 13.0), stop(11.0, 22.0, EAST, 16.0)], 0),
         starts: [(vec2(14.0, 38.8), EAST), (vec2(13.0, 36.8), EAST)],
         exit: CAR,
         exit_name: "the car",
@@ -207,6 +210,7 @@ pub const PAGES: [Page; 4] = [
         ],
         word: "Until the bell goes, a man in a guard's clothes is a guard. The drill jams twice. A charge does some of its work.",
         roles: CLOSING,
+        extra: role(Kind::Guard, 0, &[stop(30.4, 21.6, NORTH, 12.0), stop(22.6, 13.8, EAST, 12.0)], 0),
         starts: [(vec2(54.3, 21.6), WEST), (vec2(54.3, 23.6), WEST)],
         exit: VAN,
         exit_name: "the van",
@@ -229,6 +233,7 @@ pub const PAGES: [Page; 4] = [
         ],
         word: "He goes to the harbormaster's to be alone, and to the end of the quay to look at the sea. He will want a last look at his cargo, under the crane.",
         roles: FERRY,
+        extra: role(Kind::Guard, 0, &[stop(20.4, 22.4, EAST, 10.0), stop(12.4, 21.6, SOUTH, 14.0), stop(6.6, 21.4, EAST, 12.0)], 0),
         starts: [(vec2(9.4, 5.2), 1.2), (vec2(11.0, 4.4), 1.4)],
         exit: pier::CAR,
         exit_name: "the car",
@@ -251,6 +256,7 @@ pub const PAGES: [Page; 4] = [
         ],
         word: "A bag slows whoever carries it: one runs, the other shoots. Leave the dockers be. What hangs from the crane would stop anyone.",
         roles: FREIGHT,
+        extra: role(Kind::Guard, 0, &[stop(60.4, 16.4, NORTH, 12.0), stop(54.6, 15.6, WEST, 12.0)], 0),
         starts: [(vec2(33.6, 3.6), EAST), (vec2(33.6, 5.6), EAST)],
         exit: pier::BOAT,
         exit_name: "the boat",
@@ -273,6 +279,49 @@ pub const WAVES: [u8; 6] = [2, 2, 3, 3, 4, 4];
 pub const MOST_HEAVIES: usize = 9;
 /// A loud page pays for haste up to here.
 pub const HASTE: u32 = steps(360.0);
+
+/// How hard a page is made: how soon they make one out, how much a hit takes, how many
+/// come, and what the page is worth for it. The two choose it in the book.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Odds {
+    Easy,
+    #[default]
+    Fair,
+    Hard,
+}
+
+impl Odds {
+    pub const ALL: [Odds; 3] = [Odds::Easy, Odds::Fair, Odds::Hard];
+
+    pub fn name(self) -> &'static str {
+        ["EASY", "FAIR", "HARD"][self as usize]
+    }
+
+    pub fn next(self, by: i32) -> Odds {
+        Odds::ALL[(self as i32 + by).rem_euclid(3) as usize]
+    }
+
+    /// How fast those who watch grow sure, and how much of a hit is felt.
+    pub fn wary(self) -> f32 {
+        [0.65, 1.0, 1.4][self as usize]
+    }
+
+    pub fn hits(self) -> f32 {
+        [0.6, 1.0, 1.15][self as usize]
+    }
+
+    /// How many more come with each wave than on fair odds.
+    pub fn more(self) -> i32 {
+        [-1, 0, 1][self as usize]
+    }
+
+    /// What it adds to a page that is worth `much`.
+    fn adds(self, much: i32) -> i32 {
+        let adds = [-(much * 3 / 10), 0, much / 2][self as usize];
+        adds / 1000 * 1000
+    }
+}
 
 /// What has been done, to pay by.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -343,6 +392,16 @@ pub fn pay(page: &Page, tally: &Tally) -> Vec<Line> {
                 add("Staff dead", bystanders * -25_000);
             }
         }
+    }
+    lines
+}
+
+/// The same on `odds`, with a line for what they add.
+pub fn pay_on(page: &Page, tally: &Tally, odds: Odds) -> Vec<Line> {
+    let mut lines = pay(page, tally);
+    let adds = odds.adds(total(&lines));
+    if adds != 0 {
+        lines.push((if adds > 0 { "Hard odds" } else { "Easy odds" }, adds));
     }
     lines
 }

@@ -1,18 +1,20 @@
-//! Two simulated players at a page: `cargo run -q --release --example bots -- PAGE
+//! Two simulated players at a page: `cargo run -q --release --example bots -- PAGE[:easy|:hard]
 //! [SEEDS] [asked|wild|lamp|poison|solo] [KIT KIT] [LOUDLY]`, what came of each seed on a line,
 //! with the kits of those numbers, and with a last word every event but steps.
 
 // What a step costs is asked here. The game itself reads no clock.
 #![allow(clippy::disallowed_types)]
 
-use assassins::bot::{Style, play_with};
+use assassins::bot::{Style, play_on};
 use assassins::gear::{KITS, Kit};
-use assassins::pages::PAGES;
+use assassins::pages::{Odds, PAGES};
 use assassins::{Event, Phase};
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let page: u8 = args.first().and_then(|a| a.parse().ok()).unwrap_or(0);
+    let (page, odds) = args.first().map_or(("0", ""), |a| a.split_once(':').unwrap_or((a, "")));
+    let page: u8 = page.parse().unwrap_or(0);
+    let odds = Odds::ALL.into_iter().find(|one| one.name().eq_ignore_ascii_case(odds)).unwrap_or_default();
     let seeds: u64 = args.get(1).and_then(|a| a.parse().ok()).unwrap_or(4);
     let styles = match args.get(2).map(String::as_str) {
         Some("wild") => [Style::Wild; 2],
@@ -31,7 +33,7 @@ fn main() {
         let start = std::time::Instant::now();
         let (mut downs, mut waves, mut worst) = (0, 0, 0.0f32);
         let mut last = start;
-        let world = play_with(page, seed, styles, kits, 60 * 900, |world, events| {
+        let world = play_on((page, odds), seed, styles, kits, 60 * 900, |world, events| {
             worst = worst.max(last.elapsed().as_secs_f32() * 1000.0);
             for event in events {
                 downs += u32::from(matches!(event, Event::Downed { .. }));
