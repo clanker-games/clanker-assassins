@@ -1,0 +1,30 @@
+# The colors a skin is written in: KEY NAME #rrggbb. A person's own are dyes over
+# these (src/look.rs), so one skin serves many.
+a skin_0 #3d1d17
+b skin_1 #7d4433
+c skin   #c08262
+d skin_3 #dfa883
+e skin_4 #f3cdae
+f deep_0 #1d0e0b
+g deep_1 #41231a
+h deep   #74442f
+i deep_3 #9b6547
+j deep_4 #c08c69
+k lip    #a8644f
+l hair   #2c211b
+m white  #b9b1a8
+n iris   #3d5560
+o ink    #0e0f12
+p suit   #23272f
+q shirt  #c9cbce
+r tie    #5a1620
+s leather #1a1817
+t trousers #20242b
+u vest   #2b2f2c
+v metal  #a9a79c
+w sole   #121110
+x cap    #262a30
+y lapel  #1c2027
+z steel  #3a3d42
+ramp skin a b c d e
+ramp deep f g h i j
