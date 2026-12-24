@@ -1,4 +1,4 @@
-# Clanker Assassins
+# Assassins
 
 A co-op game for two hired killers and a book of contracts. Some pages are quiet: one name, no one else, and out the way you came. Some are loud: a name, a safe or something to burn, and everyone who comes to stop you. Play it with a friend online, or alone with Sable, who comes along and does what you point at.
 

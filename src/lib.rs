@@ -1973,7 +1973,7 @@ impl World {
 
 impl Game for World {
     const NAME: &'static str = "assassins";
-    const TITLE: &'static str = "Clanker Assassins";
+    const TITLE: &'static str = "Assassins";
 
     const CANVAS_SIZE: (u32, u32) = CANVAS_SIZE;
     /// What is written over the scene is drawn at the window's own size.
