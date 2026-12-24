@@ -101,7 +101,7 @@ const CLOSING: &[Role] = &[
     role(Kind::Guard, 0, &[stop(28.0, 29.4, SOUTH, 16.0), stop(37.0, 29.4, WEST, 14.0)], 0),
     role(Kind::Guard, 2, &[stop(30.6, 5.6, EAST, 14.0), stop(12.0, 4.0, EAST, 12.0)], 0),
     role(Kind::Clerk, 3, &[stop(23.2, 27.4, EAST, 20.0), stop(35.2, 25.6, SOUTH, 30.0)], 0),
-    role(Kind::Clerk, 5, &[stop(44.0, 13.6, NORTH, ALWAYS)], 0),
+    role(Kind::Clerk, 5, &[stop(41.0, 14.0, NORTH, ALWAYS)], 0),
 ];
 
 pub const PAGES: [Page; 2] = [
@@ -148,6 +148,8 @@ pub const PAGES: [Page; 2] = [
 /// How long the drill takes, and how often it jams.
 pub const DRILL: u32 = steps(55.0);
 pub const JAMS: [u32; 2] = [steps(20.0), steps(40.0)];
+/// How long a heavy has a hand on the drill before it stops.
+pub const STOPS: u32 = steps(1.5);
 /// Steps from one wave to the next, how many come in each, two for each player
 /// there, and the most there may be at once.
 pub const WAVE_EVERY: u32 = steps(24.0);

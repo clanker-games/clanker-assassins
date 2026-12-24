@@ -217,6 +217,8 @@ pub struct Place {
     pub panes: Vec<(Vec3, Vec3)>,
     /// Which cells of the grid a person can stand in.
     open: Vec<bool>,
+    /// Where one stands to fight from behind something low.
+    pub covers: Vec<Vec2>,
 }
 
 /// The cells of the ways' grid, half a meter a side.
@@ -517,12 +519,33 @@ pub fn place() -> &'static Place {
     PLACE.get_or_init(|| {
         let Building { solids, doors, hung } = build();
         let panes = solids.iter().filter(|solid| solid.stuff == Stuff::Glass).map(|solid| (solid.low, solid.high)).collect();
-        let mut place = Place { solids, doors, hung, panes, open: Vec::new() };
+        let mut place = Place { solids, doors, hung, panes, open: Vec::new(), covers: Vec::new() };
         place.open = (0..ROWS * COLUMNS)
             .map(|k| place.fits(cell_middle(k), BODY + 0.05))
             .collect();
+        place.covers = covers(&place);
         place
     })
+}
+
+/// Places a step off whatever is as high as a chest, all round it.
+fn covers(place: &Place) -> Vec<Vec2> {
+    let mut covers: Vec<Vec2> = Vec::new();
+    for low in place.solids.iter().filter(|solid| solid.low.z < 0.4 && (0.95..1.6).contains(&solid.high.z)) {
+        let (a, b, off) = (low.low, low.high, BODY + 0.22);
+        let along = |from: f32, to: f32| {
+            let count = ((to - from) / 1.1).ceil().max(1.0) as u32;
+            (0..count).map(move |k| from + (to - from) * (k as f32 + 0.5) / count as f32)
+        };
+        let round = along(a.x, b.x).flat_map(|x| [vec2(x, a.y - off), vec2(x, b.y + off)])
+            .chain(along(a.y, b.y).flat_map(|y| [vec2(a.x - off, y), vec2(b.x + off, y)]));
+        for at in round {
+            if place.fits(at, BODY) && covers.iter().all(|other| other.distance(at) > 0.6) {
+                covers.push(at);
+            }
+        }
+    }
+    covers
 }
 
 fn cell_middle(k: usize) -> Vec2 {

@@ -521,3 +521,113 @@ fn a_guard_grows_wise_to_rocks() {
     }
     assert_eq!(goes, 4, "after that it is only the wind");
 }
+
+/// One of those who come, at `at`, who knows of the player and fights.
+fn comes(scene: &mut Scene, kind: Kind, at: Vec2) -> usize {
+    use assassins::people::{Person, Role, stop};
+    const ROUND: &[assassins::people::Stop] = &[stop(0.0, 0.0, 0.0, 1.0)];
+    let mut heavy = Person::new(&Role { kind, look: 0, round: ROUND, from: 0, minds: None }, u8::MAX);
+    let seen = scene.player().pos;
+    (heavy.pos, heavy.heading, heavy.mind) = (at, (seen - at).angle(), Mind::Fight { seen, ago: 0 });
+    scene.world.people.push(heavy);
+    scene.world.alarm = Some(1);
+    scene.world.people.len() - 1
+}
+
+#[test]
+fn a_shield_stops_what_comes_from_ahead_until_it_goes_to_pieces() {
+    // In the street, face to face. A pistol does nothing to whoever is behind it.
+    let mut scene = Scene::new(LOUD, vec2(20.0, 44.0), EAST, &[]).arm(1);
+    let k = comes(&mut scene, Kind::Shield, vec2(29.0, 44.0));
+    let shoot = |scene: &mut Scene, k: usize, shots: u32| {
+        for _ in 0..shots {
+            scene.aim_at(k);
+            let player = scene.world.players[0].as_mut().expect("one plays");
+            (player.health, player.arms[0].clip) = (100.0, 10);
+            scene.hold(Input::NONE.holding(AIM).holding(FIRE), 1);
+        }
+    };
+    let whole = scene.world.people[k].health;
+    shoot(&mut scene, k, 3);
+    assert!(scene.count(|event| matches!(event, Event::Blocked { .. })) >= 2);
+    assert_eq!(scene.world.people[k].health, whole);
+    // Enough of it, and the shield is gone and he is open for a moment.
+    scene.world.people[k].shield = 1.0;
+    shoot(&mut scene, k, 1);
+    assert_eq!(scene.count(|event| matches!(event, Event::ShieldBroke { .. })), 1);
+    assert!(scene.world.people[k].is_dazed() && !scene.world.people[k].shielded(vec2(20.0, 44.0)));
+    shoot(&mut scene, k, 1);
+    assert!(scene.world.people[k].health < whole);
+
+    // A long rifle goes through it, and one behind him takes him by the neck.
+    let mut scene = Scene::new(LOUD, vec2(20.0, 44.0), EAST, &[]).arm(5);
+    let k = comes(&mut scene, Kind::Shield, vec2(29.0, 44.0));
+    shoot(&mut scene, k, 1);
+    assert!(scene.world.people[k].health < whole, "{}", scene.world.people[k].health);
+    let mut scene = Scene::new(LOUD, vec2(20.0, 44.0), EAST, &[]);
+    let k = comes(&mut scene, Kind::Shield, vec2(21.1, 44.0));
+    assert!(scene.world.task(0).is_none(), "{:?}", scene.world.task(0));
+    scene.world.people[k].heading = EAST;
+    assert_eq!(scene.world.task(0), Some(Task::Subdue { person: k as u8 }));
+}
+
+#[test]
+fn a_guard_takes_cover_ducks_and_comes_up_to_fire() {
+    // Crates stand in the yard, a few steps from him.
+    let mut scene = Scene::new(LOUD, vec2(53.8, 22.6), NORTH, &[(vec2(56.4, 13.0), -NORTH)]);
+    scene.world.people[1].mind = Mind::Fight { seen: vec2(53.8, 22.6), ago: 0 };
+    let (mut ducked, mut fired) = (0, 0);
+    for _ in 0..900 {
+        scene.world.players[0].as_mut().expect("one plays").health = 100.0;
+        let before = scene.events.len();
+        scene.hold(Input::NONE, 1);
+        let guard = &scene.world.people[1];
+        let at_cover = guard.cover.is_some_and(|cover| cover.distance(guard.pos) < 0.3);
+        if at_cover && guard.low > 0.8 {
+            ducked += 1;
+            let eye = scene.player().eye();
+            assert!(!place().sees(eye, guard.pos.at_height(guard.tall() - 0.15), &scene.world.leaves), "he hides at {:?}", guard.pos);
+        }
+        fired += scene.events[before..].iter().filter(|event| at_cover && matches!(event, Event::Shot { by: None, .. })).count();
+    }
+    assert!(ducked > 60 && fired >= 3, "{ducked} steps down, {fired} shots");
+}
+
+#[test]
+fn a_heavy_at_the_drill_stops_it_and_a_hand_starts_it_again() {
+    let mut scene = Scene::new(LOUD, vec2(3.0, 44.0), EAST, &[]);
+    scene.world.drill.on = true;
+    let k = comes(&mut scene, Kind::Heavy, vec2(48.0, 11.6));
+    scene.world.people[k].mind = Mind::Fight { seen: SAFE + vec2(0.0, 0.7), ago: 100 };
+    scene.hold(Input::NONE, 400);
+    assert_eq!(scene.count(|event| matches!(event, Event::DrillStopped)), 1);
+    assert!(scene.world.drill.jammed);
+    scene.world.people.truncate(1);
+    let player = scene.world.players[0].as_mut().expect("one plays");
+    (player.pos, player.heading) = (SAFE + vec2(0.0, 0.8), NORTH);
+    assert_eq!(scene.world.task(0), Some(Task::Fix));
+    scene.hold(Input::NONE.holding(USE), Task::Fix.takes() + 3);
+    assert!(!scene.world.drill.jammed);
+}
+
+#[test]
+fn those_who_come_throw_a_flash_at_one_who_hides_and_say_so() {
+    // They saw the player go behind a car a moment ago.
+    let hides = |heading: f32| {
+        let mut scene = Scene::new(LOUD, vec2(18.0, 43.1), heading, &[]);
+        scene.world.players[0].as_mut().expect("one plays").crouched = true;
+        let k = comes(&mut scene, Kind::Heavy, vec2(18.0, 34.4));
+        scene.world.people[k].flashes = 1;
+        let mut blind = 0;
+        for _ in 0..300 {
+            scene.hold(Input::NONE, 1);
+            blind = blind.max(scene.player().blind);
+        }
+        assert_eq!(scene.count(|event| matches!(event, Event::Tossed { .. })), 1);
+        assert_eq!(scene.count(|event| matches!(event, Event::Flashed { .. })), 1);
+        assert!(!scene.world.people[k].is_dazed(), "he knew to look away");
+        blind
+    };
+    assert!(hides(NORTH) > 0 || hides(-NORTH) > 0, "one way or the other it is before their eyes");
+    assert!(hides(NORTH) == 0 || hides(-NORTH) == 0, "and who turns from it sees on");
+}

@@ -483,7 +483,7 @@ fn hand(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
     let person = |id: u8| {
         world.people.get(id as usize).map_or("them", |person| match person.kind {
             Kind::Mark => world.page().mark,
-            Kind::Guard | Kind::Heavy => "the guard",
+            Kind::Guard | Kind::Heavy | Kind::Shield => "the guard",
             Kind::Guest | Kind::Clerk => "them",
         })
     };

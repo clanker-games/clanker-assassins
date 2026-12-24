@@ -359,8 +359,12 @@ impl Bot {
         (world.people.iter().enumerate())
             .filter(|(_, person)| person.is_up() && (person.kind.is_armed() || person.kind == Kind::Mark || self.style == Style::Wild))
             .filter(|(_, person)| person.pos.distance(player.pos) < 38.0)
-            .filter(|(_, person)| ground.sees(eye, person.pos.at_height(1.35), &world.leaves))
-            .min_by(|a, b| a.1.pos.distance(player.pos).total_cmp(&b.1.pos.distance(player.pos)))
+            .filter(|(_, person)| ground.sees(eye, person.pos.at_height(person.tall() - 0.45), &world.leaves))
+            // One behind a shield last, unless he is upon them.
+            .min_by(|a, b| {
+                let far = |person: &Person| person.pos.distance(player.pos) + if person.shielded(player.pos) { 8.0 } else { 0.0 };
+                far(a.1).total_cmp(&far(b.1))
+            })
             .map(|(k, _)| k)
     }
 
@@ -372,7 +376,8 @@ impl Bot {
         let far = person.pos.distance(player.pos);
         let wander = 0.10 + 0.012 * far;
         let aside = Vec2::from_angle(player.heading).perpendicular() * (trig::sin_cos(clock).0 * wander);
-        let tall = if person.mind == Mind::Cower { 0.8 } else { 1.3 };
+        // Under a shield, where the feet are.
+        let tall = if person.shielded(player.pos) && far < 14.0 { 0.16 } else { person.tall() - 0.5 };
         let at = (person.pos + aside).at_height(tall + trig::sin_cos(clock * 1.37).0 * wander);
         let way = unit(at - eye);
         let (heading, tilt) = (way.ground().angle(), trig::atan2(way.z, way.ground().length()));
@@ -384,7 +389,15 @@ impl Bot {
         // A shotgun waits until it is of use.
         let gun = player.held().gun();
         let near = gun.pellets == 1 || far < 14.0;
-        if off < 0.05 && self.seen > REACTS && player.aim > 0.8 && near {
+        // Not through one of the staff, nor so near past them.
+        let ahead = Vec2::from_angle(player.heading);
+        let risks = self.style != Style::Wild && world.people.iter().any(|other| {
+            let to = other.pos - player.pos;
+            let along = to.dot(ahead);
+            other.kind.is_bystander() && other.is_up() && along > 0.5 && along < far + 6.0
+                && to.perpendicular().dot(ahead).abs() < 0.45 + 0.03 * along
+        });
+        if off < 0.05 && self.seen > REACTS && player.aim > 0.8 && near && !risks {
             if gun.auto { input.holding(FIRE) } else { self.tap(world, input, FIRE) }
         } else {
             Input { up: !near, ..input }

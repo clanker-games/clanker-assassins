@@ -5,7 +5,7 @@
 use engine::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use crate::gear::{Arm, Gear, MOST_ROCKS, PISTOL, RIFLE, Rounds, thrown};
+use crate::gear::{Arm, Gear, MOST_ROCKS, PISTOL, REVOLVER, RIFLE, Rounds, thrown};
 use crate::minds::{Noise, unit};
 use crate::people::{Kind, Mind, STEP, steps, struck, wrapped};
 use crate::place::{DOOR, Leaf, Place, SAFE, STONES, place};
@@ -20,6 +20,8 @@ const BLAST_HEARD: f32 = 80.0;
 /// ring, after it lands.
 const SMOKES: u32 = steps(0.9);
 const FLASHES: u32 = steps(1.1);
+/// The same for one thrown at the two, who are given the time to turn away.
+const WARNS: u32 = steps(1.8);
 pub const RINGS: u32 = steps(2.0);
 /// How long a phone rings, and a cloud hangs.
 const RINGS_FOR: u32 = steps(24.0);
@@ -36,6 +38,8 @@ pub const FILLS: u8 = 4;
 /// The most there are of each on the floor.
 const MOST_DROPS: usize = 14;
 const MOST_THINGS: usize = 20;
+/// Who has thrown what those who come throw.
+pub const THEIRS: u8 = u8::MAX;
 
 /// Something that flies, or has come to lie somewhere.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -52,6 +56,11 @@ pub struct Thing {
 }
 
 impl Thing {
+    /// A flash that is not one of the two's, and is about to go.
+    pub fn is_theirs(&self) -> bool {
+        self.gear == Gear::Flash && self.by == THEIRS
+    }
+
     pub fn is_ringing(&self) -> bool {
         self.gear == Gear::Ringer && self.still.is_some_and(|since| since >= RINGS)
     }
@@ -169,12 +178,25 @@ impl World {
         let gun = match person.kind {
             Kind::Guard => PISTOL,
             Kind::Heavy => RIFLE,
+            Kind::Shield => REVOLVER,
             _ => return,
         };
         let arm = Arm { gun, clip: Arm::new(gun).clip / 2 + self.rng.range_i32(0, 6) as u16, spare: 0 };
         let turn = self.rng.range_f32(-3.0, 3.0);
         let at = person.pos + Vec2::from_angle(person.heading + 1.1) * 0.75;
         self.lay_gun(arm, at, turn);
+    }
+
+    /// One of those who come throws a flash to where they last saw one of the two.
+    pub fn toss(&mut self, k: usize, to: Vec2, events: &mut Vec<Event>) {
+        let from = self.people[k].pos.at_height(1.8);
+        let way = to - from.ground();
+        // So long in the air that it comes down there.
+        let time = 1.15;
+        let vel = (way * (1.0 / time)).at_height(5.5 * time - 1.6 / time);
+        let at = from.ground();
+        self.put_thing(Thing { gear: Gear::Flash, by: THEIRS, at: from, vel, age: 0, still: None, left: 1 });
+        events.push(Event::Tossed { x: at.x, y: at.y });
     }
 
     pub fn lay_gun(&mut self, arm: Arm, at: Vec2, turn: f32) {
@@ -267,8 +289,8 @@ impl World {
                 events.push(Event::Smoked { x: at.x, y: at.y });
                 false
             }
-            Gear::Flash if thing.age >= FLASHES => {
-                self.flash(thing.at + vec3(0.0, 0.0, 0.3), noises, events);
+            Gear::Flash if thing.age >= if thing.is_theirs() { WARNS } else { FLASHES } => {
+                self.flash(thing.at + vec3(0.0, 0.0, 0.3), thing.by == THEIRS, noises, events);
                 false
             }
             Gear::Ringer => {
@@ -300,13 +322,17 @@ impl World {
     fn strike(&mut self, rock: &Thing, to: Vec3, events: &mut Vec<Event>) -> bool {
         let hit = (self.people.iter().enumerate())
             .filter(|(_, person)| person.is_up())
-            .find_map(|(k, person)| struck(rock.at, to, person.pos, 1.8).map(|(_, head)| (k, head)));
+            .find_map(|(k, person)| struck(rock.at, to, person.pos, person.tall()).map(|(_, head)| (k, head)));
         let Some((k, head)) = hit else {
             return false;
         };
         let from = rock.at.ground() - rock.vel.ground().normalized() * 4.0;
         let person = &mut self.people[k];
-        let helmet = person.kind == Kind::Heavy;
+        if person.shielded(from) {
+            events.push(Event::Blocked { x: person.pos.x, y: person.pos.y });
+            return true;
+        }
+        let helmet = person.kind.is_heavy();
         person.daze(steps(if head && !helmet { 4.5 } else { 1.2 }), from);
         person.stoned = person.stoned.saturating_add(1);
         if person.stoned > 1
@@ -320,14 +346,15 @@ impl World {
         true
     }
 
-    fn flash(&mut self, at: Vec3, noises: &mut Vec<Noise>, events: &mut Vec<Event>) {
+    /// A flash goes off at `at`. Those who threw it know to look away.
+    fn flash(&mut self, at: Vec3, theirs: bool, noises: &mut Vec<Noise>, events: &mut Vec<Event>) {
         let ground = place();
         let here = at.ground();
-        for person in self.people.iter_mut().filter(|person| person.is_up()) {
+        for person in self.people.iter_mut().filter(|person| person.is_up() && !theirs) {
             let far = person.pos.distance(here);
             let aside = wrapped((here - person.pos).angle() - person.heading).abs();
             if far < FLASH && (aside < 1.9 || far < 3.0) && ground.sees(person.eye(), at, &self.leaves) {
-                person.daze(steps(if person.kind == Kind::Heavy { 3.5 } else { 5.0 }), here);
+                person.daze(steps(if person.kind.is_heavy() { 3.5 } else { 5.0 }), here);
             }
         }
         for player in self.players.iter_mut().flatten().filter(|player| player.is_up()) {

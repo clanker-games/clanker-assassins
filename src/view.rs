@@ -7,7 +7,7 @@ use crate::figure::{Hold, Stance, pose};
 use crate::gear::Gear;
 use crate::look::{draw as draw_person, draw_in_hand, draw_slung, held};
 use crate::minds::unit;
-use crate::people::{Mind, wrapped};
+use crate::people::{Kind, Mind, Person, wrapped};
 use crate::place::{DOOR, GLASS_AT, LAMP_AT, M, TIN, WINCH, Place, SAFE, STONES, Stuff, Trim, WALL, place, room, rooms};
 use crate::player::Player;
 use crate::{CANVAS_SIZE, Case, Phase, World};
@@ -384,7 +384,11 @@ fn draw_all(world: &World, seat: usize, d: &mut DrawList, eye: Vec3) {
         }
         let stance = person.stance(clock + k as f32 * 1.7);
         let at = person.pos.at_height(0.0) * M;
-        draw_person(d, &person.dressed(), at, &pose(&stance), held(stance.hold, false), 10 + k as u32);
+        let solid = if person.kind == Kind::Shield && stance.hold != Hold::Nothing { Some("revolver") } else { held(stance.hold, false) };
+        draw_person(d, &person.dressed(), at, &pose(&stance), solid, 10 + k as u32);
+        if person.shield > 0.0 {
+            draw_shield(d, person, 10 + k as u32);
+        }
     }
 
     for trace in &world.traces {
@@ -423,6 +427,20 @@ fn draw_all(world: &World, seat: usize, d: &mut DrawList, eye: Vec3) {
     if let Case::Floor { at } = world.case {
         draw_case(d, at.at_height(0.17), 0.7);
     }
+}
+
+/// The shield of one who has one: upright before them, let down to a side while
+/// something has put them off, and flat beside them once they lie there.
+fn draw_shield(d: &mut DrawList, person: &Person, tag: u32) {
+    let ahead = Vec2::from_angle(person.heading);
+    let left = ahead.perpendicular() * -1.0;
+    let gone = person.fall.min(1.0);
+    let aside = if person.is_dazed() { person.hands / 0.75 } else { 0.0 };
+    let (bob, _) = trig::sin_cos(person.stride * std::f32::consts::TAU * 2.0);
+    let out = ahead * (0.44 - 0.2 * aside + 0.5 * gone) + left * (0.1 + 0.42 * aside + 0.2 * gone);
+    let up = (0.98 - 0.3 * aside + bob * 0.012 * person.speed.min(1.5)) * (1.0 - gone) + 0.05 * gone;
+    let turn = Turn3::about_z(person.heading - 0.9 * aside) * Turn3::about(vec3(0.0, 1.0, 0.0), 0.06 + 1.5 * gone);
+    d.solid("shield", (person.pos + out).at_height(up) * M).orient(turn).tag("shield", tag);
 }
 
 fn draw_player(d: &mut DrawList, world: &World, seat: usize, player: &Player, clock: f32) {

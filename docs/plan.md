@@ -114,6 +114,15 @@ Both are open to a loud page's guards as well.
 
 A loud page has the same tenth more for a pair of whom neither went down.
 
+## Those who come
+
+A loud page is a fight with people who mean to win it (`minds.rs`):
+
+- **Cover.** One who fights looks for something chest high within a few steps that is between them, ducks behind it between bursts, and moves on after three. Whoever waits for him to come up has him; so does whoever goes round.
+- **A shield**, from the third wave, and two from the sixth. It stops what comes from ahead between the shins and the brow, and turns slowly. It gives way to a head shot over it, a shot at the feet, a long rifle, a charge, a flash, a hand from behind, or enough rounds.
+- **A flash**, from one of the others in the later waves, at a player who has gone to ground. "LOOK AWAY" stands over it, and who does sees on.
+- **The drill.** One in two of those who have lost sight of the players makes for it, and a second and a half there stops it. So the store has to be held, not only outlived.
+
 ## The first place
 
 **The Halden Gallery**, a private house of pictures on the quay: a foyer and a great hall with a gallery on either side, where guests may be, and behind them an office, a corridor, a guards' room and a store with a loading dock, where they may not. There is a street before it, a garden on one side and a yard on the other. Two pages:

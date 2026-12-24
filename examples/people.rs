@@ -485,6 +485,21 @@ fn guns(out: &mut String) {
     p.brick(vec3(20.0, -0.4, 9.0), vec3(21.8, 0.4, 10.4), ink('t'));
     p.write("revolver", out);
 
+    // A sheet as tall as a chest is from a knee, bent back at its sides, with a slit of
+    // glass to look through. About its own middle.
+    let mut p = Part::default();
+    p.brick(vec3(-1.6, -21.0, -58.0), vec3(1.6, 21.0, 36.0), ink('s'));
+    p.brick(vec3(-1.6, -21.0, 48.0), vec3(1.6, 21.0, 60.0), ink('s'));
+    p.brick(vec3(-1.2, -21.0, 36.0), vec3(1.0, 21.0, 48.0), ink('t'));
+    for side in [-1.0f32, 1.0] {
+        let (a, b) = (side * 21.0, side * 31.0);
+        p.brick(vec3(-5.6, a.min(b), -56.0), vec3(-2.4, a.max(b), 58.0), ink('r'));
+    }
+    p.brick(vec3(1.6, -14.0, -34.0), vec3(2.4, 14.0, -22.0), ink('h'));
+    p.brick(vec3(1.6, -21.0, 12.0), vec3(2.8, 21.0, 15.0), ink('e'));
+    p.brick(vec3(-7.0, -8.0, 0.0), vec3(-1.6, -5.0, 14.0), ink('e'));
+    p.write("shield", out);
+
     // Two thin tubes one over the other, and a dart's tail behind.
     let mut p = Part::default();
     p.brick(vec3(-4.4, -1.3, -6.0), vec3(0.6, 1.3, 5.0), ink('w'));

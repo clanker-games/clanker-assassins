@@ -299,6 +299,7 @@ pub fn marks(world: &World, camera: &Camera3, d: &mut DrawList) {
             Gear::Ringer if thing.still.is_some_and(|since| since < RINGS) => ("...", DIM),
             Gear::Ringer if thing.is_ringing() => ("RING", GREEN),
             Gear::Charge => ("charge", RED),
+            Gear::Flash if thing.is_theirs() => ("LOOK AWAY", RED),
             Gear::Rounds => ("rounds", AMBER),
             _ => continue,
         };

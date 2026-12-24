@@ -199,6 +199,7 @@ pub const GUNS: [Gun; 8] = [
 
 pub const PISTOL: u8 = 1;
 pub const RIFLE: u8 = 2;
+pub const REVOLVER: u8 = 6;
 /// The guns of each place in a kit, in the order they are offered. No long gun is
 /// one of the choices.
 pub const LONGS: [Option<u8>; 5] = [None, Some(4), Some(RIFLE), Some(3), Some(5)];

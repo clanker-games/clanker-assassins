@@ -83,12 +83,16 @@ pub struct Around<'a> {
     pub clouds: &'a [Cloud],
     /// No call gets out.
     pub jammed: bool,
+    /// Where one stands to stop the drill, while it turns.
+    pub drill: Option<Vec2>,
 }
 
 /// What came of a step of thinking.
 #[derive(Default)]
 pub struct Came {
     pub shots: Vec<Fired>,
+    /// Flashes thrown, by whom and to where.
+    pub tosses: Vec<(usize, Vec2)>,
     /// Those who have just made sure of a player or a body, and where they are.
     pub alerted: Vec<usize>,
     /// Bodies just found, by whom and which.
@@ -205,6 +209,7 @@ pub fn step(people: &mut [Person], around: &Around, rng: &mut Rng) -> Came {
             Mind::Down { .. } => {
                 person.fall = (person.fall + 0.022).min(1.0);
                 person.hands = 0.0;
+                person.low = 0.0;
                 continue;
             }
             Mind::Held { .. } => {
@@ -223,6 +228,7 @@ pub fn step(people: &mut [Person], around: &Around, rng: &mut Rng) -> Came {
         }
         if let Mind::Dazed { from, left, fights } = person.mind {
             person.speed = (person.speed - 0.12).max(0.0);
+            person.low = (person.low - 0.06).max(0.0);
             person.hands = (person.hands + 0.08).min(0.75);
             person.notice = person.notice.map(|sure| (sure - 0.004).max(0.0));
             person.mind = match (left, fights) {
@@ -356,7 +362,7 @@ fn hear(id: usize, person: &mut Person, around: &Around, drawn: &[Option<usize>]
         if noise.alarming {
             person.way.clear();
             person.mind = match person.kind {
-                Kind::Guard | Kind::Heavy => Mind::Check { at: noise.at, left: steps(6.0) },
+                Kind::Guard | Kind::Heavy | Kind::Shield => Mind::Check { at: noise.at, left: steps(6.0) },
                 Kind::Mark => run_off(around.page),
                 _ => scared(person, around),
             };
@@ -390,6 +396,8 @@ fn find_way(person: &mut Person, around: &Around, to: Vec2) {
 
 fn act(id: usize, person: &mut Person, around: &Around, others: &[(Vec2, f32, bool)], rng: &mut Rng, came: &mut Came) {
     if !matches!(person.mind, Mind::Fight { .. }) {
+        person.cover = None;
+        person.low = (person.low - 0.08).max(0.0);
         person.aim = (person.aim - 0.05).max(0.0);
         person.pitch *= 0.9;
         person.calling = None;
@@ -428,7 +436,7 @@ fn act(id: usize, person: &mut Person, around: &Around, others: &[(Vec2, f32, bo
                 person.mind = Mind::Check { at, left: left - 1 };
             }
         }
-        Mind::Fight { seen, ago } => fight(id, person, around, seen, ago, rng, came),
+        Mind::Fight { seen, ago } => fight(id, person, around, (seen, ago), others, rng, came),
         Mind::Flee { to } => {
             find_way(person, around, to);
             if person.go(if person.kind == Kind::Mark { 3.5 } else { 4.2 }) && person.pos.distance(to) < 2.5 {
@@ -525,8 +533,32 @@ fn round_of(person: &Person, around: &Around) -> Option<&'static [crate::people:
     roles.get(usize::from(person.role)).map(|role| role.round)
 }
 
-fn fight(id: usize, person: &mut Person, around: &Around, mut seen: Vec2, mut ago: u32, rng: &mut Rng, came: &mut Came) {
-    let heavy = person.kind == Kind::Heavy;
+/// The nearest place within a few steps of `person` where something low is between
+/// them and an eye at `eye`, that they can fire over at one who stands at `foe`.
+fn cover_from(id: usize, person: &Person, around: &Around, eye: Vec3, foe: Vec3, others: &[(Vec2, f32, bool)]) -> Option<Vec2> {
+    let near = around.place.covers.iter().copied().filter(|spot| {
+        let (far, off) = (spot.distance(person.pos), spot.distance(foe.ground()));
+        far < 7.0 && (4.5..24.0).contains(&off) && off > person.pos.distance(foe.ground()) - 5.0
+    });
+    let mut near: Vec<(f32, Vec2)> = near.map(|spot| (spot.distance(person.pos), spot)).collect();
+    near.sort_by(|a, b| a.0.total_cmp(&b.0));
+    // Few are looked at closely: it is a step of a fight, not a plan.
+    near.into_iter().take(10).map(|(_, spot)| spot).find(|&spot| {
+        hides(around, spot, eye, foe)
+            && !others.iter().enumerate().any(|(k, (at, ..))| k != id && at.distance(spot) < 0.9)
+            && around.place.walks(person.pos, spot)
+    })
+}
+
+fn hides(around: &Around, spot: Vec2, eye: Vec3, foe: Vec3) -> bool {
+    !around.place.sees(eye, spot.at_height(1.02), around.leaves) && around.place.sees(spot.at_height(1.5), foe, around.leaves)
+}
+
+fn fight(
+    id: usize, person: &mut Person, around: &Around, (mut seen, mut ago): (Vec2, u32), others: &[(Vec2, f32, bool)], rng: &mut Rng,
+    came: &mut Came,
+) {
+    let (heavy, shield) = (person.kind.is_heavy(), person.shield > 0.0);
     if around.alarm.is_none() {
         let left = person.calling.unwrap_or(CALL);
         person.calling = Some(if around.jammed { left.max(1) } else { left.saturating_sub(1) });
@@ -551,14 +583,21 @@ fn fight(id: usize, person: &mut Person, around: &Around, mut seen: Vec2, mut ag
         }
     }
     ago = ago.saturating_add(1);
-    // Those who came for them are told where they are now and then.
+    person.seek = person.seek.saturating_sub(1);
+    // Those who came for them are told where they are now and then, and one in two
+    // of those goes for the drill instead.
     if around.page.way == Way::Loud && around.alarm.is_some() && ago > steps(5.0) && (around.tick + id as u32 * 37).is_multiple_of(150) {
         let up = around.players.iter().flatten().filter(known);
         if let Some(player) = up.min_by(|a, b| a.pos.distance(person.pos).total_cmp(&b.pos.distance(person.pos))) {
             seen = player.pos;
         }
+        if let Some(drill) = around.drill.filter(|_| heavy && id.is_multiple_of(2)) {
+            seen = drill;
+        }
     }
     let Some((far, player)) = target else {
+        person.cover = None;
+        person.low = (person.low - 0.06).max(0.0);
         person.aim = (person.aim - 0.03).max(if ago < 180 { 0.6 } else { 0.0 });
         person.burst = 0;
         if ago > steps(if around.alarm.is_some() { 25.0 } else { 9.0 }) && around.page.way == Way::Quiet && !heavy {
@@ -566,11 +605,19 @@ fn fight(id: usize, person: &mut Person, around: &Around, mut seen: Vec2, mut ag
             person.notice = [0.0; 2];
             return;
         }
-        if person.pos.distance(seen) > 1.4 {
+        // Whoever has gone to ground is made to look away.
+        let off = person.pos.distance(seen);
+        if person.flashes > 0 && ago == 80 && (5.0..15.0).contains(&off)
+            && around.place.sees(person.pos.at_height(1.9), (person.pos + (seen - person.pos) * 0.5).at_height(2.1), around.leaves)
+        {
+            person.flashes -= 1;
+            came.tosses.push((id, seen));
+        }
+        if off > if around.drill == Some(seen) { 0.5 } else { 1.4 } {
             // They wait a moment, then go to where they last saw them.
             if ago > 45 {
                 find_way(person, around, seen);
-                person.go(if heavy { 2.5 } else { 2.9 });
+                person.go(if shield { 1.9 } else if heavy { 2.5 } else { 2.9 });
             } else {
                 person.speed = (person.speed - 0.12).max(0.0);
             }
@@ -587,40 +634,81 @@ fn fight(id: usize, person: &mut Person, around: &Around, mut seen: Vec2, mut ag
     person.mind = Mind::Fight { seen, ago };
     let way = player.pos - person.pos;
     let toward = way.angle();
-    // They close in from far off, give ground close by, and step aside between.
-    let phase = (around.tick / 100 + id as u32 * 7) % 4;
     let ahead = way.normalized();
-    let go = if far > if heavy { 9.0 } else { 13.0 } {
-        ahead
-    } else if far < 3.5 {
-        ahead * -1.0
-    } else {
-        match phase {
-            0 => ahead.perpendicular(),
-            2 => ahead.perpendicular() * -1.0,
-            _ => Vec2::ZERO,
-        }
-    };
-    let pace = if go == Vec2::ZERO { 0.0 } else { 1.5 };
-    person.way.clear();
-    person.speed += (pace - person.speed).clamp(-0.1, 0.1);
-    person.pos += go * (person.speed * STEP);
-    person.stride = (person.stride + person.speed * STEP / 1.2).rem_euclid(1.0);
-    person.turn_to(toward, 0.11);
-    person.aim = (person.aim + 0.035).min(1.0);
     let chest = player.pos.at_height(player.tall() * 0.68);
+    // Behind something low, if there is any near and they are not at arm's length.
+    if (around.tick as usize + id).is_multiple_of(8)
+        && person.cover.is_some_and(|cover| far < 3.5 || !hides(around, cover, player.eye(), chest))
+    {
+        person.cover = None;
+        person.seek = 40;
+    }
+    if person.cover.is_none() && person.seek == 0 && !shield && far > 5.0 {
+        person.seek = 70 + (id as u32 * 13) % 40;
+        person.cover = cover_from(id, person, around, player.eye(), chest, others);
+        person.bursts = 3;
+    }
+    person.way.clear();
+    let mut ducks = false;
+    if let Some(cover) = person.cover.filter(|cover| cover.distance(person.pos) > 0.2) {
+        // They run to it, and do not fire on the way.
+        let way = cover - person.pos;
+        person.speed += (3.6 - person.speed).clamp(-0.1, 0.14);
+        person.pos += way.normalized() * (person.speed * STEP).min(way.length());
+        person.stride = (person.stride + person.speed * STEP / 1.5).rem_euclid(1.0);
+        person.turn_to(way.angle(), 0.16);
+        person.aim = (person.aim - 0.04).max(0.2);
+        person.until = person.until.max(10);
+        return;
+    } else if person.cover.is_some() {
+        person.speed = (person.speed - 0.3).max(0.0);
+        ducks = person.burst == 0 && person.until > 26;
+    } else {
+        // In the open they close in from far off, give ground close by, and step
+        // aside between; one with a shield only comes on.
+        let phase = (around.tick / 100 + id as u32 * 7) % 4;
+        let go = if far > if shield { 4.5 } else if heavy { 9.0 } else { 13.0 } {
+            ahead
+        } else if shield {
+            Vec2::ZERO
+        } else if far < 3.5 {
+            ahead * -1.0
+        } else {
+            match phase {
+                0 => ahead.perpendicular(),
+                2 => ahead.perpendicular() * -1.0,
+                _ => Vec2::ZERO,
+            }
+        };
+        let pace = if go == Vec2::ZERO { 0.0 } else { 1.5 };
+        person.speed += (pace - person.speed).clamp(-0.1, 0.1);
+        person.pos += go * (person.speed * STEP);
+        person.stride = (person.stride + person.speed * STEP / 1.2).rem_euclid(1.0);
+    }
+    person.low = (person.low + if ducks { 0.09 } else { -0.09 }).clamp(0.0, 1.0);
+    // A shield is heavy to turn: who goes round it is behind it for a while.
+    person.turn_to(toward, if shield { 0.028 } else { 0.11 });
+    person.aim = (person.aim + 0.035).min(1.0);
     let from = person.pos.at_height(1.48);
     let line = chest - from;
     person.pitch += (trig::atan2(line.z, way.length()) - person.pitch) * 0.2;
     let faces = wrapped(toward - person.heading).abs() < 0.2;
     person.until = person.until.saturating_sub(1);
-    if ease(person.aim) < 0.95 || !faces || person.until > 0 {
+    if ease(person.aim) < 0.95 || !faces || person.until > 0 || person.low > 0.1 {
         return;
     }
     if person.burst == 0 {
-        person.burst = if heavy { rng.range_i32(3, 5) as u8 } else { rng.range_i32(1, 3) as u8 };
+        person.burst = if shield { 1 } else if heavy { rng.range_i32(3, 5) as u8 } else { rng.range_i32(1, 3) as u8 };
     }
     person.burst -= 1;
+    if person.burst == 0 && person.cover.is_some() {
+        // Not for ever in one place.
+        person.bursts = person.bursts.saturating_sub(1);
+        if person.bursts == 0 {
+            person.cover = None;
+            person.seek = steps(4.0);
+        }
+    }
     person.until = match (heavy, person.burst) {
         (true, 0) => rng.range_i32(50, 95) as u32,
         (true, _) => 7,
@@ -634,7 +722,8 @@ fn fight(id: usize, person: &mut Person, around: &Around, mut seen: Vec2, mut ag
     let toward = unit(line);
     let right = ahead.perpendicular();
     let toward = unit(toward + (right * aside).at_height(up));
-    came.shots.push(Fired { person: id, from: from + toward * 0.7, toward, damage: if heavy { 9.0 } else { 12.0 } });
+    let damage = if shield { 14.0 } else if heavy { 10.0 } else { 12.0 };
+    came.shots.push(Fired { person: id, from: from + toward * 0.7, toward, damage });
 }
 
 pub fn unit(a: Vec3) -> Vec3 {

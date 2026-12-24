@@ -26,11 +26,18 @@ pub enum Kind {
     Mark,
     Guest,
     Clerk,
+    /// A heavy behind a shield no shot from ahead goes through but a long rifle's.
+    Shield,
 }
 
 impl Kind {
     pub fn is_armed(self) -> bool {
-        matches!(self, Kind::Guard | Kind::Heavy)
+        matches!(self, Kind::Guard | Kind::Heavy | Kind::Shield)
+    }
+
+    /// One of those who come, in armor.
+    pub fn is_heavy(self) -> bool {
+        matches!(self, Kind::Heavy | Kind::Shield)
     }
 
     /// Someone whose death no page asks for.
@@ -42,6 +49,7 @@ impl Kind {
         match self {
             Kind::Guard => 100.0,
             Kind::Heavy => 170.0,
+            Kind::Shield => 150.0,
             Kind::Mark => 80.0,
             Kind::Guest | Kind::Clerk => 50.0,
         }
@@ -49,7 +57,7 @@ impl Kind {
 
     pub fn hold(self) -> Hold {
         match self {
-            Kind::Guard => Hold::Pistol,
+            Kind::Guard | Kind::Shield => Hold::Pistol,
             Kind::Heavy => Hold::Rifle,
             _ => Hold::Nothing,
         }
@@ -159,7 +167,19 @@ pub struct Person {
     pub stoned: u8,
     /// Dead of what looks like bad luck.
     pub mishap: bool,
+    /// Where they fight from, behind something low, how far down they duck there, how
+    /// many bursts they still fire from it, and steps until they look for another.
+    pub cover: Option<Vec2>,
+    pub low: f32,
+    pub bursts: u8,
+    pub seek: u32,
+    /// Flashes they still have to throw, and what their shield still takes.
+    pub flashes: u8,
+    pub shield: f32,
 }
+
+/// What a shield takes before it goes to pieces.
+pub const SHIELD: f32 = 300.0;
 
 impl Person {
     pub fn new(role: &Role, number: u8) -> Person {
@@ -197,6 +217,12 @@ impl Person {
             lured: 0,
             stoned: 0,
             mishap: false,
+            cover: None,
+            low: 0.0,
+            bursts: 0,
+            seek: 0,
+            flashes: 0,
+            shield: if role.kind == Kind::Shield { SHIELD } else { 0.0 },
         }
     }
 
@@ -242,6 +268,18 @@ impl Person {
         self.burst = 0;
     }
 
+    /// The top of their head, while they stand.
+    pub fn tall(&self) -> f32 {
+        if self.mind == Mind::Cower { 1.2 } else { 1.8 - 0.62 * self.low }
+    }
+
+    /// Whether a shield is between them and what comes from `from`: not from the side
+    /// or behind, nor once something has put them off.
+    pub fn shielded(&self, from: Vec2) -> bool {
+        self.shield > 0.0 && self.is_up() && !self.is_dazed() && !matches!(self.mind, Mind::Held { .. })
+            && wrapped((from - self.pos).angle() - self.heading).abs() < 0.95
+    }
+
     /// A body someone may still find.
     pub fn is_body(&self) -> bool {
         self.is_down() && !self.hidden
@@ -271,7 +309,7 @@ impl Person {
         let of = |looks: &[Look]| looks[self.look as usize % looks.len()];
         match self.kind {
             Kind::Guard => of(&GUARDS),
-            Kind::Heavy => of(&HEAVIES),
+            Kind::Heavy | Kind::Shield => of(&HEAVIES),
             Kind::Mark => of(&MARKS),
             Kind::Guest => of(&GUESTS),
             Kind::Clerk => of(&STAFF),
@@ -279,12 +317,12 @@ impl Person {
     }
 
     pub fn stance(&self, clock: f32) -> Stance {
-        let drawn = self.kind == Kind::Heavy || self.aim > 0.02 || matches!(self.mind, Mind::Fight { .. });
+        let drawn = self.kind.is_heavy() || self.aim > 0.02 || matches!(self.mind, Mind::Fight { .. });
         Stance {
             heading: self.heading,
             stride: self.stride,
             speed: self.speed,
-            crouch: if self.mind == Mind::Cower { 1.0 } else { 0.0 },
+            crouch: if self.mind == Mind::Cower { 1.0 } else { self.low },
             aim: self.aim,
             pitch: self.pitch,
             hold: if drawn && self.fall == 0.0 { self.kind.hold() } else { Hold::Nothing },
