@@ -11,6 +11,20 @@ v0.3, dated today, and commits nothing. -->
 
 ## Look
 
+## Training
+
+## Gameplay
+
+## Alone
+
+## Interface
+
+## Fixes
+
+# v0.2 · 2026-12-24
+
+## Look
+
 - The gallery, the pier and the lodge are furnished: panelled and papered walls, laid floors, beams and lamps overhead, curtains, bookcases, paintings each of its own, a kitchen with its pots and a bar with its bottles.
 - Outside there are stone fronts, awnings and signs, a garden of hedges and ivy, a harbor with a ferry and cranes, and a lodge of logs with snow on its roof and icicles under it.
 - Doors have panels and handles, and a locked one is darker.
