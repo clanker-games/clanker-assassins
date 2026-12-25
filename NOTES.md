@@ -19,9 +19,13 @@ v0.3, dated today, and commits nothing. -->
 
 ## Interface
 
-- The game is called Assassins now, and no longer Clanker Assassins.
-
 ## Fixes
+
+# v0.3 · 2026-12-25
+
+## Interface
+
+- The game is called Assassins now, and no longer Clanker Assassins.
 
 # v0.2 · 2026-12-24
 
