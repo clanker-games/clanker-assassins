@@ -4,7 +4,7 @@
 use engine::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use crate::figure::{Hold, Stance, stride_length};
+use crate::figure::{Body, Hold, Stance, stride_length};
 use crate::look::{GUARDS, GUESTS, HEAVIES, Look, MARKS, Outfit, Paint, STAFF};
 use crate::place::{Leaf, Place, enter};
 use crate::words::Said;
@@ -196,6 +196,8 @@ pub struct Person {
     /// Flashes they still have to throw, and what their shield still takes.
     pub flashes: u8,
     pub shield: f32,
+    /// How they are seen, which no rule reads.
+    pub body: Body,
 }
 
 /// What a shield takes before it goes to pieces.
@@ -255,6 +257,7 @@ impl Person {
             seek: 0,
             flashes: 0,
             shield: if role.kind == Kind::Shield { SHIELD } else { 0.0 },
+            body: Body::new(at.at.at_height(0.0), at.facing, number),
         }
     }
 
@@ -361,7 +364,7 @@ impl Person {
         }
     }
 
-    pub fn stance(&self, clock: f32) -> Stance {
+    pub fn stance(&self) -> Stance {
         let drawn = self.kind.is_heavy() || self.aim > 0.02 || matches!(self.mind, Mind::Fight { .. });
         Stance {
             heading: self.heading,
@@ -371,11 +374,10 @@ impl Person {
             aim: self.aim,
             pitch: self.pitch,
             hold: if drawn && self.fall == 0.0 { self.kind.hold() } else { Hold::Nothing },
-            // One who is hit goes back on their heels for a moment.
-            fall: self.fall.max(f32::from(self.jolt) / f32::from(JOLT) * 0.1),
+            down: self.fall > 0.0,
             onto: self.onto,
+            jolt: f32::from(self.jolt) / f32::from(JOLT),
             hands_up: self.hands,
-            clock,
             ..Stance::STILL
         }
     }

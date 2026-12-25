@@ -29,6 +29,7 @@ use traps::{Trap, Traps};
 use windows::{Climb, Pane};
 
 pub mod belt;
+pub mod bodies;
 pub mod bot;
 pub mod cameras;
 pub mod dark;
@@ -2151,6 +2152,9 @@ impl Game for World {
             }
         }
         self.count_deeds(&events[before..]);
+        if self.phase == Phase::On {
+            self.step_bodies();
+        }
         // What a first player is told on a page waits while they are in a training room.
         for seat in (0..SEATS).filter(|_| self.training.is_none()) {
             let mut told = std::mem::take(&mut self.lessons[seat]);

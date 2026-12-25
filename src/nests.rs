@@ -5,6 +5,7 @@
 use engine::prelude::*;
 use serde::{Deserialize, Serialize};
 
+use crate::figure::{Body, Hold, Stance};
 use crate::minds::unit;
 use crate::pages::Way;
 use crate::people::{steps, struck};
@@ -44,9 +45,34 @@ pub struct Marksman {
     pub idle: u32,
     /// How far down they have gone, 0 to 1.
     pub fall: f32,
+    /// How they are seen, which no rule reads.
+    pub body: Body,
 }
 
 impl Marksman {
+    /// One who has just come out on balcony `k` of those at `nests`, and looks at `at`.
+    pub fn new(k: usize, nests: &[Vec3], at: Vec3, rests: u32) -> Marksman {
+        let nest = nests[k];
+        let body = Body::new(nest, (at - nest).ground().angle(), 9);
+        Marksman { nest: k as u8, health: HEALTH, seat: None, at, sure: 0, rests, idle: 0, fall: 0.0, body }
+    }
+
+    /// How they stand on the balcony at `nest`.
+    pub fn stance(&self, nest: Vec3) -> Stance {
+        let way = self.at - self.from(nest);
+        let up = self.is_up();
+        Stance {
+            heading: way.ground().angle(),
+            pitch: trig::atan2(way.z, way.ground().length()),
+            aim: if up { 1.0 } else { 0.0 },
+            crouch: 0.35,
+            hold: if up { Hold::Rifle } else { Hold::Nothing },
+            down: !up,
+            onto: -1.0,
+            ..Stance::STILL
+        }
+    }
+
     pub fn is_up(&self) -> bool {
         self.fall == 0.0
     }
@@ -85,7 +111,7 @@ impl World {
                 let best = (0..nests.len()).map(|k| (far(nests[k]), k)).filter(|(far, _)| *far < FAR);
                 if let Some((_, k)) = best.min_by(|a, b| a.0.total_cmp(&b.0)) {
                     let at = self.left().next().map_or(Vec3::ZERO, |(_, player)| player.pos.at_height(0.0));
-                    self.marksman = Some(Marksman { nest: k as u8, health: HEALTH, seat: None, at, sure: 0, rests: steps(1.0), idle: 0, fall: 0.0 });
+                    self.marksman = Some(Marksman::new(k, nests, at, steps(1.0)));
                     events.push(Event::Marksman { x: nests[k].x, y: nests[k].y });
                 }
             }

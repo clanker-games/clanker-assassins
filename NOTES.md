@@ -11,6 +11,11 @@ v0.3, dated today, and commits nothing. -->
 
 ## Look
 
+- A foot stays where it comes down as people walk, turn and stop, and no longer slides under them.
+- People crumple and tumble when they go down, no two alike, against the walls and the furniture around them.
+- A body you drag hangs from your hands, its feet trailing over the floor.
+- Guns come up, hands go to work and people duck in one movement, with no jump from one to the next.
+
 ## Training
 
 ## Gameplay

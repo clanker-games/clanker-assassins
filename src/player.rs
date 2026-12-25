@@ -4,7 +4,7 @@
 use engine::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use crate::figure::{Hold, Stance, stride_length};
+use crate::figure::{Body, Hold, Stance, stride_length};
 use crate::gear::{Arm, Gear, Kit, Pouch, runs};
 use crate::look::Outfit;
 use crate::pages::Page;
@@ -217,6 +217,8 @@ pub struct Player {
     /// A tin of rat poison in a pocket.
     pub poison: bool,
     pub fall: f32,
+    /// How they are seen, which no rule reads.
+    pub body: Body,
 }
 
 impl Player {
@@ -271,6 +273,7 @@ impl Player {
             wears: None,
             poison: false,
             fall: 0.0,
+            body: Body::new(pos.at_height(0.0), heading, 0),
         }
     }
 
@@ -286,8 +289,7 @@ impl Player {
     /// Someone who went down: flat for a moment, and then on their knees if they have
     /// a sidearm with a round in it. `still` while they are being seen to.
     pub(crate) fn step_down(&mut self, input: &Input, turns: Vec2, still: bool) {
-        let short = self.arms.iter().position(|arm| !arm.gun().is_long() && arm.clip + arm.spare > 0);
-        let Some(short) = short.filter(|_| self.hurt > KNEELS) else {
+        let Some(short) = self.kneels_with() else {
             self.fall = (self.fall + 0.03).min(1.0);
             self.crouch = 1.0;
             self.vel = Vec2::ZERO;
@@ -303,6 +305,12 @@ impl Player {
         self.step_moves(input, false, input.held(crate::AIM), turns, false);
         let most = if still || self.fall > 0.0 { 0.0 } else { CRAWL };
         self.vel = self.vel.normalized() * self.speed().min(most);
+    }
+
+    /// The sidearm one who is down gets up on their knees with, once they do.
+    fn kneels_with(&self) -> Option<usize> {
+        let short = self.arms.iter().position(|arm| !arm.gun().is_long() && arm.clip + arm.spare > 0);
+        short.filter(|_| self.hurt > KNEELS)
     }
 
     pub fn held(&self) -> &Arm {
@@ -460,28 +468,26 @@ impl Player {
         self.tilt = (self.tilt - f32::from(input.look.1) * turns.y).clamp(-1.1, 0.9);
     }
 
-    pub fn stance(&self, clock: f32) -> Stance {
+    pub fn stance(&self) -> Stance {
         let gun = self.held().gun();
         let throws = self.wind > 0 || self.threw < 22;
-        let ready = self.drawn && self.dragging.is_none() && self.climb.is_none() && self.fall == 0.0 && !throws;
-        let along = if self.speed() > 0.1 { wrapped(self.vel.angle() - self.facing) } else { 0.0 };
+        let down = self.lost || self.down.is_some() && self.kneels_with().is_none();
+        let ready = self.drawn && self.dragging.is_none() && self.climb.is_none() && self.fall == 0.0 && !down && !throws;
         let raised = if self.fired < 30 { self.aim.max(1.0 - self.fired as f32 / 30.0) } else { self.aim };
         Stance {
             heading: self.facing,
             stride: self.stride,
             speed: self.speed(),
-            along: if self.dragging.is_some() { std::f32::consts::PI } else { along },
             crouch: if self.dragging.is_some() { 0.55 } else { self.crouch.max(self.lift() * 1.5) },
             aim: if ready { raised } else { 0.0 },
             pitch: self.tilt,
             hold: if ready { gun.hold } else { Hold::Nothing },
-            fall: self.fall,
-            onto: 1.0,
+            down,
             reach: if self.doing.is_some() || self.climb.is_some() || self.winded > WINDED - 14 || self.dragging.is_some() || self.mend > 0 { 1.0 } else { 0.0 },
             toss: if self.wind > 0 { (self.wind as f32 / 10.0).min(1.0) } else { 1.0 - (self.threw as f32 / 22.0).min(1.0) },
             flung: if self.wind > 0 { 0.0 } else { (self.threw as f32 / 6.0).min(1.0) },
             look: wrapped(self.heading - self.facing).clamp(-1.0, 1.0) * (1.0 - self.aim),
-            clock,
+            climbs: self.climb.is_some(),
             ..Stance::STILL
         }
     }

@@ -1,7 +1,7 @@
 //! Draws the cast as the window does, for pictures of it: `cargo run -q --release
 //! --example shots` writes `out/shots/*.png`.
 
-use assassins::figure::{Hold, Stance, pose};
+use assassins::figure::{Body as Fallen, Hold, Stance, pose};
 use assassins::look::{Body, GUARDS, GUESTS, HEAVIES, Look, MARKS, Outfit, PLAYERS, Paint, STAFF, draw, held};
 use assassins::place::M;
 use assassins::World;
@@ -31,8 +31,20 @@ fn studio(from: Vec3, to: Vec3, angle: f32) -> DrawList {
 fn people(d: &mut DrawList, all: &[One]) {
     for (k, (look, x, y, stance)) in all.iter().enumerate() {
         let quiet = matches!(look.body, Body::Wren | Body::Sable);
-        draw(d, look, vec3(*x, *y, 0.0) * M, &pose(stance), held(stance.hold, quiet), k as u32);
+        draw(d, look, vec3(*x, *y, 0.0) * M, &pose(stance, 0.4 + k as f32), held(stance.hold, quiet), k as u32);
     }
+}
+
+/// One who lies where they fell, on their face, by the body's own fall.
+fn fallen(d: &mut DrawList, look: &Look, x: f32, y: f32, heading: f32) {
+    let at = vec3(x, y, 0.0);
+    let floor = |_: Vec3, to: Vec3, thick: f32| (to.z < thick).then(|| (vec3(to.x, to.y, thick), vec3(0.0, 0.0, 1.0)));
+    let mut body = Fallen::new(at, heading, 0);
+    let stance = Stance { heading, down: true, ..Stance::STILL };
+    for _ in 0..300 {
+        body.step(&stance, at, None, &floor);
+    }
+    draw(d, look, at * M, &body.pose(&stance, at), None, 99);
 }
 
 /// The figure of blocks of the other games: a runner's, standing.
@@ -67,8 +79,7 @@ fn main() {
         let image = gpu.read_back().expect("a frame was drawn");
         image.write_png(format!("out/shots/{name}.png"), 1).expect("the picture is written");
     };
-    let still = Stance { clock: 0.4, ..Stance::STILL };
-    let facing = |heading: f32| Stance { heading, ..still };
+    let facing = |heading: f32| Stance { heading, ..Stance::STILL };
 
     // The two players beside the figure of the other games.
     let mut d = studio(vec3(4.2, 0.4, 1.5), vec3(0.0, 0.0, 0.9), 0.52);
@@ -86,7 +97,7 @@ fn main() {
         let ones: Vec<One> = (all.iter().enumerate())
             .map(|(k, (look, hold))| {
                 let y = (k as f32 - half) * -0.86;
-                (look, 0.0, y, Stance { hold: *hold, clock: k as f32, ..facing(-y * 0.08) })
+                (look, 0.0, y, Stance { hold: *hold, ..facing(-y * 0.08) })
             })
             .collect();
         people(d, &ones);
@@ -118,8 +129,8 @@ fn main() {
         (&PLAYERS[0], 0.0, 1.6, Stance { crouch: 1.0, speed: 1.2, stride: 0.2, hold: Hold::Pistol, aim: 1.0, ..facing(0.4) }),
         (&PLAYERS[1], -0.4, 0.3, Stance { speed: 5.0, stride: 0.12, ..facing(0.3) }),
         (&HEAVIES[1], -0.4, -1.1, Stance { hold: Hold::Rifle, aim: 1.0, ..facing(0.35) }),
-        (&GUARDS[2], 1.0, -0.7, Stance { fall: 1.0, ..facing(0.6) }),
         (&MARKS[1], -0.8, -2.3, Stance { hands_up: 1.0, ..facing(0.5) }),
     ]);
+    fallen(&mut d, &GUARDS[2], 1.0, -0.7, 0.6);
     save("low_3_at_work", d, (2000, 1100));
 }

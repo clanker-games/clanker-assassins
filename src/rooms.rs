@@ -1089,7 +1089,7 @@ const COMERS: Course = Course {
             .at(4.0, 26.0, NORTH)
             .set(|w| {
                 w.waves = 9;
-                w.marksman = Some(Marksman { nest: 0, health: 70.0, seat: None, at: vec3(12.0, 20.0, 0.0), sure: 0, rests: steps(3.0), idle: 0, fall: 0.0 });
+                w.marksman = Some(Marksman::new(0, w.ground().spots.nests, vec3(12.0, 20.0, 0.0), steps(3.0)));
             })
             .points(&[|w| Some(if w.tick / 90 % 2 == 0 { NEST + vec3(0.0, 0.0, 2.1) } else { vec3(21.0, 11.0, 0.6) })]),
     ],

@@ -618,12 +618,11 @@ fn draw_by(world: &World, seat: usize, camera: Camera3, d: &mut DrawList) {
                 heading: (stage.from - stage.to).ground().angle() + side * 0.22,
                 look: side * -0.12,
                 hold: if ready { Hold::Pistol } else { Hold::Nothing },
-                clock: world.tick as f32 / 60.0 + k as f32,
                 ..Stance::STILL
             };
             let at = waiting(world, k) * M;
             // As they would go: the short gun in hand once ready, the long one slung.
-            let (kit, pose) = (world.kit(k), pose(&stance));
+            let (kit, pose) = (world.kit(k), pose(&stance, world.tick as f32 / 60.0 + k as f32));
             let gun = if ready { Some(crate::gear::GUNS[kit.side as usize].solid) } else { None };
             draw_person(d, look, at, &pose, gun, k as u32);
             if let Some(long) = kit.long {
@@ -637,7 +636,6 @@ fn draw_by(world: &World, seat: usize, camera: Camera3, d: &mut DrawList) {
 
 fn draw_all(world: &World, seat: usize, d: &mut DrawList, eye: Vec3) {
     let ground = world.ground();
-    let clock = world.tick as f32 / 60.0;
     // Who cannot be seen from here at all is left out.
     let seen = |at: Vec2, tall: f32| {
         let far = (at.at_height(1.0) - eye).length();
@@ -659,7 +657,7 @@ fn draw_all(world: &World, seat: usize, d: &mut DrawList, eye: Vec3) {
         if far < if other == seat { 0.75 } else { 1.0 } || player.lost {
             continue;
         }
-        draw_player(d, world, other, player, clock);
+        draw_player(d, world, other, player);
     }
     for (k, person) in world.people.iter().enumerate() {
         if person.hidden || person.mind == Mind::Gone {
@@ -671,15 +669,16 @@ fn draw_all(world: &World, seat: usize, d: &mut DrawList, eye: Vec3) {
         if far > 60.0 || face < 0.95 || !seen(person.pos, if person.is_down() { 0.4 } else { 1.8 }) {
             continue;
         }
-        let stance = person.stance(clock + k as f32 * 1.7);
+        let stance = person.stance();
+        let pose = person.body.pose(&stance, person.pos.at_height(0.0));
         let at = person.pos.at_height(0.0) * M;
         let solid = if person.kind == Kind::Shield && stance.hold != Hold::Nothing { Some("revolver") } else { held(stance.hold, false) };
-        draw_person(d, &person.dressed(), at, &pose(&stance), solid, 10 + k as u32);
+        draw_person(d, &person.dressed(), at, &pose, solid, 10 + k as u32);
         if person.shield > 0.0 {
             draw_shield(d, person, 10 + k as u32);
         }
         if person.kind == Kind::Plated {
-            crate::look::draw_plates(d, at, &pose(&stance), 10 + k as u32);
+            crate::look::draw_plates(d, at, &pose, 10 + k as u32);
         }
     }
 
@@ -701,7 +700,7 @@ fn draw_all(world: &World, seat: usize, d: &mut DrawList, eye: Vec3) {
             d.block(trace.to * M, vec3(0.08, 0.08, 0.08) * M, Color::hex(0xc8_b8_a0)).no_shadow();
         }
     }
-    draw_marksman(d, world, clock);
+    draw_marksman(d, world);
     draw_things(d, world, seat, eye);
     let safe = ground.spots.safe;
     if world.drill.on && !world.drill.open {
@@ -773,7 +772,7 @@ fn draw_papers(d: &mut DrawList, world: &World) {
 }
 
 /// The one on the balcony, and the red line to whom they follow.
-fn draw_marksman(d: &mut DrawList, world: &World, clock: f32) {
+fn draw_marksman(d: &mut DrawList, world: &World) {
     let ground = world.ground();
     let Some(man) = &world.marksman else {
         return;
@@ -781,19 +780,9 @@ fn draw_marksman(d: &mut DrawList, world: &World, clock: f32) {
     let nest = ground.spots.nests[usize::from(man.nest)];
     let from = man.from(nest);
     let way = man.at - from;
-    let stance = Stance {
-        heading: way.ground().angle(),
-        pitch: trig::atan2(way.z, way.ground().length()),
-        aim: if man.is_up() { 1.0 } else { 0.0 },
-        crouch: 0.35,
-        hold: if man.is_up() { Hold::Rifle } else { Hold::Nothing },
-        fall: man.fall,
-        onto: -1.0,
-        clock,
-        ..Stance::STILL
-    };
+    let pose = man.body.pose(&man.stance(nest), nest);
     let gun = man.is_up().then_some("long_rifle");
-    draw_person(d, &crate::look::HEAVIES[1], nest * M, &pose(&stance), gun, 9);
+    draw_person(d, &crate::look::HEAVIES[1], nest * M, &pose, gun, 9);
     if man.is_up() && man.seat.is_some() {
         // It ends on whom it is on, and else on what is behind them.
         let far = from + way * if man.sure > 0 { 1.0 } else { 1.4 };
@@ -834,9 +823,9 @@ fn draw_shield(d: &mut DrawList, person: &Person, tag: u32) {
     d.solid("shield", (person.pos + out).at_height(up) * M).orient(turn).tag("shield", tag);
 }
 
-fn draw_player(d: &mut DrawList, world: &World, seat: usize, player: &Player, clock: f32) {
-    let stance = player.stance(clock + seat as f32 * 2.3);
-    let pose = pose(&stance);
+fn draw_player(d: &mut DrawList, world: &World, seat: usize, player: &Player) {
+    let stance = player.stance();
+    let pose = player.body.pose(&stance, player.pos.at_height(player.lift()));
     let at = player.pos.at_height(player.lift()) * M;
     if world.carries(seat).is_some() {
         let ahead = Vec2::from_angle(player.facing);
