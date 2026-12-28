@@ -106,7 +106,7 @@ pub const SPOTS: Spots = Spots {
     safe: SAFE,
     bins: &BINS,
     stones: &STONES,
-    come_in: [vec2(1.6, 58.0), vec2(82.4, 58.0), vec2(1.6, 3.0), vec2(82.4, 3.0)],
+    come_in: [vec2(1.6, 58.0), vec2(82.4, 30.0), vec2(1.6, 3.0), vec2(82.4, 3.0)],
     front: vec2(42.0, 49.4),
     flees: [vec2(34.0, 60.4), vec2(50.0, 60.4)],
     alone: &[
@@ -363,8 +363,9 @@ pub fn build() -> Building {
     for y in [11.8, 14.0, 19.4, 21.6] {
         b.stand([63.6, y, 68.4, y + 0.7], 1.7, Cloth);
     }
-    b.stand([68.8, 31.6, 69.7, 34.0], 0.78, DarkWood);
-    b.stand([64.0, 30.0, 65.0, 32.4], 0.8, Velvet);
+    // Her table is by the wall away from the window.
+    b.stand([62.3, 32.0, 63.2, 34.4], 0.78, DarkWood);
+    b.stand([68.6, 31.4, 69.6, 33.8], 0.8, Velvet);
     b.stand([68.4, 36.4, 69.6, 37.6], 0.9, Crate);
     b.stand([63.0, 36.9, 65.0, 37.5], 1.7, Cloth);
     b.stand([22.4, 36.6, 23.7, 37.7], 2.0, DarkWood);
@@ -404,6 +405,12 @@ pub fn build() -> Building {
         b.stand([x0, y0, x1, y1], 1.3, Brick);
     }
 
+    // What holds the rope, at the edge of the front roof.
+    for x in [55.5, 56.7] {
+        b.stand([x - 0.06, 47.64, x + 0.06, 47.76], 2.55, Pole);
+    }
+    b.solid(vec3(55.44, 47.64, 2.45), vec3(56.76, 47.76, 2.57), Pole);
+
     // The great roof, with a window in it over the way with the lamps.
     let light = [40.8, 23.9, 43.2, 25.5];
     b.base = TOP;
@@ -413,16 +420,11 @@ pub fn build() -> Building {
     b.stand([50.0, 14.0, 53.0, 16.0], 1.4, Brick);
     b.stand([30.0, 31.0, 32.4, 32.4], 1.2, Metal);
     b.stand([52.0, 31.0, 54.4, 32.4], 1.2, Metal);
-    // What holds the rope.
-    for x in [55.5, 56.7] {
-        b.stand([x - 0.06, 37.4, x + 0.06, 37.52], 2.3, Pole);
-    }
-    b.solid(vec3(55.44, 37.4, 2.2), vec3(56.76, 37.52, 2.32), Pole);
     b.base = 0.0;
 
     // Ways up. A drainpipe in the alley and one in front, a scaffold in the court, ladders
     // on the dock's wall and between the roofs, ledges round the first floor, and a rope
-    // from the great roof to the square.
+    // from the front roof to the square.
     b.upright(Grasp::Pipe, vec2(13.85, 21.0), WEST, 0.0, SECOND);
     b.upright(Grasp::Pipe, vec2(34.2, 48.15), SOUTH, 0.0, SECOND);
     b.upright(Grasp::Pipe, vec2(70.15, 44.0), EAST, 0.0, SECOND);
@@ -440,7 +442,8 @@ pub fn build() -> Building {
     b.ledge(vec2(30.0, 30.8), vec2(30.0, 23.4), EAST, FIRST);
     b.ledge(vec2(30.2, 31.0), vec2(53.8, 31.0), NORTH, FIRST);
     b.ledge(vec2(27.0, 10.4), vec2(27.0, 22.2), EAST, FIRST);
-    b.rope(vec3(56.1, 37.6, TOP + 2.2), vec3(64.4, 57.0, 2.35));
+    b.rope(vec3(56.1, 47.85, SECOND + 2.45), vec3(64.4, 57.0, 2.35));
+    b.upright(Grasp::Ladder, vec2(46.0, 38.15), SOUTH, SECOND, TOP);
     // The scaffold: three decks on poles.
     for (up, from) in [(FIRST, 25.0), (SECOND, 26.0)] {
         b.solid(vec3(70.15, from, up - 0.12), vec3(72.3, 36.0, up), Wood);
@@ -450,6 +453,9 @@ pub fn build() -> Building {
             b.stand([x - 0.05, y - 0.05, x + 0.05, y + 0.05], SECOND + 1.0, Pole);
         }
     }
+    // Sheets on its outer side: who waits at the window is not seen from the court.
+    b.solid(vec3(72.3, 25.0, FIRST), vec3(72.4, 33.4, FIRST + 2.3), Cloth);
+    b.solid(vec3(70.2, 24.9, FIRST), vec3(72.4, 25.0, FIRST + 2.3), Cloth);
     b.upright(Grasp::Ladder, vec2(72.35, 34.4), EAST, 0.0, FIRST);
     b.upright(Grasp::Ladder, vec2(71.6, 25.95), NORTH, FIRST, SECOND);
 

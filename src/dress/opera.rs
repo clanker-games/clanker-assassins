@@ -176,12 +176,14 @@ fn first(on: &mut Dresser) {
     for (k, y) in [11.8, 14.0, 19.4, 21.6].into_iter().enumerate() {
         on.over([63.6, y, 68.4, y + 0.7], "costumes", k as u8 % 2, South);
     }
-    on.over([68.8, 31.6, 69.7, 34.0], "sideboard", 0, West);
-    on.hang("mirror", 0, [2.2, 0.08, 1.2], vec2(70.0, 32.8), 0.9, West);
-    on.set("vase", 1, [0.3, 0.3, 0.5], [69.2, 33.7, 0.78], West);
-    on.over([64.0, 30.0, 65.0, 32.4], "sofa", 3, East);
+    on.over([72.3, 25.0, 72.4, 33.4], "velvet", 1, East);
+    on.over([70.2, 24.9, 72.4, 25.0], "velvet", 1, North);
+    on.over([62.3, 32.0, 63.2, 34.4], "sideboard", 0, East);
+    on.hang("mirror", 0, [2.2, 0.08, 1.2], vec2(62.0, 33.2), 0.9, East);
+    on.set("vase", 1, [0.3, 0.3, 0.5], [62.7, 34.1, 0.78], East);
+    on.over([68.6, 31.4, 69.6, 33.8], "sofa", 3, West);
     on.over([63.0, 36.9, 65.0, 37.5], "costumes", 3, North);
-    on.lay("rug", 2, [65.4, 29.6, 68.4, 33.6], 0.02, South);
+    on.lay("rug", 2, [64.6, 29.8, 67.6, 33.8], 0.02, South);
     on.windows("drapes", 0, 70.0, West, &[(28.6, 2.4)]);
     on.over([22.4, 36.6, 23.7, 37.7], "wardrobe", 0, North);
 }

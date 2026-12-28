@@ -22,12 +22,28 @@ const DOORS: Vec3 = vec3(38.4, 46.4, FIRST);
 /// On the gallery at the winch.
 const CRANKS: Vec3 = vec3(24.6, 11.2, FIRST);
 /// On the scaffold's first deck, by the dressing room's window, and out of its light.
-const SILL: Vec3 = vec3(71.0, 28.6, FIRST);
+const SILL: Vec3 = vec3(70.6, 28.6, FIRST);
 const WAITS: Vec3 = vec3(71.2, 31.6, FIRST);
 
 impl Bot {
     pub(super) fn at_the_opera(&mut self, world: &World, player: &Player) -> Input {
+        if let Some(input) = self.puts_away(world, player) {
+            return input;
+        }
         if world.page().shut { self.by_the_window(world, player) } else { self.before_the_curtain(world, player) }
+    }
+
+    /// Whoever lies in the room with them goes into what there is to hide one in.
+    fn puts_away(&mut self, world: &World, player: &Player) -> Option<Input> {
+        let bins = world.ground().spots.bins.iter().map(|bin| bin.on());
+        let bin = bins.min_by(|a, b| a.far(player.at()).total_cmp(&b.far(player.at())))?;
+        if player.dragging.is_some() {
+            return Some(self.work(world, player, bin, bin, |task| matches!(task, Task::Hide { .. })));
+        }
+        let mark = &world.people[0];
+        let lies = mark.is_down() && !mark.hidden && !mark.found && !mark.mishap && mark.dragged.is_none() && world.alarm.is_none();
+        (lies && mark.at().far(player.at()) < 6.0 && matches!(world.ground().room(player.at()), Room::Manager | Room::Dressing))
+            .then(|| self.work(world, player, mark.at(), mark.at(), |task| matches!(task, Task::Grab { .. })))
     }
 
     /// Whether a guard near `spot` would see one there.
@@ -119,7 +135,7 @@ impl Bot {
         }
         let through = |task: Task| matches!(task, Task::Climb { .. } | Task::Force { .. });
         if done {
-            return self.work(world, player, vec3(69.2, 28.6, FIRST), vec2(70.0, 28.6), through);
+            return self.work(world, player, vec3(69.4, 28.6, FIRST), vec2(70.0, 28.6), through);
         }
         let mark = &world.people[0];
         let sits = ground.room(mark.at()) == Room::Dressing && mark.way.is_empty() && mark.wait > 60;

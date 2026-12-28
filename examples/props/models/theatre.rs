@@ -117,15 +117,16 @@ pub fn make(s: &mut Shape, kind: &str, paint: usize, [w, d, h]: [f32; 3]) -> boo
                 }
             });
         }
-        // Folds of velvet from a rod to the floor, a fringe at the foot.
+        // Folds of velvet from a rod to the floor, a fringe at the foot; or a builder's sheet.
         "velvet" => {
+            let [one, two, hem] = [[RED, DEEP, GOLD], [0x4c_78_94, 0x3c_64_80, 0x8c_98_a0]][paint % 2];
             let count = (w / 16.0).round().max(2.0) as usize;
             let step = w / count as f32;
             for k in 0..count {
                 let a = -x + step * k as f32;
                 let near = if k % 2 == 0 { y } else { y * 0.4 };
-                s.sides(vec3(a, -near, 9.0), vec3(a + step, near, h), if k % 2 == 0 { RED } else { DEEP }, 63);
-                s.sides(vec3(a, -near, 0.0), vec3(a + step, near, 9.0), GOLD, 63);
+                s.sides(vec3(a, -near, 9.0), vec3(a + step, near, h), if k % 2 == 0 { one } else { two }, 63);
+                s.sides(vec3(a, -near, 0.0), vec3(a + step, near, 9.0), hem, 63);
             }
         }
         // Swags from one side of the stage's opening to the other.

@@ -12,6 +12,7 @@ use crate::gear::{Gear, Kit, thrown};
 use crate::mate::{Order, Reply};
 use crate::minds::{HEEDS, unit};
 use crate::pages::{Odds, Way};
+use crate::climbs::Grasp;
 use crate::people::{Kind, Mind, Person, shows, wrapped};
 use crate::place::{Ground, Room, Stand};
 use crate::traps::Lamp;
@@ -1007,6 +1008,17 @@ impl Bot {
         if world.done() && !stays {
             if within(world.page().exit, player.pos) && player.pos.distance(post.out) < 1.5 {
                 return Self::turn(world, player, -1.57, 0.0);
+            }
+            // From the opera house over the front roof and down the rope: those who come don't climb.
+            let rope = ground.lines.iter().position(|line| line.kind == Grasp::Rope).filter(|_| player.pos.y < 47.6);
+            if let Some((k, head)) = rope.and_then(|k| Some((k as u8, ground.lines[k].foot?))) {
+                if player.grip.is_some_and(|grip| grip.line == k) {
+                    return Input::NONE;
+                }
+                if player.at().far(head) > 1.0 {
+                    return self.walk(world, player, head, true);
+                }
+                return self.work(world, player, head, ground.lines[usize::from(k)].to, |task| task == Task::Grasp { line: k });
             }
             return self.walk(world, player, post.out, true);
         }

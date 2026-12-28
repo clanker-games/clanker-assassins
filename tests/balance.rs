@@ -17,6 +17,9 @@ const PARTY: u8 = 5;
 const STORM: u8 = 6;
 const PASSAGE: u8 = 7;
 const PAPERS: u8 = 8;
+const CURTAIN: u8 = 9;
+const HOUSE: u8 = 10;
+const GHOST: u8 = 11;
 const SEEDS: u64 = 12;
 /// Ten minutes, in steps: longer than any page takes.
 const LONG: u32 = 60 * 600;
@@ -53,7 +56,7 @@ fn paid(world: &World) -> Result<i32, String> {
 #[test]
 fn two_fill_the_quiet_pages_without_a_soul_the_wiser() {
     // Not every evening: a guard may come by at the wrong moment, as for people.
-    for page in [QUIET, FERRY, PARTY] {
+    for page in [QUIET, FERRY, PARTY, CURTAIN, GHOST] {
         let whole = (1..=SEEDS).filter(|&seed| {
             let came = came(page, seed, [Style::Asked; 2]);
             let tally = came.world.tally;
@@ -71,7 +74,7 @@ fn two_fill_the_quiet_pages_without_a_soul_the_wiser() {
 #[test]
 fn two_fill_the_loud_pages_through_whoever_comes() {
     let (mut downs, mut revived) = (0, 0);
-    for page in [LOUD, FREIGHT, STORM, PAPERS] {
+    for page in [LOUD, FREIGHT, STORM, PAPERS, HOUSE] {
         let mut filled = 0;
         for seed in 1..=SEEDS {
             let came = came(page, seed, [Style::Asked; 2]);
@@ -89,7 +92,7 @@ fn two_fill_the_loud_pages_through_whoever_comes() {
 
 #[test]
 fn shooting_through_a_quiet_page_does_not_fill_it() {
-    for (page, seed) in [QUIET, FERRY, MARRS, PARTY, PASSAGE].into_iter().flat_map(|page| (1..=SEEDS).map(move |seed| (page, seed))) {
+    for (page, seed) in [QUIET, FERRY, MARRS, PARTY, PASSAGE, CURTAIN, GHOST].into_iter().flat_map(|page| (1..=SEEDS).map(move |seed| (page, seed))) {
         let came = came(page, seed, [Style::Wild; 2]);
         assert!(paid(&came.world).is_err(), "page {page}, seed {seed} paid {:?}", paid(&came.world));
     }
@@ -104,7 +107,7 @@ fn both_pay_the_same_at_best_and_take_about_as_long() {
         let steps: u32 = (1..=SEEDS).map(|seed| came(page, seed, [Style::Asked; 2]).world.tally.steps).sum();
         steps as f32 / SEEDS as f32
     };
-    for (quiet, loud) in [(QUIET, LOUD), (FERRY, FREIGHT), (PARTY, STORM), (PASSAGE, FREIGHT), (PASSAGE, PAPERS)] {
+    for (quiet, loud) in [(QUIET, LOUD), (FERRY, FREIGHT), (PARTY, STORM), (PASSAGE, FREIGHT), (PASSAGE, PAPERS), (CURTAIN, HOUSE), (GHOST, HOUSE)] {
         let (quiet, loud) = (time(quiet), time(loud));
         assert!(quiet < loud * 2.0 && loud < quiet * 2.0, "{} s and {} s", quiet / 60.0, loud / 60.0);
     }
@@ -125,7 +128,7 @@ fn each_more_who_die_cost_a_quiet_page_dear_and_the_third_voids_it() {
 
 #[test]
 fn one_alone_can_fill_a_quiet_page() {
-    for page in [QUIET, FERRY, MARRS, PARTY, PASSAGE] {
+    for page in [QUIET, FERRY, MARRS, PARTY, PASSAGE, CURTAIN, GHOST] {
         let filled = (1..=SEEDS).filter(|&seed| paid(&came(page, seed, [Style::Away, Style::Asked]).world).is_ok()).count();
         assert!(filled as u64 * 2 >= SEEDS, "page {page}: {filled} of {SEEDS}");
     }
@@ -149,9 +152,9 @@ fn every_kit_is_of_use_on_its_own_kind_of_page() {
         for (k, (name, _)) in KITS.iter().enumerate() {
             let filled = &filled;
             scope.spawn(move || {
-                let came = [QUIET, LOUD, FERRY, FREIGHT, PARTY, STORM, PASSAGE, PAPERS].map(|page| filled(page, k));
+                let came = [QUIET, LOUD, FERRY, FREIGHT, PARTY, STORM, PASSAGE, PAPERS, CURTAIN, HOUSE].map(|page| filled(page, k));
                 println!("{name}: {came:?} of {RUNS}");
-                for [quiet, loud] in [[came[0], came[1]], [came[2], came[3]], [came[4], came[5]], [came[6], came[7]]] {
+                for [quiet, loud] in [[came[0], came[1]], [came[2], came[3]], [came[4], came[5]], [came[6], came[7]], [came[8], came[9]]] {
                     let own = if k < 3 { quiet } else { loud };
                     assert!(own * 3 >= RUNS * 2, "{name} fills its own {own} times of {RUNS}");
                     // Once in a long while two run in, shoot him and are gone, for a third of the pay.
@@ -172,11 +175,12 @@ fn a_run_comes_to_the_same_world_twice() {
 
 /// A quiet page has other ways in than a hand round a neck: at the gallery the lamp
 /// over the hall and the glass at the bar, at the pier the crane, for whoever takes a
-/// docker's clothes, and the edge of the quay. No one who finds him thinks of murder,
+/// docker's clothes, and the edge of the quay, at the opera the weight over the stage and
+/// the rail of the balcony. No one who finds him thinks of murder,
 /// and that pays.
 #[test]
 fn bad_luck_fills_a_quiet_page_too_and_pays_more() {
-    for page in [QUIET, FERRY, PARTY] {
+    for page in [QUIET, FERRY, PARTY, CURTAIN] {
         let best = total(&pay(&PAGES[page as usize], &Tally::best(&PAGES[page as usize])));
         assert_eq!(best, 110_000);
         for style in [Style::Lamp, Style::Poison] {

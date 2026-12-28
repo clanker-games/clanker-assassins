@@ -394,7 +394,7 @@ const TAKINGS: &[Role] = &[
 
 const MARCHETTI: &[Stop] = &[
     stop_up(42.0, 18.2, 1.4, SOUTH, 26.0),
-    stop_up(67.6, 32.8, 4.0, EAST, 34.0),
+    stop_up(64.0, 33.2, 4.0, WEST, 34.0),
     stop_up(36.6, 31.75, 4.0, NORTH, 16.0),
     stop_up(37.0, 41.9, 4.0, NORTH, 12.0),
 ];
@@ -739,7 +739,7 @@ pub const PAGES: [Page; 12] = [
             "Kill him, drill the safe behind the box",
             "office, and get the case to the van.",
         ],
-        word: "The van stands on the square, a long way round by the doors. The rope from the great roof ends beside it. Those who come do not climb, but the ones across the street see the roofs.",
+        word: "The van stands on the square, a long way round by the doors. The rope from the front roof ends beside it. Those who come do not climb, but the ones across the street see the roofs.",
         talk: ["Count the cash, not the seats.", "Nobody leaves by the front.", "Who is up on the gallery?", "Opera. It pays twice over."],
         roles: TAKINGS,
         extra: role(Kind::Guard, 0, &[stop_up(20.0, 34.0, 8.0, WEST, 14.0), stop_up(24.0, 45.0, 8.0, SOUTH, 14.0)], 0),

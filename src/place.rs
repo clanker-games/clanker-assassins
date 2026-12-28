@@ -1045,7 +1045,8 @@ impl Place {
             return *room;
         }
         let on = self.spots.rooms.iter().find(|(_, on)| is_in(on)).map_or(Room::Street, |(room, _)| *room);
-        if at.z > WALL - 0.4 && on.is_inside() { Room::Roof } else { on }
+        let under = if self.spots.over.is_empty() { WALL } else { FLOOR };
+        if at.z > under - 0.4 && on.is_inside() { Room::Roof } else { on }
     }
 
     pub fn rooms(&self) -> impl Iterator<Item = (Room, Rect)> {

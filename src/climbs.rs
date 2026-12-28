@@ -439,7 +439,7 @@ impl World {
         let under = |person: &Person| {
             let (way, deep) = (person.pos - player.pos, player.z - person.z);
             let far = way.length();
-            person.is_up() && !matches!(person.kind, Kind::Plated) && (1.5..6.5).contains(&deep) && far < 2.6 && (far < 0.6 || way.normalized().dot(ahead) > 0.4)
+            person.is_up() && !matches!(person.kind, Kind::Plated) && (1.5..7.0).contains(&deep) && far < 2.6 && (far < 0.6 || way.normalized().dot(ahead) > 0.4)
                 && ground.floor(person.pos.at_height(player.z)) < person.z + 0.5
                 && ground.sees(player.eye(), person.pos.at_height(player.eye().z), &self.leaves)
                 && ground.sees(person.pos.at_height(player.eye().z), person.chest(), &self.leaves)
