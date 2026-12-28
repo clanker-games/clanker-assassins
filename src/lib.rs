@@ -150,7 +150,7 @@ pub enum Event {
     /// A window's latch gave, and one of the two went through one.
     Forced { x: f32, y: f32 },
     Climbed { by: u8, x: f32, y: f32 },
-    Step { x: f32, y: f32 },
+    Step { by: u8, runs: bool, x: f32, y: f32 },
     /// The hand is on another place of the belt.
     Picks { by: u8 },
     /// One of the two set how their view turns.
@@ -223,7 +223,7 @@ pub enum Event {
     Wave { number: u8 },
     Filled { pay: i32 },
     /// A guard's foot comes down near one of the two.
-    Tread { x: f32, y: f32 },
+    Tread { near: bool, x: f32, y: f32 },
     /// A guard has begun to wonder about something.
     Wondered { x: f32, y: f32 },
     /// A new stamp comes down on the page.
@@ -1485,7 +1485,7 @@ impl World {
             let reach = if pace > 3.6 { 6.5 } else if player.crouched { 0.0 } else { 1.2 };
             if reach > 0.0 {
                 noises.push(Noise::soft(at, reach));
-                events.push(Event::Step { x: at.x, y: at.y });
+                events.push(Event::Step { by: seat as u8, runs: pace > 3.6, x: at.x, y: at.y });
             }
         }
         if let Some(person) = player.dragging {
@@ -2227,6 +2227,9 @@ impl Game for World {
             Event::Picked { .. } | Event::Forced { .. } => "picked",
             Event::Climbed { .. } => "changed",
             Event::DoorOpened { .. } => "door",
+            // One's own shoes, and the other's lower still: they are always about.
+            Event::Step { by, .. } if !own(by) => "step_other",
+            Event::Step { runs: true, .. } => "step_run",
             Event::Step { .. } => "step",
             Event::Changed { .. } => "changed",
             Event::Picks { by } if own(by) => "draw",
@@ -2284,7 +2287,8 @@ impl Game for World {
             Event::Filled { .. } => "filled",
             Event::Stamped => "stamp",
             Event::Wondered { .. } => "wonders",
-            Event::Tread { .. } => "tread",
+            Event::Tread { near: true, .. } => "tread",
+            Event::Tread { .. } => "tread_far",
             Event::Void => "void",
             _ => return None,
         })
@@ -2298,12 +2302,12 @@ impl Game for World {
             | Event::Subdued { x, y, .. }
             | Event::Alerted { x, y, .. }
             | Event::Wondered { x, y }
-            | Event::Tread { x, y }
+            | Event::Tread { x, y, .. }
             | Event::Picked { x, y, .. }
             | Event::Forced { x, y }
             | Event::Climbed { x, y, .. }
             | Event::DoorOpened { x, y }
-            | Event::Step { x, y }
+            | Event::Step { x, y, .. }
             | Event::Changed { x, y, .. }
             | Event::Threw { x, y, .. }
             | Event::Landed { x, y, .. }
