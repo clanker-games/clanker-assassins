@@ -1,6 +1,8 @@
 //! What the two carry does what it says, on the page and in the book: guns, gear, and
 //! the belt that sorts itself.
 
+use assassins::letters::PRINTED;
+use assassins::panel::LEAF;
 use assassins::gear::{Arm, Armor, GEAR as ALL_GEAR, GUNS, Gear, HIDES, KITS, Kit, Pouch, Row, SIDES};
 use assassins::look::Outfit;
 use assassins::minds::SIGHT;
@@ -125,9 +127,9 @@ fn every_gun_and_every_piece_of_gear_has_its_solid_and_its_words() {
     for (k, facts) in ALL_GEAR.iter().enumerate() {
         assert_eq!(facts.gear as usize, k, "the table is in the order of the kinds");
         // It fits on its leaf of the book.
-        assert!(assassins::hud::wrap(facts.says, 20).len() <= 6, "{}", facts.name);
+        assert!(PRINTED.wrap(facts.says, LEAF).len() <= 4, "{}", facts.name);
     }
-    assert!(GUNS.iter().all(|gun| assassins::hud::wrap(gun.says, 20).len() <= 5 && gun.name.len() <= 14));
+    assert!(GUNS.iter().all(|gun| PRINTED.wrap(gun.says, LEAF).len() <= 4 && PRINTED.wide(gun.name) <= 100.0));
 }
 
 #[test]

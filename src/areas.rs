@@ -11,6 +11,7 @@ use engine::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::hud::{BACK, INK, PRINT, RED, say_mid};
+use crate::letters::SAID;
 use crate::look::Outfit;
 use crate::pages::Page;
 use crate::people::{steps, wrapped};
@@ -264,29 +265,29 @@ pub fn draw(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
     }
     // Where no one minds them for their clothes alone, those are what holds it.
     let text = if area == Area::Open && !player.wanted { passes(player).unwrap_or(area.name()) } else { area.name() };
-    let wide = text.len() as f32 * 8.0 + 26.0;
+    let wide = SAID.wide(text) + 27.0;
     let on = Rect::new((320.0 - wide / 2.0).round(), 329.0, wide, 15.0);
     let (back, ink) = if area == Area::Open { (BACK, area.color()) } else { (area.color(), area.ink()) };
     d.rect(Rect::new(on.x - 1.0, on.y - 1.0, on.w + 2.0, on.h + 2.0), Color::rgba(8, 10, 16, 200)).tag("area", 0);
     d.rect(on, back).tag("area", 0);
     area.mark(d, vec2(on.x + 10.0, on.y + 7.5), 5.5);
-    d.text(vec2(on.x + 20.0, on.y + 4.0), text, ink).tag("area", 0);
+    SAID.print(d, vec2(on.x + 20.0, on.y + 4.0), text, ink, "area");
     let y = 313.0;
     if player.wanted {
         return say_mid(d, 320.0, y + 3.0, "They know your face", RED);
     }
     if let Some((next, room)) = world.ahead(seat).filter(|_| !fresh) {
         let text = format!("{} AHEAD: {}", next.name(), room.name());
-        let wide = text.len() as f32 * 8.0 + 24.0;
+        let wide = SAID.wide(&text) + 25.0;
         let on = Rect::new((320.0 - wide / 2.0).round(), y, wide, 13.0);
         d.rect(on, BACK).tag("area", 0);
         next.mark(d, vec2(on.x + 9.0, on.y + 6.5), 5.0);
         let color = if next == Area::Private { Color::hex(0xff_8a_80) } else { next.color() };
-        d.text(vec2(on.x + 19.0, on.y + 3.0), text, color).tag("area", 0);
+        SAID.print(d, vec2(on.x + 19.0, on.y + 3.0), text, color, "area");
     } else if fresh {
-        let wide = area.says().len() as f32 * 8.0 + 8.0;
+        let wide = SAID.wide(area.says()) + 8.0;
         d.rect(Rect::new((320.0 - wide / 2.0).round(), y, wide, 13.0), BACK).tag("area", 0);
-        d.text(vec2((324.0 - wide / 2.0).round(), y + 3.0), area.says(), INK).tag("area", 0);
+        SAID.print(d, vec2((324.0 - wide / 2.0).round(), y + 3.0), area.says(), INK, "area");
     }
 }
 

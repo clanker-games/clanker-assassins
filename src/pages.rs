@@ -385,9 +385,9 @@ const TAKINGS: &[Role] = &[
     role(Kind::Guard, 1, &[stop_up(42.0, 20.4, 1.4, NORTH, 14.0), stop_up(33.6, 18.4, 1.4, NORTH, 12.0)], 0),
     role(Kind::Guard, 0, &[stop_up(24.6, 16.0, 4.0, EAST, 14.0), stop_up(23.4, 24.4, 4.0, SOUTH, 12.0)], 0),
     role(Kind::Guard, 2, &[stop(25.0, 24.6, NORTH, 14.0), stop(25.0, 34.0, NORTH, 12.0)], 0),
+    role(Kind::Guard, 2, &[stop_up(38.0, 31.8, 4.0, NORTH, 14.0), stop_up(48.0, 31.8, 4.0, NORTH, 12.0)], 0),
     role(Kind::Guard, 1, &[stop(36.6, 30.6, NORTH, 13.0), stop(42.0, 36.8, NORTH, 12.0)], 0),
     role(Kind::Guard, 0, &[stop(30.0, 42.0, EAST, 14.0), stop(42.0, 45.6, NORTH, 14.0)], 0),
-    role(Kind::Guard, 2, &[stop_up(38.0, 31.8, 4.0, NORTH, 14.0), stop_up(48.0, 31.8, 4.0, NORTH, 12.0)], 0),
     role(Kind::Clerk, 0, &[stop(65.6, 33.4, NORTH, ALWAYS)], 0),
     role(Kind::Clerk, 1, &[stop(17.4, 17.0, EAST, ALWAYS)], 0),
 ];

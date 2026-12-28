@@ -6,11 +6,15 @@ use engine::prelude::*;
 
 use crate::gear::{Armor, GUNS, Gear, HIDES, Row, STARES, shown};
 use crate::kept::{EVERY, lands};
-use crate::hud::{AMBER, BACK, BLUE, DIM, FADED, GREEN, INK, PAPER, PRINT, RED, STAMP, bar, say, wrap};
+use crate::hud::{AMBER, BACK, BLUE, DIM, FADED, GREEN, INK, PAPER, PRINT, RED, STAMP, bar, say, say_mid};
+use crate::letters::{PRINTED, SAID};
 use crate::pages::Way;
 use crate::player::Player;
 use crate::things::RINGS;
 use crate::{Deeds, NAMES, SEATS, SLOTS, World};
+
+/// How wide a line on the leaf at the right may be.
+pub const LEAF: f32 = 158.0;
 
 /// A small drawing: `#` in the ink, `+` in the second color, `o` in white.
 type Icon = &'static [&'static str];
@@ -220,7 +224,10 @@ fn key(d: &mut DrawList, on: Rect, slot: Act, other: Option<&str>) {
 }
 
 fn frame(d: &mut DrawList, on: Rect, color: Color) {
-    d.rect_outline(on, color).tag("hud", 0);
+    // Four rects: with an outline in it a picture is not drawn at the window's own size.
+    for side in [Rect::new(on.x, on.y, on.w, 1.0), Rect::new(on.x, on.bottom() - 1.0, on.w, 1.0), Rect::new(on.x, on.y + 1.0, 1.0, on.h - 2.0), Rect::new(on.right() - 1.0, on.y + 1.0, 1.0, on.h - 2.0)] {
+        d.rect(side, color).tag("hud", 0);
+    }
 }
 
 /// A button before a line that ends at the right, and one over a square.
@@ -266,7 +273,8 @@ pub fn belt(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
         let (ink, second) = if ready { (INK, second) } else { (Color::hex(0x4a_4a_50), Color::hex(0x4a_4a_50)) };
         draw_icon(d, vec2(on.x + 2.0, on.y + 4.0), icon, ink, second);
         if pouch.gear != Gear::LockGun {
-            d.text(vec2(on.right() - 9.0, on.y + 8.0), pouch.left.to_string(), if ready { INK } else { RED }).tag("hud", 0);
+            let left = pouch.left.to_string();
+            SAID.print(d, vec2(on.right() - 2.0 - SAID.wide(&left), on.y + 8.0), left, if ready { INK } else { RED }, "hud");
         }
         if usize::from(player.pick) == k {
             frame(d, on, AMBER);
@@ -278,7 +286,7 @@ pub fn belt(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
         }
     }
     // What is in hand: the gun with its rounds, and under it the gear.
-    let right = |text: &str| 630.0 - text.len() as f32 * 8.0;
+    let right = |text: &str| 630.0 - SAID.wide(text);
     let arm = player.held();
     let gun = format!("{} {}/{}", arm.gun().name, arm.clip, arm.spare);
     let busy = player.dragging.is_some();
@@ -334,7 +342,7 @@ pub fn throw(world: &World, seat: usize, player: &Player, camera: &Camera3, d: &
             d.triangle(on + vec2(-5.0, -8.0), on + vec2(5.0, -8.0), on, AMBER).tag("mark", 0);
         }
     }
-    say(d, vec2((320.0 - said.len() as f32 * 4.0).round(), 244.0), &said, INK);
+    say_mid(d, 320.0, 244.0, &said, INK);
 }
 
 /// Phones that ring and charges that wait, over the picture.
@@ -349,13 +357,13 @@ pub fn marks(world: &World, camera: &Camera3, d: &mut DrawList) {
             _ => continue,
         };
         if let Some(on) = crate::view::on_canvas(camera, thing.at + vec3(0.0, 0.0, 0.5)) {
-            say(d, vec2((on.x - text.len() as f32 * 4.0).round(), on.y - 8.0), text, color);
+            SAID.say(d, vec2(on.x - SAID.wide(text) / 2.0, on.y - 8.0), text, color, "mark");
         }
     }
     // The card of a training room says it itself.
     if world.jam > 0 && world.training.is_none() {
         let text = format!("NO CALL GETS OUT {}", world.jam / 60 + 1);
-        say(d, vec2((320.0 - text.len() as f32 * 4.0).round(), 32.0), &text, BLUE);
+        say_mid(d, 320.0, 32.0, &text, BLUE);
     }
 }
 
@@ -369,7 +377,7 @@ fn stamps(of: impl Iterator<Item = (&'static str, bool, bool)>, at: Vec2, d: &mu
         if there {
             d.rect(Rect::new(at.x + 2.0, y + 1.0, 5.0, 5.0), STAMP).tag("hud", 0);
         }
-        d.text(vec2(at.x + 14.0, y), name, if new { STAMP } else if there { PRINT } else { FADED }).tag("hud", 0);
+        PRINTED.print(d, vec2(at.x + 14.0, y), name, if new { STAMP } else if there { PRINT } else { FADED }, "hud");
     }
 }
 
@@ -380,7 +388,7 @@ pub fn earned(world: &World, new: u8, since: u32, d: &mut DrawList) {
     d.rect(Rect::new(x, 22.0, wide, 96.0), PAPER).tag("hud", 0);
     d.rect(Rect::new(x + wide - 3.0, 22.0, 3.0, 96.0), Color::hex(0x8a_2a_24)).tag("hud", 0);
     let has = world.stamps[usize::from(world.page)];
-    d.text(vec2(x + 10.0, 32.0), if new == 0 { "STAMPS" } else { "STAMPED" }, FADED).tag("hud", 0);
+    PRINTED.print(d, vec2(x + 10.0, 32.0), if new == 0 { "STAMPS" } else { "STAMPED" }, FADED, "hud");
     let down = |k: usize| new & ((1u8 << k) - 1);
     let feats = world.page().feats.iter().enumerate().map(|(k, feat)| {
         let fresh = new >> k & 1 == 1;
@@ -400,7 +408,7 @@ pub fn deeds(world: &World, d: &mut DrawList) {
     let shown = |d: &mut DrawList, k: usize, line: f32, text: &str, color: Color| {
         // Each column ends where its name does.
         let end = x + if here.len() > 1 { 124.0 + k as f32 * 44.0 } else { 168.0 };
-        d.text(vec2(end - text.len() as f32 * 8.0, y + line), text, color).tag("hud", 0);
+        PRINTED.print(d, vec2(end - PRINTED.wide(text), y + line), text, color, "hud");
     };
     for (k, &seat) in here.iter().enumerate() {
         shown(d, k, 10.0, NAMES[seat], PRINT);
@@ -415,7 +423,7 @@ pub fn deeds(world: &World, d: &mut DrawList) {
     ];
     for (row, (name, of)) in rows.into_iter().enumerate() {
         let line = 28.0 + row as f32 * 14.0;
-        d.text(vec2(x + 10.0, y + line), name, FADED).tag("hud", 0);
+        PRINTED.print(d, vec2(x + 10.0, y + line), name, FADED, "hud");
         for (k, &seat) in here.iter().enumerate() {
             shown(d, k, line, &of(&world.deeds[seat]), STAMP);
         }
@@ -427,7 +435,7 @@ pub fn kit(world: &World, seat: usize, d: &mut DrawList) {
     d.rect(Rect::new(x + 4.0, 26.0, wide, 268.0), Color::rgba(0, 0, 0, 90)).tag("hud", 0);
     d.rect(Rect::new(x, 22.0, wide, 268.0), PAPER).tag("hud", 0);
     d.rect(Rect::new(x + wide - 3.0, 22.0, 3.0, 268.0), Color::hex(0x8a_2a_24)).tag("hud", 0);
-    d.text(vec2(x + 10.0, 32.0), "WHAT YOU TAKE", FADED).tag("hud", 0);
+    PRINTED.print(d, vec2(x + 10.0, 32.0), "WHAT YOU TAKE", FADED, "hud");
     let (kit, look, row) = (world.kit(seat), world.looks[seat], world.rows[seat]);
     let gun = |gun: u8| GUNS[gun as usize].name;
     let turns = world.turns[seat];
@@ -448,11 +456,11 @@ pub fn kit(world: &World, seat: usize, d: &mut DrawList) {
         let here = which == row;
         if here {
             d.rect(Rect::new(x + 6.0, y - 3.0, wide - 14.0, 13.0), Color::hex(0xc0_b0_8c)).tag("hud", 0);
-            d.text(vec2(x + wide - 18.0, y), ">", STAMP).tag("hud", 0);
-            d.text(vec2(x + 47.0, y), "<", STAMP).tag("hud", 0);
+            PRINTED.print(d, vec2(x + wide - 18.0, y), ">", STAMP, "hud");
+            PRINTED.print(d, vec2(x + 47.0, y), "<", STAMP, "hud");
         }
-        d.text(vec2(x + 10.0, y), name, FADED).tag("hud", 0);
-        d.text(vec2(x + 56.0, y), value, if here { STAMP } else { PRINT }).tag("hud", 0);
+        PRINTED.print(d, vec2(x + 10.0, y), name, FADED, "hud");
+        PRINTED.print(d, vec2(x + 56.0, y), value, if here { STAMP } else { PRINT }, "hud");
         y += 14.0;
         if which == Row::Kit {
             d.rect(Rect::new(x + 10.0, y - 4.0, wide - 22.0, 1.0), FADED).tag("hud", 0);
@@ -482,7 +490,7 @@ pub fn kit(world: &World, seat: usize, d: &mut DrawList) {
             _ => 0,
         };
         if much > 0 {
-            d.text(vec2(x + 62.0, at + 8.0), format!("x {much}"), PRINT).tag("hud", 0);
+            PRINTED.print(d, vec2(x + 62.0, at + 8.0), format!("x {much}"), PRINT, "hud");
         }
         at += 27.0;
     }
@@ -491,11 +499,11 @@ pub fn kit(world: &World, seat: usize, d: &mut DrawList) {
         let of = usize::from(world.page);
         stamps(world.page().feats.iter().enumerate().map(|(k, feat)| (feat.name(), world.stamps[of] >> k & 1 == 1, false)), vec2(x + 10.0, at + 14.0), d);
         let all: u32 = world.stamps.iter().map(|stamps| stamps.count_ones()).sum();
-        d.text(vec2(x + 10.0, at), format!("STAMPS {all} of {EVERY}"), FADED).tag("hud", 0);
+        PRINTED.print(d, vec2(x + 10.0, at), format!("STAMPS {all} of {EVERY}"), FADED, "hud");
     }
-    for text in wrap(kit.says(row), 20).into_iter().filter(|_| !of_page) {
-        d.text(vec2(x + 10.0, at), text, PRINT).tag("hud", 0);
-        at += 10.0;
+    for text in PRINTED.wrap(kit.says(row), LEAF).into_iter().filter(|_| !of_page) {
+        PRINTED.print(d, vec2(x + 10.0, at), text, PRINT, "hud");
+        at += PRINTED.pitch;
     }
     // What it all weighs: a guest shows it, and a runner feels it.
     let bulk = kit.bulk();
@@ -508,7 +516,7 @@ pub fn kit(world: &World, seat: usize, d: &mut DrawList) {
         (false, _) if bulk < 13 => ("Slows you a little.", AMBER),
         (false, _) => ("Heavy going.", RED),
     };
-    d.text(vec2(x + 10.0, 256.0), if quiet { "SHOWS" } else { "WEIGHS" }, FADED).tag("hud", 0);
+    PRINTED.print(d, vec2(x + 10.0, 256.0), if quiet { "SHOWS" } else { "WEIGHS" }, FADED, "hud");
     for k in 0..16u8 {
         let on = Rect::new(x + 62.0 + f32::from(k) * 6.0, 256.0, 5.0, 7.0);
         d.rect(on, if k < bulk { color } else { Color::hex(0xb8_aa_8c) }).tag("hud", 0);
@@ -519,6 +527,6 @@ pub fn kit(world: &World, seat: usize, d: &mut DrawList) {
         AMBER => 0x8a_5a_10,
         _ => 0x9a_2a_24,
     });
-    d.text(vec2(x + 10.0, 271.0), says, dark).tag("hud", 0);
+    PRINTED.print(d, vec2(x + 10.0, 271.0), says, dark, "hud");
     debug_assert!(seat < SEATS && Armor::ALL.contains(&kit.armor));
 }

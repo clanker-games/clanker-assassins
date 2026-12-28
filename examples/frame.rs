@@ -26,9 +26,13 @@ fn main() {
     let assets = Assets::of::<World>().expect("the assets load");
     let (device, queue) = headless().expect("a GPU, or one made of software");
     let mut gpu = Renderer::new(&device, &queue, gpu::FORMAT, assets);
+    // What is flat is drawn at the window's own size there (`WINDOW_DRAW_MAX`).
+    let quarters = (size.0 * 4 / World::CANVAS_SIZE.0).max(4);
+    let d = d.scaled(quarters).unwrap_or_else(|| panic!("no window can enlarge {:?}", d.first_unscaled().map(|command| &command.op)));
+    let canvas = (World::CANVAS_SIZE.0 * quarters / 4, World::CANVAS_SIZE.1 * quarters / 4);
     let parts = split(&d).unwrap_or_else(|why| panic!("the CPU draws it: {why}"));
     let mut encoder = device.create_command_encoder(&Default::default());
-    gpu.draw(&mut encoder, &parts, assets, World::CANVAS_SIZE, size, 4);
+    gpu.draw(&mut encoder, &parts, assets, canvas, size, 4);
     queue.submit([encoder.finish()]);
     gpu.read_back().expect("a frame was drawn").write_png(&args[2], 1).expect("the picture is written");
 }

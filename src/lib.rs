@@ -44,9 +44,11 @@ pub mod gear;
 pub mod hud;
 pub mod kept;
 pub mod lessons;
+pub mod letters;
 pub mod lodge;
 pub mod look;
 pub mod mate;
+pub mod menu;
 pub mod minds;
 pub mod nests;
 pub mod opera;
@@ -2130,6 +2132,7 @@ impl Game for World {
     /// What is written over the scene is drawn at the window's own size.
     const WINDOW_DRAW_MAX: (u32, u32) = (1920, 1080);
     const GPU_SCENE: bool = true;
+    const MENU: MenuLook = menu::LOOK;
     const LOOK: bool = true;
     /// For the wheel.
     const KEYS: bool = true;
@@ -2327,6 +2330,10 @@ impl Game for World {
     fn draw_seat(&self, seat: u32, d: &mut DrawList) {
         view::draw(self, seat as usize, d);
         hud::draw(self, seat as usize, d);
+    }
+
+    fn draw_menu(&self, _seat: u32, menu: &MenuView, d: &mut DrawList) {
+        menu::draw(self, menu, d);
     }
 
     /// As a page is begun, with the kits it was begun with, and as it is over.

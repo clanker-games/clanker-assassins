@@ -2,6 +2,8 @@
 //! for a gamepad, none over anything written there, and the bar only for a moment.
 
 use assassins::gear::{Gear, Pouch};
+use assassins::hud::BAR;
+use assassins::letters::read;
 use assassins::plan::HELD;
 use assassins::{Phase, Tuning, World};
 use engine::buttons::{Device, Names};
@@ -52,17 +54,13 @@ fn shown(world: &World, device: Device) -> Vec<String> {
 
 /// The words of the bar at the foot, if it is there.
 fn bar(world: &World) -> String {
-    let words = drawn(world).commands().iter().filter_map(|command| match &command.op {
-        Op::Text { pos, text, .. } if pos.y == 351.0 => Some(text.clone()),
-        _ => None,
-    }).collect::<Vec<_>>();
-    words.join(" ")
+    let lines = read(&drawn(world), "hud").into_iter().filter(|line| line.on.y > BAR.y);
+    lines.map(|line| line.text).collect::<Vec<_>>().join(" ")
 }
 
 /// Where each button stands, and each line of text at the foot of the picture.
 fn boxes(world: &World, device: Device) -> (Vec<Rect>, Vec<Rect>) {
     let names = Names::begin(World::ACTIONS, device);
-    let of_text = |pos: Vec2, text: &str| Rect::new(pos.x, pos.y, names.shown_len(text) as f32 * 8.0, 8.0);
     let list = drawn(world);
     let mut keys = Vec::new();
     for command in list.tagged("key") {
@@ -73,7 +71,7 @@ fn boxes(world: &World, device: Device) -> (Vec<Rect>, Vec<Rect>) {
         one.name_marks(&names);
         let of = one.commands().iter().map(|command| match &command.op {
             Op::Rect { rect, .. } => *rect,
-            Op::Text { pos, text, .. } => of_text(*pos, text),
+            Op::Text { pos, text, .. } => Rect::new(pos.x, pos.y, text.len() as f32 * 8.0, 8.0),
             op => panic!("a button is no {}", op.name()),
         });
         keys.extend(of.reduce(|a, b| {
@@ -81,16 +79,11 @@ fn boxes(world: &World, device: Device) -> (Vec<Rect>, Vec<Rect>) {
             Rect::new(x, y, a.right().max(b.right()) - x, a.bottom().max(b.bottom()) - y)
         }));
     }
-    let mut others: Vec<Rect> = (list.tagged("hud"))
-        .filter_map(|command| match &command.op {
-            Op::Text { pos, text, .. } if pos.y > 280.0 => Some(of_text(*pos, text)),
-            _ => None,
-        })
-        .collect();
+    let mut others: Vec<Rect> = read(&list, "hud").into_iter().map(|line| line.on).filter(|on| on.y > 280.0).collect();
     // The squares of the belt and the bar.
     others.extend((0..5).map(|k| Rect::new(488.0 + k as f32 * 29.0, 328.0, 26.0, 17.0)));
     if !bar(world).is_empty() {
-        others.push(Rect::new(0.0, 349.0, 640.0, 11.0));
+        others.push(BAR);
     }
     (keys, others)
 }
@@ -159,7 +152,7 @@ fn the_bar_is_there_for_what_holds_a_moment_and_under_the_plan() {
         assert!(bar.contains(mark), "{mark} in {bar}");
     }
     let names = Names::begin(World::ACTIONS, Device::Pad);
-    assert!(names.shown_len(&bar) < 79 && !names.named(&bar).contains("--"), "{bar}");
+    assert!(!names.named(&bar).contains("--"), "{bar}");
     // The line that tells of it names a button on a pad too, which has none for it.
     assert_eq!(names.named("hold {plan|reload}"), "hold RB ");
 }

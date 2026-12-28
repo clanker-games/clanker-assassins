@@ -35,12 +35,16 @@ v0.3, dated today, and commits nothing. -->
 - Three contracts there. Curtain Call is quiet and its man goes all over the house, Full House is loud with a safe and a rope down to the van, and Ghost Light is a locked house at night that is best entered from the roofs.
 - The gallery, the pier and the lodge have ways up too: a drainpipe to the gallery's back roof, ladders to the customs shed and the cable house, and a window in each of those roofs to drop through.
 - At the lodge you can hang under the wall of the terrace, over the valley. Whoever leans on that wall can be pulled over it.
-- The plan has a sheet for each floor. Look up or down while you hold it to turn to the next one, and yellow marks show where you can climb.
+- The plan has a sheet for each floor. Look up or down while you hold it to turn to the next one, and small teal marks show where you can climb.
 
 ## Alone
 
 ## Interface
 
+- Everything is written in smooth letters now, larger and easier to read: narrow and bold like a film poster, in place of the pixel ones. The lit signs on the buildings match.
+- The pause menu is a sheet of the contract book.
+- Every button is named on a yellow key, and the pay for a contract lies in one column.
+- Lines, numbers and icons are sharp at your window's own size during a contract, and no longer only in the book.
 - A sign at the bottom of the screen shows whether you may be where you are, for the clothes you wear: PUBLIC is a green circle, STAFF ONLY a yellow sign with an exclamation mark, PRIVATE a red one with a bar. Where you may not be, a yellow or red line goes round the screen too.
 - Doors and gates carry the same signs, so you see it before you walk in. The map shows all three kinds of room.
 - Each gun and piece of gear shows its own button above it, with a little mouse beside the gun in hand. A gamepad shows its own buttons there.

@@ -1,6 +1,7 @@
 //! The third place: the wall over the valley, the guns on the ridge over which no one
 //! hears a thing, and a helicopter that has to come.
 
+use assassins::letters::read;
 use assassins::fires::BURNS;
 use assassins::gear::{Arm, PISTOL, RIFLE};
 use assassins::lodge::{CAR, LEDGE, PAD, PAPERS};
@@ -361,7 +362,7 @@ fn one_is_told_what_the_name_wears_and_where_they_were_last() {
         let mut list = DrawList::new();
         world.draw(&mut list);
         list.check_scenes().expect("it can be drawn");
-        format!("{list:?}")
+        read(&list, "hud").into_iter().map(|line| line.text).collect::<Vec<_>>().join("\n")
     };
     assert!(texts(&world).contains("lilac coat, in the dining room?"));
     let mark = &mut world.people[0];
