@@ -4,7 +4,8 @@
 use engine::prelude::*;
 
 use crate::areas::Area;
-use crate::hud::{say, wrap};
+use crate::hud::say;
+use crate::letters::{PRINTED, SMALL};
 use crate::pages::Way;
 use crate::people::Kind;
 use crate::place::{Room, Stuff};
@@ -76,7 +77,7 @@ pub fn draw(world: &World, seat: usize, d: &mut DrawList) {
         crate::place::Ground::Lodge => "KESTREL LODGE",
         crate::place::Ground::Room(_) => world.page().name,
     };
-    d.text(vec2(from.x, all.y + 7.0), title, PRINT).tag("plan", 0);
+    PRINTED.print(d, vec2(from.x, all.y + 7.0), title, PRINT, "plan");
 
     // The rooms, outermost first, in the color of who may be there as one is dressed.
     let player = world.player(seat);
@@ -113,17 +114,17 @@ pub fn draw(world: &World, seat: usize, d: &mut DrawList) {
     // Their names, where there is room for them.
     for (room, over) in &rooms {
         let name = room.name().trim_start_matches("the ");
-        let letters = ((over.w * scale - 6.0) / 8.0) as usize;
-        let lines = wrap(name, letters.max(1));
-        let fits = lines.iter().all(|line| line.len() <= letters) && lines.len() as f32 * 9.0 < over.h * scale - 4.0;
+        let free = over.w * scale - 6.0;
+        let lines = SMALL.wrap(name, free);
+        let fits = lines.iter().all(|line| SMALL.wide(line) <= free) && lines.len() as f32 * 10.0 < over.h * scale - 4.0;
         // What is inside another may cover its middle.
         if !fits || ground.room(over.center()) != *room {
             continue;
         }
         let middle = on(over.center());
         for (k, line) in lines.iter().enumerate() {
-            let y = middle.y + (k as f32 - lines.len() as f32 / 2.0) * 9.0;
-            d.text(vec2((middle.x - line.len() as f32 * 4.0).round(), y.round()), line, FADED).tag("plan", 0);
+            let y = middle.y + (k as f32 - lines.len() as f32 / 2.0) * 10.0 + 1.5;
+            SMALL.print(d, vec2(middle.x - SMALL.wide(line) / 2.0, y), line, FADED, "plan");
         }
     }
 
@@ -189,7 +190,7 @@ pub fn draw(world: &World, seat: usize, d: &mut DrawList) {
                 if person.kind == Kind::Mark {
                     // Where they were, and are no more for sure.
                     spot(d, on(person.last), 5.0, Color::hex(0xd8_90_84));
-                    d.text(on(person.last) + vec2(5.0, -3.0), "?", RED).tag("plan", 0);
+                    SMALL.print(d, on(person.last) + vec2(5.0, -3.0), "?", RED, "plan");
                 }
                 continue;
             }
@@ -215,7 +216,7 @@ pub fn draw(world: &World, seat: usize, d: &mut DrawList) {
     let mut y = all.y + 22.0;
     let mut line = |d: &mut DrawList, text: &str, sign: &dyn Fn(&mut DrawList, Vec2)| {
         sign(d, vec2(x + 4.0, y + 4.0));
-        d.text(vec2(x + 14.0, y), text, PRINT).tag("plan", 0);
+        PRINTED.print(d, vec2(x + 14.0, y), text, PRINT, "plan");
         y += 14.0;
     };
     for (k, _) in world.left() {
@@ -226,7 +227,7 @@ pub fn draw(world: &World, seat: usize, d: &mut DrawList) {
     if world.phase == Phase::On {
         line(d, "was last there", &|d, at| {
             spot(d, at, 5.0, Color::hex(0xd8_90_84));
-            d.text(at + vec2(2.0, -3.0), "?", RED).tag("plan", 0);
+            SMALL.print(d, at + vec2(2.0, -3.0), "?", RED, "plan");
         });
     }
     line(d, "a guard seen", &|d, at| arrow(d, at, -std::f32::consts::FRAC_PI_2, 3.5, AMBER));

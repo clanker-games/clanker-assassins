@@ -42,6 +42,7 @@ pub mod gear;
 pub mod hud;
 pub mod kept;
 pub mod lessons;
+pub mod letters;
 pub mod lodge;
 pub mod look;
 pub mod mate;
