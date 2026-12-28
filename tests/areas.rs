@@ -2,6 +2,7 @@
 //! found, each kind is told by its shape and its words and not by its color alone.
 
 use assassins::areas::{Area, Stood};
+use assassins::letters::read;
 use assassins::look::Outfit;
 use assassins::pages::PAGES;
 use assassins::place::{Ground, Room, place};
@@ -25,7 +26,7 @@ fn stands(page: u8, at: Vec2, heading: f32, wears: Option<Outfit>) -> World {
 fn written(world: &World) -> Vec<String> {
     let mut d = DrawList::new();
     world.draw(&mut d);
-    d.tagged("area").filter_map(|command| if let Op::Text { text, .. } = &command.op { Some(text.clone()) } else { None }).collect()
+    read(&d, "area").into_iter().map(|line| line.text).collect()
 }
 
 const HALL: Vec2 = vec2(30.0, 14.0);
@@ -163,6 +164,6 @@ fn the_plan_has_all_three_and_says_which_is_which() {
     world.plans[0] = HELD;
     let mut d = DrawList::new();
     world.draw(&mut d);
-    let has = |words: &str| d.tagged("plan").any(|command| matches!(&command.op, Op::Text { text, .. } if text == words));
+    let has = |words: &str| read(&d, "plan").iter().any(|line| line.text == words);
     assert!(has("public") && has("staff only") && has("private"));
 }

@@ -16,7 +16,6 @@ import sys
 import uharfbuzz as hb
 from fontTools.pens.basePen import BasePen
 from fontTools.ttLib import TTFont
-from fontTools.varLib.instancer import instantiateVariableFont
 from shapely.geometry import MultiPolygon, Polygon
 from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
@@ -26,17 +25,14 @@ FONTS = ROOT / "scripts/letters"
 OUT = ROOT / "src/letters"
 # How far a line is from its curve at the most, in ems: a tenth of a pixel in a window of
 # 1920 by 1080.
-OFF = 0.002
+OFF = 0.003
 # How much fatter the shade is, in ems: a pixel of the canvas.
 FAT = 0.085
 
-# The file, its font, the weight of one that has several, and what it is for.
+# The file, and its font.
 FACES = [
-    ("figtree_semi", "Figtree.ttf", 600),
-    ("figtree_bold", "Figtree.ttf", 700),
-    ("barlow", "BarlowSemiCondensed-SemiBold.ttf", None),
-    ("barlow_title", "BarlowCondensed-Bold.ttf", None),
-    ("courier", "CourierPrime-Bold.ttf", None),
+    ("barlow", "BarlowSemiCondensed-SemiBold.ttf"),
+    ("barlow_title", "BarlowCondensed-Bold.ttf"),
 ]
 
 
@@ -110,7 +106,7 @@ def shade(pieces, em):
     for shape, turn in zip(shapes, turns):
         if turn != solid:
             ink = ink.difference(shape)
-    fat = ink.buffer(FAT * em, quad_segs=3).simplify(0.012 * em)
+    fat = ink.buffer(FAT * em, quad_segs=3).simplify(0.02 * em)
     out = []
     for part in fat.geoms if isinstance(fat, MultiPolygon) else [fat]:
         part = orient(part)
@@ -119,10 +115,8 @@ def shade(pieces, em):
     return joined(out)
 
 
-def face(name, file, weight):
+def face(name, file):
     font = TTFont(FONTS / file)
-    if weight:
-        font = instantiateVariableFont(font, {"wght": weight})
     glyphs, names, em = font.getGlyphSet(), font.getBestCmap(), font["head"].unitsPerEm
     letters = []
     for code in range(32, 127):
@@ -131,8 +125,6 @@ def face(name, file, weight):
         letters.append((code, round(glyphs[names[code]].width), joined(pen.done), shade(pen.done, em)))
     # How much nearer two letters stand than their widths say.
     shaper = hb.Font(hb.Face((FONTS / file).read_bytes()))
-    if weight:
-        shaper.set_variations({"wght": weight})
 
     def wide(text):
         run = hb.Buffer()

@@ -1,4 +1,12 @@
-Copyright 2015 The Courier Prime Project Authors (https://github.com/quoteunquoteapps/CourierPrime).
+# Credits
+
+The game is written in Barlow, by the Barlow Project Authors:
+Barlow Semi Condensed SemiBold and Barlow Condensed Bold, their letters taken as
+outlines into src/letters. https://github.com/jpt/barlow
+
+The fonts and those outlines are under this license:
+
+Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

@@ -28,6 +28,10 @@ v0.3, dated today, and commits nothing. -->
 
 ## Interface
 
+- Everything is written in smooth letters now, larger and easier to read: narrow and bold like a film poster, in place of the pixel ones. The lit signs on the buildings match.
+- The pause menu is a sheet of the contract book.
+- Every button is named on a yellow key, and the pay for a contract lies in one column.
+- Lines, numbers and icons are sharp at your window's own size during a contract, and no longer only in the book.
 - A sign at the bottom of the screen shows whether you may be where you are, for the clothes you wear: PUBLIC is a green circle, STAFF ONLY a yellow sign with an exclamation mark, PRIVATE a red one with a bar. Where you may not be, a yellow or red line goes round the screen too.
 - Doors and gates carry the same signs, so you see it before you walk in. The map shows all three kinds of room.
 - Each gun and piece of gear shows its own button above it, with a little mouse beside the gun in hand. A gamepad shows its own buttons there.

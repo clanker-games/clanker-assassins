@@ -8,7 +8,7 @@
 
 use engine::prelude::*;
 
-use crate::hud::{AMBER, BAR, DIM, FADED, GREEN, INK, PAPER, PRINT, RED, ROOM, STAMP, both, say, say_big, say_mid, sheet};
+use crate::hud::{AMBER, BAR, DIM, FADED, GREEN, INK, PAPER, PRINT, RED, ROOM, STAMP, both, say_big, say_mid, sheet};
 use crate::letters::{DIM_KEYS, HUGE, Hand, PRINTED, SAID, TITLE, foot};
 use crate::pages::DRILL;
 use crate::people::steps;
@@ -271,7 +271,7 @@ pub fn arrow(world: &World, player: &Player, camera: &Camera3, written: &[Rect],
     point(d, tip, toward, 13.0, GREEN);
     let x = (tip.x - wide / 2.0).clamp(4.0, 636.0 - wide).round();
     let y = if seen.is_some() { tip.y - 28.0 } else { tip.y + 14.0 };
-    say(d, vec2(x, y), &text, GREEN);
+    SAID.say(d, vec2(x, y), &text, GREEN, "mark");
 }
 
 /// The sheet once a room is gone through.

@@ -165,7 +165,7 @@ fn book(world: &World, seat: usize, ready: [bool; 2], d: &mut DrawList) {
         Hint::key("<>", if at_page { "turn the page" } else { "change it" }),
         Hint::key("{swap}", if theirs { "Sable's kit" } else { "outfit" }),
         Hint::key("{reload}", if theirs { "Sable's color" } else if world.rows[seat] == Row::Mouse { "up is down" } else { "color" }),
-        Hint::key("{plan}", "the plan"),
+        Hint::key("hold {plan|reload}", "the plan"),
         Hint::key(buttons::A, if ready[seat] { "wait" } else { "ready" }),
     ];
     foot(d, BAR, &hints);
@@ -273,12 +273,13 @@ fn over(world: &World, why: Option<&str>, paid: i32, d: &mut DrawList) {
     } else {
         for (what, much) in pay_on(page, &world.tally, world.odds) {
             PRINTED.print(d, vec2(28.0, y), what, if much == 0 { FADED } else { PRINT }, "hud");
-            PRINTED.print(d, vec2(28.0, y + 11.0), dollars(much), STAMP, "hud");
-            y += 25.0;
+            let much = dollars(much);
+            PRINTED.print(d, vec2(28.0 + ROOM - PRINTED.wide(&much), y), much, STAMP, "hud");
+            y += 15.0;
         }
     }
     let seconds = world.tally.steps / 60;
-    PRINTED.print(d, vec2(28.0, 214.0), format!("In {}:{:02}", seconds / 60, seconds % 60), FADED, "hud");
+    PRINTED.print(d, vec2(28.0, 211.0), format!("In {}:{:02}", seconds / 60, seconds % 60), FADED, "hud");
     TITLE.print(d, vec2(28.0, 226.0), dollars(paid), PRINT, "hud");
     foot(d, BAR, &[Hint::key(buttons::A, "back to the book"), Hint::key("{reload}", "the same page again"), Hint::key("{use}", "training")]);
 }
@@ -322,15 +323,16 @@ fn on(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
     eyes(world, seat, player, d);
     asked(world, player, d);
     gauges(world, seat, player, d);
-    crate::areas::draw(world, seat, player, d);
-    if world.plans[seat] < crate::plan::HELD {
-        // The foot of the plan is written where it is.
+    // The plan is over most of it, and its foot is written where the belt and the sign are.
+    let clear = world.plans[seat] < crate::plan::HELD;
+    if clear {
+        crate::areas::draw(world, seat, player, d);
         crate::panel::belt(world, seat, player, d);
     }
     crate::panel::marks(world, &camera, d);
     crate::panel::throw(world, seat, player, &camera, d);
     hand(world, seat, player, d);
-    if let Some(line) = crate::lessons::line(world, seat).filter(|_| world.training.is_none()) {
+    if let Some(line) = crate::lessons::line(world, seat).filter(|_| world.training.is_none() && clear) {
         let wide = SAID.wide(&line);
         d.rect(Rect::new((316.0 - wide / 2.0).round(), 263.0, wide + 8.0, 13.0), BACK).tag("hud", 0);
         say(d, vec2((320.0 - wide / 2.0).round(), 266.0), &line, GREEN);
@@ -523,7 +525,7 @@ fn marks(world: &World, seat: usize, player: &Player, camera: &Camera3, d: &mut 
         let line = Rect::new((on.x - wide / 2.0).min(636.0 - wide).max(4.0).round(), (on.y - 9.0).min(300.0).round(), wide, 8.0);
         if !written.iter().any(|other| other.overlaps(line)) {
             written.push(line);
-            say(d, vec2(line.x, line.y), words, color);
+            SAID.say(d, vec2(line.x, line.y), words, color, "mark");
         }
     }
     let mut pin = |at: Vec3, text: &str, color: Color, small: bool| {
@@ -548,7 +550,7 @@ fn marks(world: &World, seat: usize, player: &Player, camera: &Camera3, d: &mut 
                 line.y = other.y - 10.0;
             }
             written.push(line);
-            say(d, vec2(line.x, line.y), text, color);
+            SAID.say(d, vec2(line.x, line.y), text, color, "mark");
         }
     };
     // Not the name of one who stands beside them.

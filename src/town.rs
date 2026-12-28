@@ -150,8 +150,13 @@ impl Upper {
 /// Words in lit letters `tall` meters high with their foot at `at`, to be read from
 /// the south, or from the north when `back`.
 fn sign(d: &mut DrawList, words: &str, at: Vec3, tall: f32, back: bool) {
-    let step = tall * 6.0 / 7.0;
-    for (k, letter) in words.chars().enumerate() {
+    // Each as wide as it is, in shares of its height.
+    let wide = |letter: char| if matches!(letter, 'I' | ' ') { 0.4 } else { 0.76 };
+    let long: f32 = words.chars().map(wide).sum();
+    let mut from = -long / 2.0;
+    for letter in words.chars() {
+        let aside = (from + wide(letter) / 2.0) * tall;
+        from += wide(letter);
         let name = match letter {
             'H' => "letter_h",
             'A' => "letter_a",
@@ -167,7 +172,6 @@ fn sign(d: &mut DrawList, words: &str, at: Vec3, tall: f32, back: bool) {
             'T' => "letter_t",
             _ => continue,
         };
-        let aside = (k as f32 - (words.len() as f32 - 1.0) / 2.0) * step;
         let (aside, turn) = if back { (-aside, std::f32::consts::PI) } else { (aside, 0.0) };
         d.solid(name, (at + vec3(aside, 0.0, 0.0)) * M).scale(tall).turn(turn).no_shadow().shine(0.85);
     }

@@ -3,7 +3,7 @@
 
 mod pupil;
 
-use assassins::hud::{wrap, wrap_marks};
+use assassins::letters::{PRINTED, SAID, TITLE, read};
 use assassins::place::{Ground, place};
 use assassins::pages::PAGES;
 use assassins::school::{APART, LINES, NARROW, WIDE};
@@ -205,11 +205,8 @@ fn the_card_and_the_list_have_room_for_what_they_say() {
     let mut names = Vec::new();
     for course in &COURSES {
         let name = course.page.name;
-        assert!(name.len() <= 18, "{name}");
-        for text in wrap(course.teaches, NARROW) {
-            assert!(text.len() <= NARROW, "{name}: {text}");
-        }
-        assert!(wrap(course.teaches, NARROW).len() <= 7, "{name}: {}", course.teaches);
+        assert!(TITLE.wide(name) <= 230.0, "{name}");
+        assert!(PRINTED.wrap(course.teaches, NARROW).len() <= 6, "{name}: {}", course.teaches);
         names.push(name);
         for scene in course.scenes {
             names.push(scene.lesson.name);
@@ -218,7 +215,7 @@ fn the_card_and_the_list_have_room_for_what_they_say() {
                 names.push(step.name);
                 // What to do first, and in few words; then what is good to know.
                 let (does, tip) = step.text.split_once(APART).unwrap_or((step.text, ""));
-                let (does, tip) = (wrap_marks(does, WIDE), wrap_marks(tip, WIDE));
+                let (does, tip) = (SAID.wrap(does, WIDE), SAID.wrap(tip, WIDE));
                 assert!(does.len() <= 3 && does.len() + tip.len() <= LINES, "{}: {} and {} lines", step.name, does.len(), tip.len());
             }
         }
@@ -288,7 +285,7 @@ fn a_friend_is_waited_for_and_told_so() {
     let says = |world: &World, seat: u32, words: &str| {
         let mut d = DrawList::new();
         world.draw_seat(seat, &mut d);
-        d.commands().iter().any(|command| matches!(&command.op, Op::Text { text, .. } if text.contains(words)))
+        read(&d, "hud").iter().any(|line| line.text.contains(words))
     };
     assert!(says(&world, 0, "Waiting for Sable") && says(&world, 1, "Wren is ready"));
     both(&mut world, [Input::NONE, A]);
@@ -323,7 +320,7 @@ fn the_book_and_a_page_gone_wrong_say_where_training_is() {
     press(&mut world, Input::NONE);
     let mut d = DrawList::new();
     world.draw(&mut d);
-    assert!(d.commands().iter().any(|command| matches!(&command.op, Op::Text { text, scale: 2, .. } if text == "TRAINING")));
+    assert!(read(&d, "hud").iter().any(|line| line.text == "TRAINING" && line.on.h > 14.0));
     press(&mut world, A);
     for _ in 0..200 {
         world.step_players(&[Input { start: true, ..Input::NONE }, Input::AWAY], &mut Vec::new());

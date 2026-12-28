@@ -17,9 +17,6 @@ use crate::World;
 
 mod barlow;
 mod barlow_title;
-mod courier;
-mod figtree_bold;
-mod figtree_semi;
 
 pub struct Letter {
     /// From this letter to the next, in the font's units.
@@ -66,39 +63,13 @@ const fn hand(face: &'static Face, size: f32, middle: f32, pitch: f32) -> Hand {
     Hand { face, size, middle, pitch }
 }
 
-// While the owner picks: `LETTERS=2 cargo run ...`.
-const PICK: u8 = match option_env!("LETTERS") {
-    Some(pick) => pick.as_bytes()[0] - b'0',
-    None => 2,
-};
-
-/// Over the scene.
-pub const SAID: Hand = match PICK {
-    1 => hand(&figtree_semi::FACE, 11.5, 3.5, 12.5),
-    _ => hand(&barlow::FACE, 13.0, 3.5, 12.5),
-};
-/// On paper.
-pub const PRINTED: Hand = match PICK {
-    1 => hand(&figtree_semi::FACE, 11.5, 3.5, 12.5),
-    3 => hand(&courier::FACE, 12.4, 3.5, 10.6),
-    _ => hand(&barlow::FACE, 13.0, 3.5, 12.5),
-};
+/// Over the scene, and on paper.
+pub const SAID: Hand = hand(&barlow::FACE, 13.0, 3.5, 12.5);
+pub const PRINTED: Hand = SAID;
 /// The small print of the plan.
-pub const SMALL: Hand = match PICK {
-    1 => hand(&figtree_semi::FACE, 10.0, 3.5, 12.5),
-    3 => hand(&courier::FACE, 11.5, 3.5, 11.0),
-    _ => hand(&barlow::FACE, 11.5, 3.5, 12.5),
-};
-pub const TITLE: Hand = match PICK {
-    1 => hand(&figtree_bold::FACE, 21.0, 7.0, 24.0),
-    3 => hand(&courier::FACE, 25.0, 7.0, 24.0),
-    _ => hand(&barlow_title::FACE, 25.0, 7.0, 24.0),
-};
-pub const HUGE: Hand = match PICK {
-    1 => hand(&figtree_bold::FACE, 31.0, 10.5, 34.0),
-    3 => hand(&courier::FACE, 36.0, 10.5, 34.0),
-    _ => hand(&barlow_title::FACE, 36.0, 10.5, 34.0),
-};
+pub const SMALL: Hand = hand(&barlow::FACE, 11.5, 3.5, 12.0);
+pub const TITLE: Hand = hand(&barlow_title::FACE, 25.0, 7.0, 24.0);
+pub const HUGE: Hand = hand(&barlow_title::FACE, 36.0, 10.5, 34.0);
 
 /// How the buttons in a line look: the key, and the name on it.
 #[derive(Clone, Copy)]
@@ -215,11 +186,6 @@ impl Hand {
             // A small mouse with that side lit says more than `LMB` does.
             d.round_rect(Rect::new(x, top - 3.0, wide, 13.0), 2.0, Color::hex(0x3c_38_34)).tag("cap", 0);
             d.button(vec2(x + (wide / 2.0).floor(), top), mark, &MOUSE).tag(tag.0, tag.1);
-        } else if option_env!("MOCK").is_some() {
-            d.round_rect(Rect::new(x, top - 2.5, wide, 12.0), 2.0, keys.cap).tag("cap", 0);
-            let names = buttons::Names::begin(World::ACTIONS, Device::Keyboard);
-            let name = names.named(mark).trim().to_string();
-            self::SAID.print(d, vec2(x + wide / 2.0 - SAID.wide(&name) / 2.0, top), name, keys.letter, "mock");
         } else {
             d.round_rect(Rect::new(x, top - 2.5, wide, 12.0), 2.0, keys.cap).tag("cap", 0);
             let name = Look { color: keys.letter, edge: Color::rgba(0, 0, 0, 0), ..MOUSE };
@@ -298,7 +264,8 @@ pub fn foot(d: &mut DrawList, band: Rect, hints: &[Hint]) {
     }
     d.rect(band, Color::hex(0x1a_1c_2c)).tag("hud", 0);
     let mut x = band.x + 6.0;
-    let y = band.y + (band.h - 7.0) / 2.0;
+    // A little over its middle, for the tails.
+    let y = band.y + (band.h - 7.0) / 2.0 - 0.5;
     for hint in hints {
         if let Some(key) = hint.key {
             // `hold {start}`: the word before a key is no key.

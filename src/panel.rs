@@ -357,7 +357,7 @@ pub fn marks(world: &World, camera: &Camera3, d: &mut DrawList) {
             _ => continue,
         };
         if let Some(on) = crate::view::on_canvas(camera, thing.at + vec3(0.0, 0.0, 0.5)) {
-            say_mid(d, on.x, on.y - 8.0, text, color);
+            SAID.say(d, vec2(on.x - SAID.wide(text) / 2.0, on.y - 8.0), text, color, "mark");
         }
     }
     // The card of a training room says it itself.
