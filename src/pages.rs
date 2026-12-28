@@ -7,11 +7,11 @@ use std::f32::consts::{FRAC_PI_2, PI};
 use engine::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use crate::people::{Kind, Role, Stop, steps, stop};
+use crate::people::{Kind, Role, Stop, steps, stop, stop_up};
 use crate::gallery::{CAR, VAN};
 use crate::fires::Papers;
 use crate::kept::{Feat, STAMPS};
-use crate::{lodge, pier};
+use crate::{lodge, opera, pier};
 use crate::place::Ground;
 
 const NORTH: f32 = -FRAC_PI_2;
@@ -48,6 +48,8 @@ pub struct Page {
     pub extra: Role,
     pub starts: [(Vec2, f32); 2],
     pub exit: Rect,
+    /// How high the floor is there.
+    pub exit_up: f32,
     pub exit_name: &'static str,
     /// Where the mark runs when afraid: out in the street they are away, and inside
     /// they hide there.
@@ -340,12 +342,81 @@ const STORM: &[Role] = &[
     role(Kind::Clerk, 1, &[stop(12.2, 15.0, EAST, ALWAYS)], 0),
 ];
 
+const QUADE: &[Stop] = &[
+    stop_up(42.0, 18.2, 1.4, SOUTH, 15.0),
+    stop_up(37.0, 41.9, 4.0, NORTH, 13.0),
+    stop_up(42.0, 50.3, 4.0, SOUTH, 16.0),
+    stop_up(17.5, 26.8, 4.0, WEST, 30.0),
+    stop_up(29.3, 28.0, 4.0, EAST, 14.0),
+];
+
+/// Before the curtain: Quade, his minder, six guards, four who work there and seven who
+/// came early.
+const CURTAIN: &[Role] = &[
+    role(Kind::Mark, 10, QUADE, 1),
+    Role { kind: Kind::Guard, look: 0, round: QUADE, from: 1, minds: Some(0) },
+    role(Kind::Guard, 1, &[stop(39.0, 45.0, SOUTH, 22.0), stop(50.0, 41.6, WEST, 12.0), stop(26.6, 42.2, EAST, 12.0)], 0),
+    role(Kind::Guard, 2, &[stop_up(31.0, 44.4, 4.0, EAST, 14.0), stop_up(54.0, 41.4, 4.0, WEST, 14.0)], 0),
+    role(Kind::Guard, 0, &[stop(42.0, 36.6, NORTH, 14.0), stop(27.2, 30.6, NORTH, 11.0), stop(56.8, 30.6, NORTH, 11.0)], 0),
+    role(Kind::Guard, 1, &[stop(24.8, 19.2, EAST, 12.0), stop(42.0, 11.7, EAST, 9.0), stop(59.0, 17.8, WEST, 12.0), stop(60.6, 24.4, SOUTH, 9.0)], 0),
+    role(Kind::Guard, 2, &[stop_up(59.6, 12.4, 4.0, WEST, 12.0), stop_up(59.2, 24.2, 4.0, SOUTH, 10.0), stop_up(64.0, 27.0, 4.0, EAST, 9.0)], 1),
+    role(Kind::Guard, 0, &[stop(24.4, 7.4, WEST, 9.0), stop(48.0, 7.8, EAST, 9.0), stop(76.8, 11.2, SOUTH, 9.0), stop(77.4, 37.0, SOUTH, 9.0)], 0),
+    role(Kind::Clerk, 0, &[stop(42.0, 39.0, SOUTH, ALWAYS)], 0),
+    role(Kind::Clerk, 1, &[stop_up(43.4, 39.6, 4.0, SOUTH, ALWAYS)], 0),
+    role(Kind::Clerk, 0, &[stop(17.4, 16.6, EAST, 24.0), stop(19.6, 12.6, NORTH, 14.0)], 0),
+    role(Kind::Clerk, 1, &[stop(65.8, 15.6, NORTH, 26.0), stop(65.0, 20.4, WEST, 14.0)], 0),
+    role(Kind::Guest, 0, &[stop(30.4, 45.0, EAST, 40.0), stop(33.4, 40.0, SOUTH, 16.0)], 0),
+    role(Kind::Guest, 1, &[stop(31.8, 45.0, WEST, 40.0), stop(24.8, 40.2, SOUTH, 18.0)], 0),
+    role(Kind::Guest, 3, &[stop(54.0, 44.8, WEST, 26.0), stop(42.0, 33.9, NORTH, 26.0)], 0),
+    role(Kind::Guest, 4, &[stop_up(52.4, 44.3, 4.0, SOUTH, 26.0), stop_up(46.4, 42.2, 4.0, NORTH, 16.0)], 0),
+    role(Kind::Guest, 5, &[stop_up(56.0, 42.1, 4.0, SOUTH, 24.0), stop_up(53.4, 45.6, 4.0, WEST, 18.0)], 0),
+    role(Kind::Guest, 2, &[stop_up(46.0, 31.8, 4.0, NORTH, 30.0), stop_up(50.0, 40.4, 4.0, WEST, 18.0)], 0),
+    role(Kind::Guest, 0, &[stop(36.0, 52.4, SOUTH, 20.0), stop(48.4, 52.4, WEST, 20.0)], 0),
+];
+
+const KESSEL: &[Stop] = &[stop(19.4, 25.6, WEST, 24.0), stop(17.4, 33.8, NORTH, 16.0), stop(24.9, 36.8, NORTH, 9.0)];
+
+/// After the last night of the season: Kessel, nine of his own, and two of the house.
+const TAKINGS: &[Role] = &[
+    role(Kind::Mark, 11, KESSEL, 0),
+    Role { kind: Kind::Guard, look: 1, round: KESSEL, from: 0, minds: Some(0) },
+    role(Kind::Guard, 0, &[stop(34.0, 12.0, NORTH, 16.0), stop(26.8, 19.0, EAST, 12.0)], 0),
+    role(Kind::Guard, 2, &[stop(58.6, 13.4, WEST, 14.0), stop(48.6, 11.8, WEST, 12.0)], 0),
+    role(Kind::Guard, 1, &[stop_up(42.0, 20.4, 1.4, NORTH, 14.0), stop_up(33.6, 18.4, 1.4, NORTH, 12.0)], 0),
+    role(Kind::Guard, 0, &[stop_up(24.6, 16.0, 4.0, EAST, 14.0), stop_up(23.4, 24.4, 4.0, SOUTH, 12.0)], 0),
+    role(Kind::Guard, 2, &[stop(25.0, 24.6, NORTH, 14.0), stop(25.0, 34.0, NORTH, 12.0)], 0),
+    role(Kind::Guard, 2, &[stop_up(38.0, 31.8, 4.0, NORTH, 14.0), stop_up(48.0, 31.8, 4.0, NORTH, 12.0)], 0),
+    role(Kind::Guard, 1, &[stop(36.6, 30.6, NORTH, 13.0), stop(42.0, 36.8, NORTH, 12.0)], 0),
+    role(Kind::Guard, 0, &[stop(30.0, 42.0, EAST, 14.0), stop(42.0, 45.6, NORTH, 14.0)], 0),
+    role(Kind::Clerk, 0, &[stop(65.6, 33.4, NORTH, ALWAYS)], 0),
+    role(Kind::Clerk, 1, &[stop(17.4, 17.0, EAST, ALWAYS)], 0),
+];
+
+const MARCHETTI: &[Stop] = &[
+    stop_up(42.0, 18.2, 1.4, SOUTH, 26.0),
+    stop_up(64.0, 33.2, 4.0, WEST, 34.0),
+    stop_up(36.6, 31.75, 4.0, NORTH, 16.0),
+    stop_up(37.0, 41.9, 4.0, NORTH, 12.0),
+];
+
+/// The house shut for the night: Marchetti, who will not go home, six guards and a porter.
+const GHOST: &[Role] = &[
+    role(Kind::Mark, 12, MARCHETTI, 3),
+    role(Kind::Guard, 0, &[stop(31.4, 42.2, EAST, 12.0), stop(53.4, 42.2, WEST, 12.0)], 0),
+    role(Kind::Guard, 1, &[stop(42.0, 36.6, NORTH, 14.0), stop(27.2, 30.6, NORTH, 12.0), stop(56.8, 30.6, NORTH, 12.0)], 0),
+    role(Kind::Guard, 2, &[stop(24.8, 19.2, EAST, 12.0), stop(42.0, 11.7, EAST, 10.0), stop(59.0, 17.8, WEST, 12.0)], 0),
+    role(Kind::Guard, 0, &[stop_up(31.0, 44.4, 4.0, EAST, 14.0), stop_up(54.0, 41.4, 4.0, WEST, 14.0)], 0),
+    role(Kind::Guard, 1, &[stop_up(23.4, 24.4, 4.0, SOUTH, 12.0), stop_up(24.6, 16.0, 4.0, EAST, 12.0)], 0),
+    role(Kind::Guard, 2, &[stop(8.0, 28.4, NORTH, 10.0), stop(24.4, 7.4, EAST, 9.0), stop(76.8, 11.2, SOUTH, 9.0), stop(77.4, 37.0, SOUTH, 9.0)], 0),
+    role(Kind::Clerk, 0, &[stop(63.8, 28.0, SOUTH, ALWAYS)], 0),
+];
+
 /// How long the roll of the snow on the ridge is over all else, and how long before it
 /// lands a helicopter is heard.
 pub const ROLLS: u32 = steps(2.5);
 pub const NEARS: u32 = steps(9.0);
 
-pub const PAGES: [Page; 9] = [
+pub const PAGES: [Page; 12] = [
     Page {
         name: "PRIVATE VIEW",
         ground: Ground::Halden,
@@ -364,6 +435,7 @@ pub const PAGES: [Page; 9] = [
         extra: role(Kind::Guard, 0, &[stop(17.4, 18.2, NORTH, 13.0), stop(11.0, 22.0, EAST, 16.0)], 0),
         starts: [(vec2(14.0, 38.8), -0.24), (vec2(13.0, 36.8), -0.24)],
         exit: CAR,
+        exit_up: 0.0,
         exit_name: "the car",
         refuge: vec2(46.0, 39.4),
         shut: false,
@@ -394,6 +466,7 @@ pub const PAGES: [Page; 9] = [
         extra: role(Kind::Guard, 0, &[stop(30.4, 21.6, NORTH, 12.0), stop(22.6, 13.8, EAST, 12.0)], 0),
         starts: [(vec2(54.3, 21.6), WEST), (vec2(54.3, 23.6), WEST)],
         exit: VAN,
+        exit_up: 0.0,
         exit_name: "the van",
         refuge: vec2(9.6, 13.8),
         shut: true,
@@ -424,6 +497,7 @@ pub const PAGES: [Page; 9] = [
         extra: role(Kind::Guard, 0, &[stop(20.4, 22.4, EAST, 10.0), stop(12.4, 21.6, SOUTH, 14.0), stop(6.6, 21.4, EAST, 12.0)], 0),
         starts: [(vec2(9.4, 5.2), 1.2), (vec2(11.0, 4.4), 1.4)],
         exit: pier::CAR,
+        exit_up: 0.0,
         exit_name: "the car",
         refuge: pier::GANGWAY,
         shut: false,
@@ -454,6 +528,7 @@ pub const PAGES: [Page; 9] = [
         extra: role(Kind::Guard, 0, &[stop(60.4, 16.4, NORTH, 12.0), stop(54.6, 15.6, WEST, 12.0)], 0),
         starts: [(vec2(33.6, 3.6), EAST), (vec2(33.6, 5.6), EAST)],
         exit: pier::BOAT,
+        exit_up: 0.0,
         exit_name: "the boat",
         refuge: vec2(62.4, 7.4),
         shut: true,
@@ -484,6 +559,7 @@ pub const PAGES: [Page; 9] = [
         extra: role(Kind::Guard, 0, &[stop(17.4, 18.2, NORTH, 13.0), stop(4.4, 24.2, NORTH, 9.0), stop(11.0, 22.0, EAST, 16.0)], 0),
         starts: [(vec2(14.0, 38.8), -0.24), (vec2(13.0, 36.8), -0.24)],
         exit: CAR,
+        exit_up: 0.0,
         exit_name: "the car",
         refuge: vec2(46.0, 39.4),
         shut: false,
@@ -514,6 +590,7 @@ pub const PAGES: [Page; 9] = [
         extra: role(Kind::Guard, 0, &[stop(36.4, 18.2, WEST, 11.0), stop(24.6, 23.6, SOUTH, 12.0)], 0),
         starts: [(vec2(14.0, 38.8), -0.24), (vec2(13.0, 36.8), -0.24)],
         exit: lodge::CAR,
+        exit_up: 0.0,
         exit_name: "the car",
         refuge: vec2(44.2, 39.4),
         shut: false,
@@ -544,6 +621,7 @@ pub const PAGES: [Page; 9] = [
         extra: role(Kind::Guard, 0, &[stop(54.6, 23.4, SOUTH, 12.0), stop(48.6, 20.4, SOUTH, 12.0)], 0),
         starts: [(vec2(54.0, 30.4), NORTH), (vec2(55.8, 30.4), NORTH)],
         exit: lodge::PAD,
+        exit_up: 0.0,
         exit_name: "the pad",
         refuge: vec2(43.6, 26.8),
         shut: true,
@@ -574,6 +652,7 @@ pub const PAGES: [Page; 9] = [
         extra: role(Kind::Guard, 0, &[stop(22.0, 31.0, WEST, 12.0), stop(14.4, 30.6, EAST, 14.0)], 0),
         starts: [(vec2(9.4, 5.2), 1.2), (vec2(11.0, 4.4), 1.4)],
         exit: pier::CAR,
+        exit_up: 0.0,
         exit_name: "the car",
         refuge: pier::GANGWAY,
         shut: false,
@@ -604,6 +683,7 @@ pub const PAGES: [Page; 9] = [
         extra: role(Kind::Guard, 0, &[stop(30.6, 20.6, SOUTH, 12.0), stop(22.0, 17.0, WEST, 12.0)], 0),
         starts: [(vec2(26.6, 42.0), NORTH), (vec2(28.8, 42.0), NORTH)],
         exit: lodge::CAR,
+        exit_up: 0.0,
         exit_name: "the car",
         refuge: vec2(43.6, 26.8),
         shut: true,
@@ -614,6 +694,99 @@ pub const PAGES: [Page; 9] = [
         twins: None,
         alive: false,
         papers: &lodge::PAPERS,
+        sky: Sky::Night,
+    },
+    Page {
+        name: "CURTAIN CALL",
+        ground: Ground::Opera,
+        way: Way::Quiet,
+        mark: "Lucan Quade",
+        hour: "The Meridian Opera, an hour before the curtain",
+        asks: [
+            "He books young singers for halls that do",
+            "not exist, and is paid by the head. Him,",
+            "no one else. The house has three floors",
+            "and a roof, and he goes all over it.",
+        ],
+        word: "He tries the stage, under a weight that hangs from one winch. Then his glass in the bar, the balcony over the square, an hour's peace in the manager's office, and the royal box. A drainpipe in the alley leads past every window upstairs.",
+        talk: ["Is my box ready?", "She sings where I send her.", "Look at them. Sheep in pearls.", "What hangs up there, over me?"],
+        roles: CURTAIN,
+        extra: role(Kind::Guard, 0, &[stop_up(20.0, 34.0, 8.0, WEST, 14.0), stop_up(24.0, 45.0, 8.0, SOUTH, 14.0)], 0),
+        starts: [(vec2(16.4, 56.0), -0.5), (vec2(15.0, 57.4), -0.5)],
+        exit: opera::CAR,
+        exit_up: 0.0,
+        exit_name: "the car",
+        refuge: vec2(50.0, 60.4),
+        shut: false,
+        sails: None,
+        ride: None,
+        loot: NOTHING,
+        feats: [Feat::Unseen, Feat::Luck, Feat::Own, Feat::Quick(3)],
+        twins: None,
+        alive: false,
+        papers: &[],
+        sky: Sky::Own,
+    },
+    Page {
+        name: "FULL HOUSE",
+        ground: Ground::Opera,
+        way: Way::Loud,
+        mark: "Rupert Kessel",
+        hour: "The Meridian Opera, the season's last night",
+        asks: [
+            "Every seat was sold twice this year, and",
+            "one half of the money is not from here.",
+            "Kill him, drill the safe behind the box",
+            "office, and get the case to the van.",
+        ],
+        word: "The van stands on the square, a long way round by the doors. The rope from the front roof ends beside it. Those who come do not climb, but the ones across the street see the roofs.",
+        talk: ["Count the cash, not the seats.", "Nobody leaves by the front.", "Who is up on the gallery?", "Opera. It pays twice over."],
+        roles: TAKINGS,
+        extra: role(Kind::Guard, 0, &[stop_up(20.0, 34.0, 8.0, WEST, 14.0), stop_up(24.0, 45.0, 8.0, SOUTH, 14.0)], 0),
+        starts: [(vec2(46.0, 4.0), PI), (vec2(46.0, 5.8), PI)],
+        exit: opera::VAN,
+        exit_up: 0.0,
+        exit_name: "the van",
+        refuge: vec2(65.6, 20.6),
+        shut: true,
+        sails: None,
+        ride: None,
+        loot: Loot { count: 1, least: 1, name: "case" },
+        feats: [Feat::Stood, Feat::Sidearms, Feat::Quick(5), Feat::Hard],
+        twins: None,
+        alive: false,
+        papers: &[],
+        sky: Sky::Night,
+    },
+    Page {
+        name: "GHOST LIGHT",
+        ground: Ground::Opera,
+        way: Way::Quiet,
+        mark: "Irma Marchetti",
+        hour: "The Meridian Opera, long after the last bow",
+        asks: [
+            "She sang for a man who paid in other",
+            "people's names, and wrote each one down",
+            "for him. Now she walks the empty house at",
+            "night. All of it is shut. Only her.",
+        ],
+        word: "Every door has someone behind it, and no one watches the roofs. The scaffold in the court goes up to her dressing room's window. There is a window in the great roof as well.",
+        talk: ["From the top. Once more.", "They all came for me.", "Who left that light on?", "I only gave him names."],
+        roles: GHOST,
+        extra: role(Kind::Guard, 0, &[stop_up(64.4, 34.0, 8.0, EAST, 14.0), stop_up(60.0, 45.0, 8.0, SOUTH, 14.0)], 0),
+        starts: [(vec2(66.0, 56.4), -0.6), (vec2(64.6, 57.6), -0.6)],
+        exit: opera::CAR,
+        exit_up: 0.0,
+        exit_name: "the car",
+        refuge: vec2(50.0, 60.4),
+        shut: true,
+        sails: None,
+        ride: None,
+        loot: NOTHING,
+        feats: [Feat::Unseen, Feat::Luck, Feat::NoShot, Feat::Quick(4)],
+        twins: None,
+        alive: false,
+        papers: &[],
         sky: Sky::Night,
     },
 ];

@@ -162,7 +162,7 @@ fn the_bar_is_there_for_what_holds_a_moment_and_under_the_plan() {
 
 #[test]
 fn no_button_stands_on_anything_written_or_off_the_picture() {
-    for page in 0..9 {
+    for page in 0..assassins::pages::PAGES.len() as u8 {
         for pick in 0..3 {
             for (wind, dragging) in [(0, None), (10, None), (0, Some(0))] {
                 let mut world = on(page);

@@ -15,10 +15,17 @@ A co-op game for two hired killers and a book of contracts. Some pages are quiet
 | Whiteout | Kestrel Lodge | loud | A safe, and a pad to hold until the helicopter lands |
 | Safe Passage | Pier Nine | quiet | One name, alive, to the car |
 | Open Fire | Kestrel Lodge | loud | Four boxes of papers to burn, in four rooms, at night |
+| Curtain Call | The Meridian Opera | quiet | A man who goes all over the house before the curtain |
+| Full House | The Meridian Opera | loud | A safe behind the box office, and a rope down to the van |
+| Ghost Light | The Meridian Opera | quiet | A singer in her dressing room, in a house that is shut |
+
+## Ways up
+
+Hold `E` at anything yellow: rungs, brackets, edges and ropes are for hands. A ladder is quick, a pipe is quiet, a ledge leads past what bars the way, and a rope is fast and loud. Guards keep to floors and stairs and hardly look up. The plan has a sheet for each floor and marks what can be climbed.
 
 ## Training
 
-New to it? The first screen asks whether to start training, and one press begins it. Later, press `E` in the contract book. There are nineteen small rooms, one for each thing the two of you can do. A card says what to do and which button to press, a green arrow shows where, and you can try as often as you like. Go in alone or together.
+New to it? The first screen asks whether to start training, and one press begins it. Later, press `E` in the contract book. There are twenty small rooms, one for each thing the two of you can do. A card says what to do and which button to press, a green arrow shows where, and you can try as often as you like. Go in alone or together.
 
 ## Where you may be
 

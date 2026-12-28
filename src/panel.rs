@@ -328,8 +328,8 @@ pub fn throw(world: &World, seat: usize, player: &Player, camera: &Camera3, d: &
     if let Some((_, head)) = meets {
         said = if head { "on the head: he sees nothing for a while" } else { "not the head: he is put off for a moment" }.to_string();
     } else if gear == Gear::Rock {
-        let goes = world.drawn_by(end.ground(), crate::things::ROCK_HEARD);
-        said = match world.hears_rock(end.ground()) {
+        let goes = world.drawn_by(*end, crate::things::ROCK_HEARD);
+        said = match world.hears_rock(*end) {
             0 => "no guard comes for it".to_string(),
             _ if goes.is_none() => "they know that one by now".to_string(),
             1 => "one guard hears it, and goes".to_string(),

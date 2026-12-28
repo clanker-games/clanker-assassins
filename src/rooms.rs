@@ -1,4 +1,4 @@
-//! The nineteen training rooms, in the order the book lists them: what is asked in each,
+//! The twenty training rooms, in the order the book lists them: what is asked in each,
 //! who is there and what stands where. `training` has how one goes. Every length is in
 //! meters, a room's south wall is where one begins, and what is taught is what the pages
 //! do: nothing here is another rule.
@@ -8,14 +8,15 @@ use std::f32::consts::{FRAC_PI_2, PI};
 use engine::prelude::*;
 
 use crate::cameras::Mount;
+use crate::climbs::Grasp;
 use crate::fires::Papers;
 use crate::gear::{Arm, Armor, Gear, Kit, LONG_RIFLE, PISTOL, Pouch, REVOLVER, RIFLE};
 use crate::kept::Feat;
 use crate::look::Outfit;
 use crate::minds::TURNS;
 use crate::pages::{DRILL, JAMS, Loot, Page, Sky, Way};
-use crate::people::{Kind, Mind, Person, Role, Stop, steps, stop};
-use crate::place::{Building, Gap, Ground, Mood, Room, Spot, Spots, Stage, Stuff};
+use crate::people::{Kind, Mind, Person, Role, Stop, steps, stop, stop_up};
+use crate::place::{Building, Gap, Ground, High, Mood, Room, Spot, Spots, Stage, Stuff};
 use crate::plan;
 use crate::player::{BLEED, Player, RUN};
 use crate::nests::Marksman;
@@ -66,6 +67,8 @@ const fn spots(room: u8, wide: f32, deep: f32, rooms: &'static [(Room, [f32; 4])
         fuses_out: vec2(1.0, 0.0),
         cameras: &[],
         nests: &[],
+        over: &[],
+        high: High::NONE,
         guns: None,
         tin: None,
         glass: None,
@@ -90,6 +93,7 @@ const fn page(room: u8, name: &'static str, deep: f32) -> Page {
         extra: GUARD_NORTH,
         starts: [(vec2(0.0, deep), NORTH); 2],
         exit: Rect { x: -60.0, y: -60.0, w: 1.0, h: 1.0 },
+        exit_up: 0.0,
         exit_name: "the green square",
         refuge: NOWHERE,
         shut: false,
@@ -184,16 +188,16 @@ fn asleep(world: &World) -> bool {
 
 /// Over the head of the first of the people.
 fn first(world: &World) -> Option<Vec3> {
-    world.people.first().filter(|person| !person.hidden).map(|person| person.pos.at_height(if person.is_up() { 2.1 } else { 0.6 }))
+    world.people.first().filter(|person| !person.hidden).map(|person| person.over(if person.is_up() { 2.1 } else { 0.6 }))
 }
 
 /// Makes the first of the people know the first player, and be at them.
 fn knows(world: &mut World) {
-    let at = world.player(0).map_or(Vec2::ZERO, |player| player.pos);
+    let at = world.player(0).map_or(Vec3::ZERO, |player| player.at());
     for person in &mut world.people {
         person.mind = Mind::Fight { seen: at, ago: 0 };
         person.notice = [1.0, 0.0];
-        person.heading = (at - person.pos).angle();
+        person.heading = (at.ground() - person.pos).angle();
         // He never gets to the end of his call.
         person.calling = Some(steps(600.0));
         person.until = steps(1.5);
@@ -298,10 +302,10 @@ const RANGE: Course = Course {
         ])
             .set(|w| {
                 for (k, gun) in [3, 4, LONG_RIFLE, REVOLVER, 7, 0].into_iter().enumerate() {
-                    w.lay_gun(Arm { spare: 0, ..Arm::new(gun) }, vec2(16.7, 17.4 + k as f32 * 1.5), 0.4);
+                    w.lay_gun(Arm { spare: 0, ..Arm::new(gun) }, vec3(16.7, 17.4 + k as f32 * 1.5, 0.0), 0.4);
                 }
             })
-            .points(&[|w| w.drops.first().map(|lies: &Drop| lies.at.at_height(0.4))]),
+            .points(&[|w| w.drops.first().map(|lies: &Drop| lies.at + vec3(0.0, 0.0, 0.4))]),
     ],
 };
 
@@ -410,7 +414,7 @@ const HANDS: Course = Course {
     teaches: "Knock a guard out from behind, hide him, and shove one who has seen you",
     with: false,
     kit: LIGHT,
-    spots: Spots { bins: &[Spot { at: vec2(12.4, 14.0), name: "crate" }], ..spots(4, 14.0, 26.0, &[(Room::Floor, [0.0, 0.0, 14.0, 26.0])]) },
+    spots: Spots { bins: &[Spot { at: vec2(12.4, 14.0), z: 0.0, name: "crate" }], ..spots(4, 14.0, 26.0, &[(Room::Floor, [0.0, 0.0, 14.0, 26.0])]) },
     build: |b| {
         b.stand([11.8, 13.3, 13.2, 14.7], 1.1, Stuff::Crate);
         b.stand([1.0, 8.0, 2.6, 9.6], 1.2, Stuff::Crate);
@@ -512,12 +516,12 @@ const GEAR_ROOM: Course = Course {
             stays(Kind::Guard, 0, &[stop(13.0, 6.0, SOUTH, ALWAYS)]),
             stays(Kind::Guard, 2, &[stop(8.0, 17.0, NORTH, ALWAYS)]),
         ],
-        ..page(6, "QUIET GEAR", 32.0)
+        ..page(7, "QUIET GEAR", 32.0)
     },
     teaches: "Ringer, smoke, flash, jammer and dart pistol",
     with: false,
     kit: LIGHT,
-    spots: spots(6, 16.0, 32.0, &[(Room::Closed, [0.0, 0.0, 5.0, 21.0]), (Room::Floor, [0.0, 0.0, 16.0, 32.0])]),
+    spots: spots(7, 16.0, 32.0, &[(Room::Closed, [0.0, 0.0, 5.0, 21.0]), (Room::Floor, [0.0, 0.0, 16.0, 32.0])]),
     build: |b| {
         // A guard looks out on the way to the north through one gap.
         b.wall(false, 5.0, 0.3, 21.0, Stuff::Panel, &[(12.4, 15.6, Gap::Open)]);
@@ -575,7 +579,7 @@ const GEAR_ROOM: Course = Course {
             .set(|w| {
                 in_hand(w);
                 let guard = w.puts(4);
-                guard.mind = Mind::Fight { seen: guard.pos, ago: 0 };
+                guard.mind = Mind::Fight { seen: guard.at(), ago: 0 };
                 guard.calling = Some(steps(8.6));
             }),
         on("gear_dart", &[Step::new("gear_darted", "Hold {aim} and press {fire} to shoot him with a dart. // He is asleep after 3 breaths, without a sound. Darts do not go through armor.", |w| {
@@ -597,12 +601,12 @@ const CLOTHES: Course = Course {
             stays(Kind::Guard, 0, &[stop(10.8, 9.0, WEST, ALWAYS)]),
             stays(Kind::Clerk, 1, &[stop(4.4, 22.0, NORTH, ALWAYS)]),
         ],
-        ..page(7, "DISGUISES", 30.0)
+        ..page(8, "DISGUISES", 30.0)
     },
     teaches: "Take a guard's or a worker's clothes, and go where they may go",
     with: false,
     kit: LIGHT,
-    spots: spots(7, 14.0, 30.0, &[(Room::Closed, [0.0, 0.0, 14.0, 16.0]), (Room::Floor, [0.0, 16.0, 14.0, 30.0])]),
+    spots: spots(8, 14.0, 30.0, &[(Room::Closed, [0.0, 0.0, 14.0, 16.0]), (Room::Floor, [0.0, 16.0, 14.0, 30.0])]),
     build: |b| {
         b.wall(true, 16.0, 0.3, 13.7, Stuff::Panel, &[(2.4, 5.6, Gap::Open)]);
         b.stand([12.0, 12.0, 13.4, 14.6], 1.2, Stuff::Crate);
@@ -638,7 +642,7 @@ const CLOTHES: Course = Course {
 };
 
 const EYES: Course = Course {
-    page: Page { roles: &[stays(Kind::Guard, 0, &[stop(15.6, 5.0, WEST, ALWAYS)])], ..page(8, "CAMERAS AND LIGHTS", 32.0) },
+    page: Page { roles: &[stays(Kind::Guard, 0, &[stop(15.6, 5.0, WEST, ALWAYS)])], ..page(9, "CAMERAS AND LIGHTS", 32.0) },
     teaches: "Break a camera, or switch off all the lights",
     with: false,
     kit: LIGHT,
@@ -647,7 +651,7 @@ const EYES: Course = Course {
         fuses: vec2(17.6, 24.0),
         fuses_out: vec2(-1.0, 0.0),
         stones: &[vec2(1.6, 27.0)],
-        ..spots(8, 18.0, 32.0, &[(Room::Closed, [0.0, 0.0, 18.0, 22.0]), (Room::Floor, [0.0, 22.0, 18.0, 32.0])])
+        ..spots(9, 18.0, 32.0, &[(Room::Closed, [0.0, 0.0, 18.0, 22.0]), (Room::Floor, [0.0, 22.0, 18.0, 32.0])])
     },
     build: |b| {
         b.wall(true, 14.2, 0.3, 17.7, Stuff::Panel, &[(1.6, 4.4, Gap::Open), (13.6, 16.4, Gap::Open)]);
@@ -682,7 +686,7 @@ const LUCK: Course = Course {
             stays(Kind::Mark, 3, &[stop(12.0, 3.9, NORTH, ALWAYS)]),
         ],
         refuge: vec2(14.0, 28.0),
-        ..page(9, "ACCIDENTS", 32.0)
+        ..page(10, "ACCIDENTS", 32.0)
     },
     teaches: "Poison, a falling lamp and a push: accidents pay more",
     with: false,
@@ -693,7 +697,7 @@ const LUCK: Course = Course {
         winch: vec2(3.0, 23.3),
         tin: Some(vec2(13.2, 22.0)),
         glass: Some(vec3(2.7, 15.4, 1.12)),
-        ..spots(9, 16.0, 32.0, &[(Room::Court, [0.0, 3.3, 16.0, 9.0]), (Room::Floor, [0.0, 9.0, 16.0, 32.0]), (Room::Drop, [-90.0, -120.0, 160.0, 3.3])])
+        ..spots(10, 16.0, 32.0, &[(Room::Court, [0.0, 3.3, 16.0, 9.0]), (Room::Floor, [0.0, 9.0, 16.0, 32.0]), (Room::Drop, [-90.0, -120.0, 160.0, 3.3])])
     },
     build: |b| {
         b.stand([0.0, 2.95, 16.0, 3.3], 0.62, Stuff::Stone);
@@ -751,12 +755,12 @@ fn plainly(world: &World) -> Option<&'static str> {
 const GUNS_ROOM: Course = Course {
     page: Page {
         roles: &[stays(Kind::Guard, 0, &[stop(3.4, 11.0, NORTH, ALWAYS)]), stays(Kind::Guard, 2, &[stop(10.6, 11.0, NORTH, ALWAYS)])],
-        ..page(10, "COVERING NOISE", 28.0)
+        ..page(11, "COVERING NOISE", 28.0)
     },
     teaches: "Shoot while a loud noise covers it",
     with: false,
     kit: Kit { side: PISTOL, ..LIGHT },
-    spots: Spots { guns: Some(steps(12.0)), ..spots(10, 14.0, 28.0, &[(Room::Court, [0.0, 0.0, 14.0, 28.0])]) },
+    spots: Spots { guns: Some(steps(12.0)), ..spots(11, 14.0, 28.0, &[(Room::Court, [0.0, 0.0, 14.0, 28.0])]) },
     build: |b| {
         b.stand([5.6, 5.4, 8.4, 6.2], 2.2, Stuff::Crate);
     },
@@ -784,12 +788,12 @@ const TWINS: Course = Course {
         ],
         twins: Some(["the first", "the second"]),
         refuge: vec2(17.6, 24.0),
-        ..page(11, "TWO TARGETS", 26.0)
+        ..page(12, "TWO TARGETS", 26.0)
     },
     teaches: "Kill two targets before the second one can run",
     with: false,
     kit: LIGHT,
-    spots: spots(11, 20.0, 26.0, &[(Room::Floor, [0.0, 0.0, 20.0, 26.0])]),
+    spots: spots(12, 20.0, 26.0, &[(Room::Floor, [0.0, 0.0, 20.0, 26.0])]),
     build: |b| {
         b.wall(false, 10.0, 0.3, 14.0, Stuff::Panel, &[]);
         b.stand([1.0, 12.6, 2.4, 14.0], 1.2, Stuff::Crate);
@@ -807,7 +811,7 @@ const TWINS: Course = Course {
             })
             // As it is for two, for one as well.
             .each(|w| w.hears = w.hears.map(|left| left.min(crate::pages::HEARS)))
-            .points(&[|w| w.marks_left().next().map(|(_, person)| person.pos.at_height(2.1))])
+            .points(&[|w| w.marks_left().next().map(|(_, person)| person.over(2.1))])
             .fails(|w| {
                 let runs = w.people.iter().any(|person| matches!(person.mind, Mind::Flee { .. } | Mind::Cower));
                 runs.then_some("The other one heard of it and ran. Be quicker.")
@@ -821,12 +825,12 @@ const ALIVE: Course = Course {
         alive: true,
         exit: Rect { x: 2.0, y: 20.0, w: 4.0, h: 3.0 },
         refuge: vec2(13.6, 2.4),
-        ..page(12, "TAKEN ALIVE", 32.0)
+        ..page(13, "TAKEN ALIVE", 32.0)
     },
     teaches: "Knock out a target and bring them back alive",
     with: false,
     kit: LIGHT,
-    spots: spots(12, 16.0, 32.0, &[(Room::Floor, [0.0, 0.0, 16.0, 32.0])]),
+    spots: spots(13, 16.0, 32.0, &[(Room::Floor, [0.0, 0.0, 16.0, 32.0])]),
     build: |b| {
         b.stand([11.0, 16.0, 12.6, 17.4], 1.2, Stuff::Crate);
         area(b, [2.0, 20.0, 6.0, 23.0]);
@@ -847,7 +851,7 @@ const ALIVE: Course = Course {
         on("alive_run", &[Step::new("alive_caught", "Run after her: hold {run}, and hold {use} once you reach her. // She has seen you, but you are faster.", |w| w.people[0].sleeps())])
             .at(8.0, 24.0, NORTH)
             .set(|w| {
-                let to = w.page().refuge;
+                let to = crate::minds::refuge(w.page());
                 w.puts(0).mind = Mind::Flee { to };
             })
             .points(&[first]),
@@ -855,11 +859,11 @@ const ALIVE: Course = Course {
 };
 
 const LOUD_GEAR: Course = Course {
-    page: Page { way: Way::Loud, shut: true, ..page(13, "LOUD GEAR", 30.0) },
+    page: Page { way: Way::Loud, shut: true, ..page(14, "LOUD GEAR", 30.0) },
     teaches: "Explosives, medkits and extra rounds",
     with: false,
     kit: FIGHTS,
-    spots: spots(13, 16.0, 30.0, &[(Room::Floor, [0.0, 0.0, 16.0, 30.0])]),
+    spots: spots(14, 16.0, 30.0, &[(Room::Floor, [0.0, 0.0, 16.0, 30.0])]),
     build: |b| {
         b.wall(true, 18.0, 0.3, 15.7, Stuff::Panel, &[(7.4, 8.6, Gap::Leaf("way on", true))]);
         b.stand([2.0, 21.6, 4.0, 22.6], 1.2, Stuff::Crate);
@@ -923,12 +927,12 @@ const DRILL_ROOM: Course = Course {
         roles: &[stays(Kind::Heavy, 0, &[stop(15.6, 17.0, WEST, ALWAYS)])],
         loot: Loot { count: 1, least: 1, name: "case" },
         exit: Rect { x: 7.0, y: 23.0, w: 4.0, h: 3.0 },
-        ..page(14, "THE DRILL", 32.0)
+        ..page(15, "THE DRILL", 32.0)
     },
     teaches: "Drill a safe, keep the drill going, and get the case out",
     with: false,
     kit: Kit { gear: [Gear::Charge, Gear::Medkit], ..FIGHTS },
-    spots: Spots { safe: SAFE, ..spots(14, 18.0, 32.0, &[(Room::Floor, [0.0, 0.0, 18.0, 32.0])]) },
+    spots: Spots { safe: SAFE, ..spots(15, 18.0, 32.0, &[(Room::Floor, [0.0, 0.0, 18.0, 32.0])]) },
     build: |b| {
         b.stand([8.4, 5.5, 9.6, 6.5], 1.5, Stuff::Safe);
         b.stand([4.4, 11.0, 6.4, 12.0], 1.2, Stuff::Crate);
@@ -960,7 +964,7 @@ const DRILL_ROOM: Course = Course {
                 w.drill.jammed = false;
                 w.alarm = Some(steps(20.0));
                 let heavy = w.puts(0);
-                heavy.mind = Mind::Fight { seen: SAFE + vec2(0.0, 0.7), ago: 46 };
+                heavy.mind = Mind::Fight { seen: (SAFE + vec2(0.0, 0.7)).at_height(0.0), ago: 46 };
             })
             .points(&[first, |_| Some(SAFE.at_height(1.7))]),
         on("drill_case", &[
@@ -983,12 +987,12 @@ const FIRES: Course = Course {
         papers: &PAPERS,
         loot: Loot { count: 4, least: 2, name: "bag" },
         exit: Rect { x: 7.0, y: 23.0, w: 4.0, h: 3.0 },
-        ..page(15, "FIRE AND BAGS", 32.0)
+        ..page(16, "FIRE AND BAGS", 32.0)
     },
     teaches: "Burn papers, and carry bags to the exit",
     with: false,
     kit: FIGHTS,
-    spots: spots(15, 18.0, 32.0, &[(Room::Floor, [0.0, 0.0, 18.0, 32.0])]),
+    spots: spots(16, 18.0, 32.0, &[(Room::Floor, [0.0, 0.0, 18.0, 32.0])]),
     build: |b| {
         b.stand([8.0, 7.4, 10.0, 8.6], 0.78, Stuff::Wood);
         b.stand([4.0, 12.0, 6.0, 13.0], 1.2, Stuff::Crate);
@@ -1003,7 +1007,7 @@ const FIRES: Course = Course {
             .set(|w| {
                 w.fires[0].burnt = crate::fires::BURNS - steps(14.0);
                 w.alarm = Some(steps(20.0));
-                w.puts(0).mind = Mind::Fight { seen: PAPERS[0].by, ago: 46 };
+                w.puts(0).mind = Mind::Fight { seen: PAPERS[0].foot(), ago: 46 };
             })
             .points(&[|w| if up(w) > 0 { first(w) } else { None }]),
         on("fire_bags", &[
@@ -1013,11 +1017,11 @@ const FIRES: Course = Course {
             .at(9.0, 18.0, NORTH)
             .set(|w| {
                 w.fires[0].burnt = crate::fires::BURNS;
-                w.cases = vec![Case::Floor { at: vec2(5.0, 10.4) }, Case::Floor { at: vec2(13.0, 10.4) }];
+                w.cases = vec![Case::Floor { at: vec3(5.0, 10.4, 0.0) }, Case::Floor { at: vec3(13.0, 10.4, 0.0) }];
             })
             .points(&[
-                |w| lying(w).map(|at| at.at_height(0.6)),
-                |w| if (0..2).any(|seat| w.carries(seat).is_some()) { Some(vec3(9.0, 24.5, 0.4)) } else { lying(w).map(|at| at.at_height(0.6)) },
+                |w| lying(w).map(|at| at + vec3(0.0, 0.0, 0.6)),
+                |w| if (0..2).any(|seat| w.carries(seat).is_some()) { Some(vec3(9.0, 24.5, 0.4)) } else { lying(w).map(|at| at + vec3(0.0, 0.0, 0.6)) },
             ]),
     ],
 };
@@ -1026,7 +1030,7 @@ fn away(world: &World) -> usize {
     world.cases.iter().filter(|case| **case == Case::Away).count()
 }
 
-fn lying(world: &World) -> Option<Vec2> {
+fn lying(world: &World) -> Option<Vec3> {
     world.cases.iter().find_map(|case| if let Case::Floor { at } = case { Some(*at) } else { None })
 }
 
@@ -1040,12 +1044,12 @@ const COMERS: Course = Course {
             stays(Kind::Shield, 0, &[stop(12.0, 14.0, SOUTH, ALWAYS)]),
             stays(Kind::Plated, 1, &[stop(12.0, 12.0, SOUTH, ALWAYS)]),
         ],
-        ..page(16, "TOUGH GUARDS", 36.0)
+        ..page(17, "TOUGH GUARDS", 36.0)
     },
     teaches: "Shields, heavy armor, flashes and snipers",
     with: true,
     kit: FIGHTS,
-    spots: Spots { nests: &[NEST], ..spots(16, 24.0, 36.0, &[(Room::Court, [0.0, 0.0, 24.0, 36.0])]) },
+    spots: Spots { nests: &[NEST], ..spots(17, 24.0, 36.0, &[(Room::Court, [0.0, 0.0, 24.0, 36.0])]) },
     build: |b| {
         for [x, y] in [[5.0, 21.0], [12.0, 24.0], [19.0, 21.0], [8.0, 16.0], [16.0, 16.0]] {
             b.stand([x - 1.0, y - 0.5, x + 1.0, y + 0.5], 1.2, Stuff::Crate);
@@ -1099,11 +1103,11 @@ const COMERS: Course = Course {
 const TOSSED: u32 = steps(7.0);
 
 const DOWN: Course = Course {
-    page: Page { way: Way::Loud, shut: true, ..page(17, "BACK ON YOUR FEET", 28.0) },
+    page: Page { way: Way::Loud, shut: true, ..page(18, "BACK ON YOUR FEET", 28.0) },
     teaches: "Get a friend back up, and what to do when you are down",
     with: true,
     kit: Kit { gear: [Gear::Smoke, Gear::Flash], ..FIGHTS },
-    spots: spots(17, 16.0, 28.0, &[(Room::Floor, [0.0, 0.0, 16.0, 28.0])]),
+    spots: spots(18, 16.0, 28.0, &[(Room::Floor, [0.0, 0.0, 16.0, 28.0])]),
     build: |b| {
         b.stand([3.0, 13.0, 5.0, 14.0], 1.2, Stuff::Crate);
         b.stand([11.0, 13.0, 13.0, 14.0], 1.2, Stuff::Crate);
@@ -1155,15 +1159,15 @@ fn late(world: &World) -> Option<&'static str> {
 }
 
 fn fallen(world: &World) -> Option<Vec3> {
-    world.left().find(|(_, player)| player.down.is_some()).map(|(_, player)| player.pos.at_height(0.8))
+    world.left().find(|(_, player)| player.down.is_some()).map(|(_, player)| player.over(0.8))
 }
 
 const POINTING: Course = Course {
-    page: Page { roles: &[stays(Kind::Guard, 0, &[stop(9.0, 11.0, NORTH, ALWAYS)])], ..page(18, "MARKING TARGETS", 30.0) },
+    page: Page { roles: &[stays(Kind::Guard, 0, &[stop(9.0, 11.0, NORTH, ALWAYS)])], ..page(19, "MARKING TARGETS", 30.0) },
     teaches: "Mark things for your partner, or tell Sable what to do",
     with: true,
     kit: LIGHT,
-    spots: Spots { bins: &[Spot { at: vec2(15.6, 12.0), name: "crate" }], ..spots(18, 18.0, 30.0, &[(Room::Floor, [0.0, 0.0, 18.0, 30.0])]) },
+    spots: Spots { bins: &[Spot { at: vec2(15.6, 12.0), z: 0.0, name: "crate" }], ..spots(19, 18.0, 30.0, &[(Room::Floor, [0.0, 0.0, 18.0, 30.0])]) },
     build: |b| {
         b.stand([15.0, 11.4, 16.2, 12.6], 1.1, Stuff::Crate);
         square(b, vec2(4.0, 20.0), YELLOW);
@@ -1187,6 +1191,68 @@ const POINTING: Course = Course {
             .points(&[|_| Some(vec3(4.0, 20.0, 0.3))]),
         on("point_friend", &[Step::new("point_called", "Look at your partner and press {point|use} to call them over.", |w| w.pings.iter().flatten().any(|ping| ping.friend))])
             .points(&[|w| w.player(1).map(|friend| friend.pos.at_height(2.2))]),
+    ],
+};
+
+const CLIMBING: Course = Course {
+    page: Page {
+        roles: &[stays(Kind::Guard, 0, &[stop_up(4.6, 12.4, 0.0, NORTH, ALWAYS)]), stays(Kind::Guard, 1, &[stop_up(14.0, 14.5, 4.0, NORTH, ALWAYS)])],
+        ..page(6, "UP AND OVER", 44.0)
+    },
+    teaches: "Climb walls, ladders, pipes and ledges, and surprise a guard from above",
+    with: false,
+    kit: LIGHT,
+    spots: spots(6, 20.0, 44.0, &[(Room::Court, [0.0, 0.0, 20.0, 44.0])]),
+    build: |b| {
+        b.stand([0.3, 35.85, 19.7, 36.15], 1.0, Stuff::Panel);
+        b.stand([6.0, 29.4, 14.0, 31.9], 2.4, Stuff::Container(1));
+        b.stand([0.3, 14.0, 19.7, 24.0], 4.0, Stuff::Panel);
+        // What bars the way up there, but for the edge.
+        b.base = 4.0;
+        b.stand([9.8, 14.0, 10.1, 24.0], 3.0, Stuff::Fence);
+        for x in [17.0, 18.0] {
+            b.stand([x - 0.06, 14.4, x + 0.06, 14.52], 2.2, Stuff::Pole);
+        }
+        b.solid(vec3(16.94, 14.4, 2.1), vec3(18.06, 14.52, 2.22), Stuff::Pole);
+        b.base = 0.0;
+        b.upright(Grasp::Ladder, vec2(3.0, 24.0), vec2(0.0, 1.0), 0.0, 4.0);
+        b.upright(Grasp::Pipe, vec2(7.0, 24.0), vec2(0.0, 1.0), 0.0, 4.0);
+        b.ledge(vec2(0.8, 14.0), vec2(19.2, 14.0), vec2(0.0, -1.0), 4.0);
+        b.rope(vec3(17.5, 14.4, 6.1), vec3(17.5, 3.4, 2.3));
+        square(b, vec2(17.5, 2.0), YELLOW);
+    },
+    boards: &[],
+    scenes: &[
+        on("climb_wall", &[Step::new("climb_vaulted", "Hold {use} at the low wall to go over it. // This works on fences, crates and cars too, up to a little over your head.", |w| w.left().any(|(_, player)| player.pos.y < 35.6))])
+            .at(10.0, 42.3, NORTH)
+            .points(&[|_| Some(vec3(10.0, 36.0, 1.2))]),
+        on("climb_box", &[Step::new("climb_mounted", "Hold {use} at the big blue box to climb on top of it.", |w| one(w, |player| player.z > 2.3 && !player.is_climbing()))])
+            .points(&[|_| Some(vec3(10.0, 31.0, 2.6))]),
+        on("climb_up", &[Step::new("climb_laddered", "Hold {use} at the ladder or the pipe, then walk forward to climb. // Yellow parts are for climbing. Walk back to go down. A pipe is quieter than a ladder.", |w| one(w, |player| player.z > 3.9 && player.is_standing() && !player.is_climbing()))])
+            .points(&[|_| Some(vec3(3.0, 24.0, 4.4))]),
+        on("climb_along", &[Step::new("climb_past", "Hold {use} at the far edge to hang from it. Move sideways past the wire, then hold {use} to get up.", |w| {
+            one(w, |player| player.z > 3.9 && player.pos.x > 10.3 && player.is_standing() && !player.is_climbing())
+        })])
+            .points(&[|w| Some(vec3(if w.left().any(|(_, player)| player.pos.x > 10.3) { 12.0 } else { 8.6 }, 14.0, 4.2))]),
+        on("climb_down", &[Step::new("climb_dropped", "Hang from the edge again and press {crouch} to let go. // A fall of 3 meters does not hurt you. A longer one does, and guards hear it.", |w| one(w, |player| player.z < 0.2))])
+            .points(&[|_| Some(vec3(13.0, 14.0, 4.2))]),
+        on("climb_rope", &[Step::new("climb_slid", "Hold {use} at the rope to slide down it. // It is fast, but everyone near hears it.", |w| one(w, |player| player.z < 0.3 && player.pos.y < 6.0))])
+            .at(14.6, 20.0, NORTH)
+            .points(&[|_| Some(vec3(17.5, 14.4, 5.4))]),
+        on("climb_leap", &[Step::new("climb_landed", "Go to the edge above the guard, look down at him and hold {use} to drop on him. // Guards rarely look up.", out)])
+            .at(4.6, 20.0, NORTH)
+            .set(|w| {
+                w.puts(0);
+            })
+            .points(&[first])
+            .fails(seen),
+        on("climb_edge", &[Step::new("climb_pulled", "Walk up behind the guard at the edge and hold {use} to push him off. // You can also hang from the edge beside him and pull him over.", out)])
+            .at(13.0, 21.6, NORTH)
+            .set(|w| {
+                w.puts(1);
+            })
+            .points(&[first])
+            .fails(seen),
     ],
 };
 
@@ -1221,6 +1287,6 @@ fn tape(b: &mut Building, from: f32, to: f32, y: f32) {
 
 /// Every room, in the order of the list.
 pub static COURSES: [Course; COUNT] = [
-    FIRST, RANGE, LOCKS, SIGHT, HANDS, ROCKS, GEAR_ROOM, CLOTHES, EYES, LUCK, GUNS_ROOM, TWINS, ALIVE, LOUD_GEAR, DRILL_ROOM, FIRES, COMERS, DOWN,
+    FIRST, RANGE, LOCKS, SIGHT, HANDS, ROCKS, CLIMBING, GEAR_ROOM, CLOTHES, EYES, LUCK, GUNS_ROOM, TWINS, ALIVE, LOUD_GEAR, DRILL_ROOM, FIRES, COMERS, DOWN,
     POINTING,
 ];

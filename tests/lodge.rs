@@ -110,7 +110,7 @@ fn heavy(at: Vec2) -> Person {
     let role = Role { kind: Kind::Heavy, look: 0, round: PAGES[FIRE_PAGE as usize].roles[0].round, from: 0, minds: None };
     let mut heavy = Person::new(&role, u8::MAX);
     heavy.pos = at;
-    heavy.mind = Mind::Fight { seen: at, ago: 400 };
+    heavy.mind = Mind::Fight { seen: at.at_height(0.0), ago: 400 };
     heavy
 }
 
@@ -253,7 +253,7 @@ fn who_comes_is_not_held_up_by_one_who_is_down() {
     (player.pos, player.down, player.health, player.hurt) = (vec2(17.4, 28.4), Some(BLEED), 0.0, 0);
     for (x, y) in [(26.0, 28.0), (25.0, 27.0)] {
         let mut heavy = heavy(vec2(x, y));
-        heavy.mind = Mind::Fight { seen: vec2(17.4, 28.4), ago: 400 };
+        heavy.mind = Mind::Fight { seen: vec2(17.4, 28.4).at_height(0.0), ago: 400 };
         world.people.push(heavy);
     }
     world.step_players(&[Input::NONE, Input { look: (1, 0), ..Input::NONE }], &mut Vec::new());

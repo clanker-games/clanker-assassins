@@ -182,8 +182,9 @@ pub const HEAVIES: [Look; 2] =
     [look(Body::Heavy0, Outfit::Armor, Paint::Olive), look(Body::Heavy1, Outfit::Armor, Paint::Olive)];
 /// The names on the pages: Vale in a wine suit, Brandt in a long cream coat, Roth in a
 /// teal one, Hale in orange, and the Marrs in wine, both of them. Krag is in lilac, and Stroud in olive.
-/// Sorn has a cream coat, and Tallow an orange suit.
-pub const MARKS: [Look; 10] = [
+/// Sorn has a cream coat, and Tallow an orange suit. At the opera Quade wears lilac, Kessel
+/// teal and Marchetti a cream dress.
+pub const MARKS: [Look; 13] = [
     look(Body::Vale, Outfit::Suit, Paint::Wine),
     look(Body::Brandt, Outfit::Coat, Paint::Cream),
     look(Body::Roth, Outfit::Coat, Paint::Teal),
@@ -194,6 +195,9 @@ pub const MARKS: [Look; 10] = [
     look(Body::Stroud, Outfit::Hood, Paint::Olive),
     look(Body::Two, Outfit::Coat, Paint::Cream),
     look(Body::Three, Outfit::Suit, Paint::Orange),
+    look(Body::Four, Outfit::Suit, Paint::Lilac),
+    look(Body::Brandt, Outfit::Suit, Paint::Teal),
+    look(Body::One, Outfit::Dress, Paint::Cream),
 ];
 /// Those who are only there.
 pub const GUESTS: [Look; 6] = [

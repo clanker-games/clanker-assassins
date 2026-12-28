@@ -25,7 +25,7 @@ impl Around {
             near(low.ground(), high.ground()) && low.z < at.z + 1.9 && high.z > at.z + 0.02
         });
         let doors = place.doors.iter().zip(leaves).filter(|(door, leaf)| leaf.open < 0.5 && !leaf.gone && near(door.low, door.high));
-        let doors = doors.map(|(door, _)| (door.low.at_height(0.0), door.high.at_height(DOOR)));
+        let doors = doors.map(|(door, _)| (door.low.at_height(door.z), door.high.at_height(door.z + DOOR)));
         Around { floor: at.z * M, boxes: solids.chain(doors).map(|(low, high)| (low * M, high * M)).collect() }
     }
 
@@ -66,7 +66,7 @@ impl World {
         let ground = self.ground();
         let leaves = &self.leaves;
         for player in self.players.iter_mut().flatten().filter(|player| !player.lost) {
-            let (s, at) = (player.stance(), player.pos.at_height(player.lift()));
+            let (s, at) = (player.stance(), player.at());
             let around = s.down.then(|| Around::of(ground, leaves, at));
             player.body.step(&s, at, None, &|from, to, thick| around.as_ref()?.meets(from, to, thick));
         }
@@ -76,10 +76,10 @@ impl World {
             }
             let by = person.dragged.and_then(|seat| self.players.get(usize::from(seat))?.as_ref());
             let held = by.map(|player| player.body.wrists());
-            if person.body.is_at_rest() && held.is_none() {
+            if person.body.is_at_rest() && held.is_none() && person.sinks == 0.0 {
                 continue;
             }
-            let (s, at) = (person.stance(), person.pos.at_height(0.0));
+            let (s, at) = (person.stance(), person.at());
             let around = s.down.then(|| Around::of(ground, leaves, at));
             person.body.step(&s, at, held, &|from, to, thick| around.as_ref()?.meets(from, to, thick));
         }

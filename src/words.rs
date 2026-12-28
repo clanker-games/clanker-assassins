@@ -3,6 +3,8 @@
 //! of a noise, and who the name on the page is.
 
 use engine::prelude::*;
+
+use crate::place::Stand;
 use serde::{Deserialize, Serialize};
 
 use crate::{Event, World};
@@ -175,7 +177,7 @@ impl World {
         let (eye, ground, talk) = (player.eye(), self.ground(), &self.page().talk);
         let said = self.people.iter().enumerate().filter_map(|(k, person)| Some((k, person, person.says?)));
         said.filter(|(_, person, _)| {
-            !person.hidden && person.pos.distance(player.pos) < READ && ground.sees(eye, person.eye(), &self.leaves)
+            !person.hidden && person.at().far(player.at()) < READ && ground.sees(eye, person.eye(), &self.leaves)
         })
         .map(|(k, person, said)| {
             let color = match said.line {

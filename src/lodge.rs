@@ -5,9 +5,10 @@
 use engine::prelude::*;
 
 use crate::cameras::Mount;
+use crate::climbs::Grasp;
 use crate::fires::Papers;
 use crate::people::steps;
-use crate::place::{Alone, Building, Gap, Ground, Hung, Mood, Room, Spot, Spots, Stage, Stuff, Trim, WALL};
+use crate::place::{Alone, Building, FLOOR, Gap, Ground, High, Hung, Mood, Room, SLAB, Spot, Spots, Stage, Stuff, Trim, WALL};
 
 const PI: f32 = std::f32::consts::PI;
 
@@ -60,11 +61,11 @@ pub const SPOTS: Spots = Spots {
     rooms: &ROOMS,
     safe: SAFE,
     bins: &[
-        Spot { at: vec2(21.1, 30.4), name: "chest freezer" },
-        Spot { at: vec2(1.0, 20.7), name: "woodshed" },
-        Spot { at: vec2(12.0, 8.7), name: "towel chest" },
-        Spot { at: vec2(48.2, 27.0), name: "tool crate" },
-        Spot { at: vec2(35.0, 30.9), name: "wardrobe" },
+        Spot { at: vec2(21.1, 30.4), z: 0.0, name: "chest freezer" },
+        Spot { at: vec2(1.0, 20.7), z: 0.0, name: "woodshed" },
+        Spot { at: vec2(12.0, 8.7), z: 0.0, name: "towel chest" },
+        Spot { at: vec2(48.2, 27.0), z: 0.0, name: "tool crate" },
+        Spot { at: vec2(35.0, 30.9), z: 0.0, name: "wardrobe" },
     ],
     stones: &[vec2(6.4, 24.4), vec2(3.0, 9.6), vec2(24.6, 34.4), vec2(48.4, 23.4), vec2(34.2, 5.0)],
     come_in: [vec2(1.4, 35.0), vec2(60.4, 44.4), vec2(1.4, 6.6), vec2(61.0, 28.2)],
@@ -89,6 +90,8 @@ pub const SPOTS: Spots = Spots {
     ],
     // A tower of the cable car, and the water tower over the drive.
     nests: &[vec3(62.8, 21.0, 6.6), vec3(41.0, 46.8, 6.2)],
+    over: &[],
+    high: High::NONE,
     guns: Some(steps(60.0)),
     tin: Some(TIN),
     glass: Some(GLASS_AT),
@@ -106,7 +109,7 @@ pub const SPOTS: Spots = Spots {
 pub fn build() -> Building {
     use Gap::{Leaf, Open, Window};
     use Stuff::{Bronze, Cloth, Crate, DarkWood, Drop, Fence, Log, Metal, Pine, Rubber, Rust, Safe, Snow, Steel, Stone, Wood, Yellow};
-    let mut b = Building { solids: Vec::new(), doors: Vec::new(), hung: Vec::new() };
+    let mut b = Building::default();
 
     // The lodge's outside.
     b.wall(true, 32.0, 10.0, 46.0, Log, &[
@@ -130,6 +133,17 @@ pub fn build() -> Building {
     b.wall(false, 60.0, 12.0, 22.0, Rust, &[(15.4, 18.4, Window)]);
     b.wall(true, 12.0, 50.15, 59.85, Rust, &[(52.4, 55.4, Leaf("cable", false))]);
     b.wall(true, 22.0, 50.15, 59.85, Rust, &[(54.0, 55.6, Leaf("lift", true)), (57.0, 59.0, Window)]);
+
+    // Its flat roof, with a window over the drill's place, and a ladder up to it.
+    let light = [57.0, 16.0, 58.6, 17.4];
+    b.base = FLOOR;
+    b.slab([49.85, 11.85, 60.15, 22.15], SLAB, Stuff::Roof, &[light]);
+    b.solid(vec3(light[0], light[1], -0.1), vec3(light[2], light[3], 0.0), Stuff::Glass);
+    b.base = 0.0;
+    b.upright(Grasp::Ladder, vec2(49.85, 19.4), vec2(-1.0, 0.0), 0.0, FLOOR);
+    // Under the low wall over the drop one hangs by the hands, and goes along it out of
+    // everyone's sight.
+    b.ledge(vec2(10.6, 2.95), vec2(45.4, 2.95), vec2(0.0, -1.0), 0.3);
 
     // Round the lot: wire, and to the north a low wall over the drop.
     b.fence(true, 46.0, 0.0, 62.0, &[]);
