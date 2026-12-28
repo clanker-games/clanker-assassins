@@ -589,6 +589,8 @@ pub struct Place {
 const CELL: f32 = 0.5;
 /// No floor.
 const NONE: f32 = -1000.0;
+/// How far down the valley's floor is.
+const VOID: f32 = -60.0;
 /// The stretches of ground that solids are looked up by.
 const SPAN: f32 = 2.0;
 
@@ -996,7 +998,7 @@ impl Place {
     /// them no more than a step over their feet.
     pub fn floor(&self, at: impl Stand) -> f32 {
         let at = at.feet();
-        let (on, mut best) = (at.ground(), if at.z < -0.01 { at.z } else { 0.0 });
+        let (on, mut best) = (at.ground(), if at.z >= -0.01 { 0.0 } else if self.is_void(at.ground()) { VOID } else { at.z });
         for solid in self.solids_near(on) {
             if solid.high.z > best && solid.high.z <= at.z + STEP_UP + 0.01 && solid.stuff.bears() && solid.is_under(on, 0.1) {
                 best = solid.high.z;
@@ -1008,6 +1010,11 @@ impl Place {
             }
         }
         best
+    }
+
+    /// Whether there is nothing there but a long way down.
+    pub fn is_void(&self, at: Vec2) -> bool {
+        self.spots.edge.is_some() && self.room(at) == Room::Drop
     }
 
     /// What the picture has in place of its boxes, and all it has besides them.
@@ -1080,7 +1087,8 @@ impl Place {
     /// The same for one who needs `tall` over their feet.
     pub fn fits_as(&self, at: impl Stand, wide: f32, tall: f32) -> bool {
         let (at, z) = (at.feet().ground(), at.feet().z);
-        (self.solids_near(at).filter(|solid| solid.stops(z, tall))).all(|solid| {
+        // What stands for the valley stops a step, and no one who hangs over it.
+        (self.solids_near(at).filter(|solid| solid.stops(z, tall) && (z >= 0.0 || solid.stuff != Stuff::Drop))).all(|solid| {
             let near = vec2(at.x.clamp(solid.low.x, solid.high.x), at.y.clamp(solid.low.y, solid.high.y));
             (at - near).dot(at - near) >= wide * wide
         })
@@ -1312,6 +1320,8 @@ impl Place {
         if apart && (to.z > 0.5 || from.z > 0.5) {
             goal = self.nearest_in(self.parts[start], to);
             to = goal.map_or(to, |node| self.stands_on(node));
+        } else if apart {
+            return Vec::new();
         }
         let Some(goal) = goal else {
             return Vec::new();
@@ -1321,7 +1331,11 @@ impl Place {
                 .map(|(door, _)| ((door.low - vec2(0.3, 0.3)).at_height(door.z - 0.5), (door.high + vec2(0.3, 0.3)).at_height(door.z + 1.5)))
                 .collect()
         });
+        // Whoever lies in the frame of a door is got to from their side of it.
         let blocked = |node: usize| {
+            if node == goal {
+                return false;
+            }
             let at = self.stands_on(node);
             shut.iter().any(|(low, high)| at.x > low.x && at.x < high.x && at.y > low.y && at.y < high.y && at.z > low.z && at.z < high.z)
         };

@@ -115,7 +115,7 @@ const OPERA: Post = Post {
     dock_at: vec2(33.5, 10.0),
     off: [vec2(37.0, 6.0), vec2(28.0, 7.4)],
     back: [vec2(28.4, 7.0), vec2(20.8, 28.8)],
-    hold: [(vec2(20.8, 25.6), vec2(22.0, 24.6)), (vec2(18.0, 31.2), vec2(22.0, 35.6))],
+    hold: [(vec2(17.6, 27.8), vec2(22.0, 24.6)), (vec2(18.0, 31.2), vec2(22.0, 35.6))],
     out: vec2(69.4, 56.0),
     ..LODGE
 };
@@ -949,7 +949,9 @@ impl Bot {
         // With a bag they run on, but from one who is close.
         let bags = world.page().loot.count > 1;
         let laden = bags && (world.done() || world.carries(self.seat).is_some());
-        let foe = foe.filter(|&foe| !laden || world.people[foe].at().far(player.at()) < 13.0);
+        // Nor does one on a roof stand there to be shot at, with the rope before them.
+        let roofs = world.done() && player.z > 7.0;
+        let foe = foe.filter(|&foe| !(laden || roofs) || world.people[foe].at().far(player.at()) < if roofs { 6.0 } else { 13.0 });
         if player.crouched {
             return self.tap(world, Input::NONE, CROUCH);
         }
@@ -982,7 +984,7 @@ impl Bot {
             return self.work(world, player, them.at(), them.at(), |task| matches!(task, Task::Revive { .. }));
         }
         // Hurt, they wait where no one is for what comes back.
-        if player.health < 45.0 && player.hurt < 420 {
+        if player.health < 45.0 && player.hurt < 420 && !roofs {
             return Self::turn(world, player, player.heading + 0.4, 0.0);
         }
         if world.page().way == Way::Quiet {

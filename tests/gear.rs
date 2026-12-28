@@ -256,11 +256,12 @@ fn a_window_is_forced_without_a_sound_and_climbed_through() {
 
 #[test]
 fn every_window_has_somewhere_to_stand_or_is_no_way_through() {
-    for ground in [Ground::Halden, Ground::Pier, Ground::Lodge] {
+    for ground in [Ground::Halden, Ground::Pier, Ground::Lodge, Ground::Opera] {
         let place = assassins::place::place(ground);
         let ways = (0..place.panes.len()).filter(|&k| {
             let middle = (place.panes[k].0 + place.panes[k].1).ground() * 0.5;
-            place.sides(k, middle + vec2(0.3, 0.3)).is_some()
+            let ledge = [vec2(0.7, 0.0), vec2(-0.7, 0.0), vec2(0.0, 0.7), vec2(0.0, -0.7)].iter().any(|&aside| place.perch(middle + aside, place.panes[k].0.z).is_some());
+            place.sides(k, middle + vec2(0.3, 0.3)).is_some() || ledge
         });
         let ways = ways.count();
         assert!(ways * 2 > place.panes.len(), "{ways} of {}", place.panes.len());

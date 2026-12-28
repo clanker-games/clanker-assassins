@@ -197,6 +197,23 @@ A third page came last here too:
 
 - **Open Fire**, loud, on a clear night, and the one loud page with no safe (`Page::papers`, `src/fires.rs`). Aurel Tallow writes down what he hears and sells it by the page. Four boxes of it lie in the kitchen, the dining room, the library and the suite; three burnt will do, and four pay best. A box burns for 26 seconds by itself, so where a drill keeps the two in one room this page sends them to two. Every second one of those who come goes for a fire and has it out in a moment and a half; what has burnt stays burnt. A charge beside a box lights it and does twelve seconds of its work. The smoke rings the bell, so no one burns the house in silence, and one fewer comes in each wave where two people play, since each of them stands alone more.
 
+## The fourth place
+
+**The Meridian**, an opera house on a square of the same city: about twice the ground of the others, and three floors with roofs over them. It was made round climbing, after the owner's words under "Height". This plan made it up with its names and pages. In the middle stands one tall room, stalls and stage. Round it lie the foyer with the bar over it and a balcony to the square, the wardrobe, strongroom, box office and manager's office to the west, the workshop, green room, costumes and dressing room to the east, and the dock behind. Two stairs join all that. What else does, and what each way costs:
+
+- **The alley's pipe** goes past every window of the west side to the wing's roof: slow and in the dark, and no bag comes along.
+- **The ledges** round the first floor go from window to window past the doors that are watched, with no hand for a gun and in full view of whoever is in the street.
+- **The scaffold** in the court has the best of ladders and sheets to hide it, and leads to the dressing room's window alone.
+- **The roofs** join all of it, behind chimneys. On a loud page the marksmen across the street see them.
+- **The window in the great roof** opens over the ways above the stage, and from those one leaps.
+- **The rope** from the front roof ends by the van on the square: once down, no way back up, and everyone hears it.
+
+Three pages:
+
+- **Curtain Call**, quiet, an hour before the curtain. Lucan Quade tries the stage, has a glass in the bar, stands on the balcony, shuts himself in the manager's office and tries the royal box. So he is once in each part of the house, and each of those has its own death: the weight over the stage, from its winch or by a shot, a leap from the ways above, a push or a pull at the balcony, a hand in the office by its window. His minder goes a stop behind him.
+- **Full House**, loud, after the season's last night. Kill Rupert Kessel, drill the safe behind the box office, and get the case to the van, by the doors or over the roofs and down the rope.
+- **Ghost Light**, quiet, and the whole house is shut to them. Behind each door is a guard, and no one is on the roofs. Irma Marchetti goes from the stage to the green room to her dressing room.
+
 ## Alone
 
 The game is for two, and most evenings one of them is not there. `src/mate.rs` puts one made of code into the second seat while it holds nothing (`World::with`, `World::mate`): the bots' hands of the tests, but one who follows. They live in the state, so a match of two machines stays the same on both, and they give the seat up to the first button a friend presses. What the player points out is their order (`Order`). They keep no one waiting at the way out, a wave has one fewer with them than with a friend, and of two names the second hears of the first after 100 seconds, not 20.
@@ -213,6 +230,9 @@ The owner, on 2026-12-28: "we should add some scaling ect to move around the map
 - **No one but the two climbs.** Guards and guests walk, on stairs too, and one who is after somebody up there goes as near under them as feet go. That is what makes height worth its risk: they cannot follow, but one who hangs from a ledge has no hand for a gun.
 - People hardly look up (`minds::heeds`), and a noise from another floor is as good as farther off (`minds::heard_from`).
 - Over any edge with three meters or more behind it, whoever stands there and looks out can be pushed, and pulled by one who hangs under them. From above one drops on them. All three are quiet; a fall over an edge is bad luck to whoever finds them.
+- Of one who hangs at an edge there are only the hands to see from over it (`minds::HANDS`); from below they are all there.
+- The three places there were have ways up as well, each where it is worth something: the gallery's back wing has a flat roof with a pipe on the lane and one in the garden, and windows over the office and the store; the pier's customs shed and the lodge's cable house have a ladder at the back and a window over the safe. Under the lodge's terrace wall one hangs over the valley, where no one lets go, and whoever is pulled down there is never found.
+- A page with floors has a sheet of the plan for each (`plan.rs`), turned by looking up or down.
 
 ## Training
 
@@ -259,4 +279,4 @@ Each page has four stamps (`Page::feats`), and no single evening earns all of a 
 
 ## What comes after
 
-Not begun, and the owner's to choose: more pages for both places, things bought with the pay, and pages that may be done either way for a different price.
+Not begun, and the owner's to choose: more pages for the four places, things bought with the pay, and pages that may be done either way for a different price.

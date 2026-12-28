@@ -176,6 +176,7 @@ fn first(on: &mut Dresser) {
     for (k, y) in [11.8, 14.0, 19.4, 21.6].into_iter().enumerate() {
         on.over([63.6, y, 68.4, y + 0.7], "costumes", k as u8 % 2, South);
     }
+    on.over([26.75, 9.9, 26.85, 11.7], "velvet", 0, East);
     on.over([72.3, 25.0, 72.4, 33.4], "velvet", 1, East);
     on.over([70.2, 24.9, 72.4, 25.0], "velvet", 1, North);
     on.over([62.3, 32.0, 63.2, 34.4], "sideboard", 0, East);

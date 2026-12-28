@@ -239,6 +239,14 @@ impl World {
         let to = [0.45f32, -0.45].map(|aside| player.pos + line.out * 0.5 + line.out.perpendicular() * aside);
         let to = to.into_iter().find(|to| ground.fits_as(to.at_height(at.z), 0.12, 1.2)).unwrap_or(player.pos + line.out * 0.5);
         noises.push(Noise::soft(at, 3.0));
+        if ground.is_void(to) {
+            // No one ever finds them.
+            self.mishap(k, events);
+            let person = &mut self.people[k];
+            (person.hidden, person.pos) = (true, to);
+            events.push(Event::Fell { x: to.x, y: to.y });
+            return;
+        }
         self.topple(k, to, events);
         self.people[k].z = at.z + 1.2;
     }

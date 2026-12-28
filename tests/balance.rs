@@ -204,7 +204,8 @@ fn hard_odds_are_harder_and_pay_for_it() {
     }
     let come = |page: u8, odds: Odds| {
         let (mut downs, mut filled) = (0, 0);
-        for seed in 1..=SEEDS {
+        // Hard ones go either way, so it takes more evenings to say how often.
+        for seed in 1..=if odds == Odds::Hard { SEEDS * 2 } else { SEEDS } {
             let kits = [0, 1].map(|seat| assassins::gear::Kit::first(PAGES[page as usize].way, seat));
             let world = play_on((page, odds), seed, [Style::Asked; 2], kits, LONG, |world, _| {
                 world.check_invariants().unwrap_or_else(|why| panic!("page {page}, {odds:?}, seed {seed}: {why}"));
@@ -216,7 +217,7 @@ fn hard_odds_are_harder_and_pay_for_it() {
     };
     let (easy, hard): (Vec<_>, Vec<_>) = (0..PAGES.len() as u8).map(|page| (come(page, Odds::Easy), come(page, Odds::Hard))).unzip();
     assert!(easy.iter().all(|(_, filled)| *filled >= 9), "{easy:?}");
-    assert!(hard.iter().all(|(_, filled)| *filled >= 6), "{hard:?}");
+    assert!(hard.iter().all(|(_, filled)| *filled >= 12), "{hard:?}");
     let downs = |of: &[(u32, u32)]| of.iter().map(|(downs, _)| downs).sum::<u32>();
-    assert!(downs(&hard) > downs(&easy) * 3 + 4, "{} and {}", downs(&hard), downs(&easy));
+    assert!(downs(&hard) > (downs(&easy) * 3 + 4) * 2, "{} and {}", downs(&hard), downs(&easy));
 }

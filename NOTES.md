@@ -31,6 +31,11 @@ v0.3, dated today, and commits nothing. -->
 - Run off an edge and you leap. A fall of three meters hurts no one, a longer one does, and is heard.
 - Drop on someone from above, push whoever stands at a long way down, or hang there and pull them over.
 - Guards keep to the stairs, and hardly look up. One who is after you waits as near under you as he can walk.
+- A fourth and much bigger place, the Meridian Opera: three floors and the roofs over them, with stalls and a stage, a bar and a balcony, offices, dressing rooms, two stairs, ways over the stage, drainpipes, ledges, a scaffold, windows in the roof and a rope to the square.
+- Three contracts there. Curtain Call is quiet and its man goes all over the house, Full House is loud with a safe and a rope down to the van, and Ghost Light is a locked house at night that is best entered from the roofs.
+- The gallery, the pier and the lodge have ways up too: a drainpipe to the gallery's back roof, ladders to the customs shed and the cable house, and a window in each of those roofs to drop through.
+- At the lodge you can hang under the wall of the terrace, over the valley. Whoever leans on that wall can be pulled over it.
+- The plan has a sheet for each floor. Look up or down while you hold it to turn to the next one, and yellow marks show where you can climb.
 
 ## Alone
 

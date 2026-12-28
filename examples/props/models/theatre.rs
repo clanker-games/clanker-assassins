@@ -65,7 +65,7 @@ pub fn make(s: &mut Shape, kind: &str, paint: usize, [w, d, h]: [f32; 3]) -> boo
             for k in 0..count {
                 let a = -x + 12.0 + k as f32 * (w - 24.0) / (count - 1).max(1) as f32;
                 let pick = odd(k, paint + 3);
-                let color = [0xa4_34_44, 0x34_4c_80, 0xd0_b0_60, 0x5c_84_64, 0xd8_d0_c0, 0x70_44_78, 0x2c_2c_38, 0xc8_74_44][pick % 8];
+                let color = [0xa43444, 0x344c80, 0xd0b060, 0x5c8464, 0xd8d0c0, 0x704478, 0x2c2c38, 0xc87444][pick % 8];
                 let foot = h * (0.1 + (pick / 8 % 4) as f32 * 0.08);
                 // Wider at the hem than at the shoulders.
                 let ring = |z: f32, deep: f32, wide: f32| vec![vec3(a - wide, -deep, z), vec3(a + wide, -deep, z), vec3(a + wide, deep, z), vec3(a - wide, deep, z)];
@@ -205,7 +205,7 @@ pub fn make(s: &mut Shape, kind: &str, paint: usize, [w, d, h]: [f32; 3]) -> boo
         // Dials and sliders for the lamps over the stage.
         "dimmer" => {
             s.stand(0.0, 0.0, 0.0, [w, d - 10.0, h - 16.0], 0x3c_44_4c);
-            s.stand(0.0, 0.0, h - 16.0, [w, d, 16.0], 0x54_5c_64);
+            s.stand(0.0, 0.0, h - 16.0, [w, d, 16.0], 0x545c64);
             for k in 0..10 {
                 let a = -x + 16.0 + k as f32 * (w - 32.0) / 9.0;
                 s.stand(a, (odd(k, 3) % 5) as f32 * 6.0 - 12.0, h, [6.0, 5.0, 5.0], [0xd8_60_40, 0xe0_b0_48, 0x5c_a4_8c][k % 3]);

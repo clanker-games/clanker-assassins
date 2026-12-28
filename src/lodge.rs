@@ -5,9 +5,10 @@
 use engine::prelude::*;
 
 use crate::cameras::Mount;
+use crate::climbs::Grasp;
 use crate::fires::Papers;
 use crate::people::steps;
-use crate::place::{Alone, Building, Gap, Ground, High, Hung, Mood, Room, Spot, Spots, Stage, Stuff, Trim, WALL};
+use crate::place::{Alone, Building, FLOOR, Gap, Ground, High, Hung, Mood, Room, SLAB, Spot, Spots, Stage, Stuff, Trim, WALL};
 
 const PI: f32 = std::f32::consts::PI;
 
@@ -132,6 +133,17 @@ pub fn build() -> Building {
     b.wall(false, 60.0, 12.0, 22.0, Rust, &[(15.4, 18.4, Window)]);
     b.wall(true, 12.0, 50.15, 59.85, Rust, &[(52.4, 55.4, Leaf("cable", false))]);
     b.wall(true, 22.0, 50.15, 59.85, Rust, &[(54.0, 55.6, Leaf("lift", true)), (57.0, 59.0, Window)]);
+
+    // Its flat roof, with a window over the drill's place, and a ladder up to it.
+    let light = [57.0, 16.0, 58.6, 17.4];
+    b.base = FLOOR;
+    b.slab([49.85, 11.85, 60.15, 22.15], SLAB, Stuff::Roof, &[light]);
+    b.solid(vec3(light[0], light[1], -0.1), vec3(light[2], light[3], 0.0), Stuff::Glass);
+    b.base = 0.0;
+    b.upright(Grasp::Ladder, vec2(49.85, 19.4), vec2(-1.0, 0.0), 0.0, FLOOR);
+    // Under the low wall over the drop one hangs by the hands, and goes along it out of
+    // everyone's sight.
+    b.ledge(vec2(10.6, 2.95), vec2(45.4, 2.95), vec2(0.0, -1.0), 0.3);
 
     // Round the lot: wire, and to the north a low wall over the drop.
     b.fence(true, 46.0, 0.0, 62.0, &[]);

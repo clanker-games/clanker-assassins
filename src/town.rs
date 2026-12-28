@@ -102,7 +102,7 @@ pub struct Upper {
 }
 
 pub const UPPER_HALDEN: Upper = Upper {
-    paint: 0, on: [7.85, 7.85, 52.15, 32.15], from: 3.6, high: 7.6, colors: [0xb0_96_74, 0xcc_b8_94, 0x3c_40_4c], lit: 5, clear: 5.0,
+    paint: 0, on: [7.85, 15.15, 52.15, 32.15], from: 3.6, high: 7.6, colors: [0xb0_96_74, 0xcc_b8_94, 0x3c_40_4c], lit: 5, clear: 5.0,
 };
 pub const UPPER_PIER: Upper = Upper {
     paint: 1, on: [3.85, 12.85, 32.15, 29.15], from: 3.6, high: 5.4, colors: [0xd4_c4_a0, 0xd8_78_38, 0x58_5c_68], lit: 2, clear: 0.0,
@@ -259,8 +259,16 @@ fn heights(d: &mut DrawList, eye: Vec3, tick: u32, over: Sky) {
     let mut block = |low: Vec3, high: Vec3, color: u32| {
         d.block((low + high) * (0.5 * M), (high - low) * M, Color::hex(color)).no_shadow();
     };
-    block(vec3(49.4, 11.4, 3.8), vec3(60.6, 22.6, 4.1), 0x5a_44_3a);
-    block(vec3(49.6, 11.6, 4.1), vec3(60.4, 22.4, 4.6), under(0xe0_e8_f4));
+    // The lift house: its eaves, open where the ladder comes up, and snow on the flat roof
+    // that no one has cleared but round the window.
+    let eaves = [[49.4, 11.4, 60.6, 11.85], [49.4, 22.15, 60.6, 22.6], [60.15, 11.85, 60.6, 22.15], [49.4, 11.85, 49.85, 18.8], [49.4, 20.0, 49.85, 22.15]];
+    for [x0, y0, x1, y1] in eaves {
+        block(vec3(x0, y0, 3.78), vec3(x1, y1, 4.04), 0x5a_44_3a);
+        block(vec3(x0 + 0.06, y0 + 0.06, 4.04), vec3(x1 - 0.06, y1 - 0.06, 4.18), under(0xe0_e8_f4));
+    }
+    for [x0, y0, x1, y1] in [[49.85, 11.85, 60.15, 15.7], [49.85, 17.7, 60.15, 22.15], [49.85, 15.7, 56.7, 17.7], [58.9, 15.7, 60.15, 17.7]] {
+        block(vec3(x0, y0, 4.0), vec3(x1, y1, 4.03), under(0xe0_e8_f4));
+    }
     // The cable: its tower over the drop, two ropes, and a cabin on its way.
     for (x, y) in [(52.6, 1.4), (55.2, 1.4)] {
         block(vec3(x - 0.15, y - 0.15, -26.0), vec3(x + 0.15, y + 0.15, 9.0), 0x50_58_66);

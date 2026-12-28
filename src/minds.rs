@@ -213,6 +213,9 @@ impl Around<'_> {
     }
 }
 
+/// How much there is to see of one who hangs at an edge, for who stands over it.
+const HANDS: f32 = 0.1;
+
 /// How much of what is up over them, or down under them, people make anything of. No one
 /// looks up: over their heads one is hardly there, unless they are near.
 fn heeds(from: Vec3, at: Vec3) -> f32 {
@@ -307,7 +310,9 @@ fn look_round(id: usize, person: &mut Person, around: &Around, bodies: &[(usize,
         };
         let cone = if fights { 2.2 } else { CONE };
         let far = player.at().far(person.at());
-        let seen = around.sees(person, player.at(), player.tall(), cone);
+        // Of one who hangs at an edge there are only the hands, from up there.
+        let hands = player.grip.is_some() && person.z > player.z + 1.0;
+        let seen = around.sees(person, player.at(), player.tall(), cone) * if hands { HANDS } else { 1.0 };
         let worth = if seen > 0.0 { around.worth(player, person.kind, far) } else { 0.0 };
         let mut notice = person.notice[seat];
         let low = if player.crouched && far > 4.0 { 0.55 } else { 1.0 };

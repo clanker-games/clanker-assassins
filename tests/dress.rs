@@ -48,7 +48,7 @@ fn is_box(place: &Place, prop: &Prop) -> bool {
     let tall = prop.at.z + f32::from(prop.model.size[2]) / 100.0;
     let at = prop.at.ground();
     place.solids.iter().any(|solid| {
-        !is_wall(solid) && at.x > solid.low.x && at.x < solid.high.x && at.y > solid.low.y && at.y < solid.high.y && solid.high.z > tall - 0.1 && solid.high.z > prop.at.z + 0.05 && (solid.low.z < prop.at.z + 0.3 || place.spots.over.is_empty())
+        !is_wall(solid) && at.x > solid.low.x && at.x < solid.high.x && at.y > solid.low.y && at.y < solid.high.y && solid.high.z > tall - 0.1 && solid.high.z > prop.at.z + 0.05 && (solid.low.z < 3.5 || solid.low.z < prop.at.z + 0.3)
     })
 }
 

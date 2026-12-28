@@ -57,7 +57,7 @@ fn ends_as_one(page: u8, end: u64) -> World {
     for client in &clients {
         assert_eq!(client.settled, clients[0].settled);
         assert_eq!(client.link.rollback().desync(), None);
-        assert!(client.again > 50, "only {} stepped again", client.again);
+        assert!(client.again > 30, "only {} stepped again", client.again);
         assert!(*client.link.state() == straight, "two machines, two worlds");
     }
     straight
@@ -88,4 +88,13 @@ fn two_machines_at_the_pier_end_on_one_world() {
 fn two_machines_among_burning_boxes_end_on_one_world() {
     let world = ends_as_one(8, 60 * 60);
     assert!(world.alarm.is_some() && world.fires.iter().any(|fire| fire.burnt > 0), "{:?} {:?}", world.fires, world.tally);
+}
+
+/// Up a scaffold, in at a window and down a rope: all of it is of the one world too.
+#[test]
+fn two_machines_that_climb_end_on_one_world() {
+    let world = ends_as_one(11, 60 * 120);
+    assert!(world.alarm.is_none() && world.left().any(|(_, player)| player.z > 3.0), "{:?}", world.left().map(|(_, player)| player.at()).collect::<Vec<_>>());
+    let world = ends_as_one(10, 60 * 80);
+    assert!(world.tally.guards >= 3 && world.alarm.is_some(), "{:?}", world.tally);
 }

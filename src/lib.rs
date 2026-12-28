@@ -1316,7 +1316,7 @@ impl World {
     }
 
     fn hurt(&mut self, seat: usize, damage: f32, from: Vec2, events: &mut Vec<Event>) {
-        let alone = self.left().count() == 1;
+        let (alone, ground) = (self.left().count() == 1, self.ground());
         let Some(player) = self.players[seat].as_mut() else {
             return;
         };
@@ -1337,8 +1337,15 @@ impl World {
         player.wind = 0;
         player.mend = 0;
         player.crouched = false;
-        // Nor do they hold on to anything.
-        player.grip = None;
+        // Nor do they hold on to anything. Over the valley the other has them by the arm.
+        if let Some(grip) = player.grip.take() {
+            let line = &ground.lines[usize::from(grip.line)];
+            if ground.is_void(player.pos)
+                && let Some(at) = ground.over_ledge(line, grip.along)
+            {
+                (player.pos, player.z) = (at.ground(), at.z);
+            }
+        }
         let dragged = player.dragging.take();
         let at = player.at();
         if alone && player.second {
@@ -1508,7 +1515,7 @@ impl World {
         player.winded = player.winded.saturating_sub(1);
         player.felt = player.felt.map(|(felt, ago)| (felt, ago + 1)).filter(|(_, ago)| *ago < 24);
         let leaps = player.climb.and_then(|climb| climb.on);
-        let climbs = player.step_climb();
+        let climbs = player.step_climb(ground);
         if let Some(person) = leaps.filter(|_| player.climb.is_none()) {
             // Down on to someone, or beside them, which is only a fall.
             let deep = 1.0;
@@ -2560,7 +2567,8 @@ impl Game for World {
             if !player.is_climbing() && !ground.fits_as(player.at(), BODY - 0.08, LOW) {
                 return Err(format!("player {seat} is in something at {:?}", player.at()));
             }
-            if !(-0.1..60.0).contains(&player.z) || player.is_standing() && !player.is_climbing() && player.z - ground.floor(player.at()) > 0.9 {
+            let hangs = player.is_climbing() && ground.spots.edge.is_some();
+            if !(if hangs { -3.0 } else { -0.1 }..60.0).contains(&player.z) || player.is_standing() && !player.is_climbing() && player.z - ground.floor(player.at()) > 0.9 {
                 return Err(format!("player {seat} stands on nothing at {:?}", player.at()));
             }
             if player.dragging.is_some_and(|person| !self.people.get(person as usize).is_some_and(Person::is_body)) {
@@ -2574,7 +2582,9 @@ impl Game for World {
             if person.is_up() && person.z - ground.floor(person.at()) > 0.9 {
                 return Err(format!("person {k} stands on nothing at {:?}, {:?}", person.at(), person.mind));
             }
-            if person.is_up() && !ground.fits(person.at(), 0.12) {
+            // Feet are a hair under a stair they go up, and the next step a little more.
+            let feet = person.pos.at_height(person.z.max(ground.floor(person.at())) + 0.04);
+            if person.is_up() && !ground.fits(person.at(), 0.12) && !ground.fits(feet, 0.12) {
                 return Err(format!("person {k} is in something at {:?}, {:?}", person.pos, person.mind));
             }
             if let Mind::Held { by } = person.mind

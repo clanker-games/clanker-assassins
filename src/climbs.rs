@@ -359,7 +359,7 @@ impl Place {
     }
 
     /// Up from a ledge: where one stands then.
-    fn over_ledge(&self, line: &Line, along: f32) -> Option<Vec3> {
+    pub(crate) fn over_ledge(&self, line: &Line, along: f32) -> Option<Vec3> {
         let on = line.from + (line.to - line.from) * (along / line.long());
         [0.45, 0.65, 0.9].into_iter().find_map(|deep| {
             let at = on.ground() - line.out * deep;
@@ -425,7 +425,7 @@ impl World {
         let feet = line.feet(along);
         let k = self.people.iter().position(|person| {
             let up = person.z - line.from.z;
-            person.is_up() && !person.kind.is_heavy() && (-0.3..1.0).contains(&up) && person.pos.distance(feet.ground()) < 1.25
+            person.is_up() && !person.kind.is_heavy() && (-0.3..1.0).contains(&up) && person.pos.distance(feet.ground()) < 1.4
                 && (feet.ground() - person.pos).dot(line.out) > 0.0
                 && self.ground().floor(feet + vec3(0.0, 0.0, 0.1)) < person.z - DEADLY
         })?;
@@ -511,7 +511,7 @@ impl World {
             return;
         };
         let line = &ground.lines[usize::from(grip.line)];
-        if pressed.held(CROUCH) {
+        if pressed.held(CROUCH) && !ground.is_void(line.feet(grip.along).ground()) {
             // Lets go.
             player.grip = None;
             player.rise = -0.01;
@@ -749,7 +749,7 @@ impl Player {
     }
 
     /// Steps one who is on their way over something; false if they are on none.
-    pub fn step_climb(&mut self) -> bool {
+    pub fn step_climb(&mut self, ground: &Place) -> bool {
         let Some(climb) = &mut self.climb else {
             return false;
         };
@@ -769,6 +769,10 @@ impl Player {
             (self.pos, self.z) = (climb.to.ground(), climb.to.z);
             self.grip = climb.grip;
             self.climb = None;
+            if self.grip.is_none() && self.z - ground.floor(self.at()) > 0.6 {
+                // The arms were not long enough: the rest is a fall.
+                self.rise = -0.01;
+            }
         }
         true
     }
@@ -825,15 +829,21 @@ impl Person {
         self.pos.at_height(self.z + up)
     }
 
-    /// Keeps the feet of one who walks on the floor. They never step off an edge: back
-    /// to where they were `before`.
+    /// Keeps the feet of one who walks on the floor. They never step off an edge, nor off
+    /// the side of a stair into it: along it, or back to where they were `before`.
     pub fn stay_on(&mut self, ground: &Place, before: Vec2) {
-        let floor = ground.floor(self.at());
-        if self.z - floor > 0.6 {
+        let (z, to) = (self.z, self.pos);
+        let on = [to, vec2(to.x, before.y), vec2(before.x, to.y)].into_iter().find_map(|at| {
+            let floor = ground.floor(at.at_height(z));
+            let steps = z - floor <= 0.3 || z - floor <= 0.6 && ground.fits_as(at.at_height(floor), BODY - 0.08, LOW);
+            steps.then_some((at, floor))
+        });
+        let Some((at, floor)) = on else {
             self.pos = before;
             return;
-        }
-        self.z = floor + (self.z - floor) * 0.6;
+        };
+        self.pos = at;
+        self.z = floor + (z - floor) * 0.6;
         if (self.z - floor).abs() < 0.004 {
             self.z = floor;
         }

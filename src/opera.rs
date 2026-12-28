@@ -224,6 +224,9 @@ pub fn build() -> Building {
     b.stairs(FLIGHTS[0], WEST, FLOOR);
     b.stairs(FLIGHTS[1], EAST, FLOOR);
     b.stairs(FLIGHTS[2], NORTH, FLOOR);
+    // A wall along the back stairs, so that no one walks up them with their head in the floor.
+    b.wall(false, 24.0, 26.0, 33.0, Plaster, &[]);
+    b.wall(false, 60.0, 26.0, 33.0, Plaster, &[]);
     b.stairs(FLIGHTS[3], NORTH, FLOOR);
 
     // Rows of seats, an aisle down the middle and one on each side.
@@ -454,6 +457,8 @@ pub fn build() -> Building {
         }
     }
     // Sheets on its outer side: who waits at the window is not seen from the court.
+    // A curtain by the winch, which hides whoever works it from the back of the stage.
+    b.solid(vec3(26.75, 9.9, FIRST), vec3(26.85, 11.7, FIRST + 2.4), Velvet);
     b.solid(vec3(72.3, 25.0, FIRST), vec3(72.4, 33.4, FIRST + 2.3), Cloth);
     b.solid(vec3(70.2, 24.9, FIRST), vec3(72.4, 25.0, FIRST + 2.3), Cloth);
     b.upright(Grasp::Ladder, vec2(72.35, 34.4), EAST, 0.0, FIRST);

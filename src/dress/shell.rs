@@ -244,7 +244,7 @@ fn floor(ground: Ground, room: Room) -> Floor {
 
         (Ground::Opera, Room::Lobby) => Floor::Squares(1.6, [0xd0_c4_b0, 0x6c_38_3c, 0xa8_88_50]),
         (Ground::Opera, Room::CrushBar | Room::Circle | Room::RoyalBox) => Floor::Carpet(0x78_2c_34, 0x78_2c_34),
-        (Ground::Opera, Room::Stalls) => Floor::Carpet(0x70_28_32, 0xa8_80_3c),
+        (Ground::Opera, Room::Stalls) => Floor::Carpet(0x702832, 0xa8803c),
         (Ground::Opera, Room::Manager | Room::Smoking) => Floor::Boards(true, [0x6c_44_2c, 0x78_4e_31, 0x60_3c_28]),
         (Ground::Opera, Room::Dressing | Room::GreenRoom) => Floor::Boards(false, [0x90_68_48, 0x9c_74_50, 0x84_5e_40]),
         (Ground::Opera, Room::Boards) => Floor::Boards(false, [0x84_5c_3c, 0x90_66_44, 0x78_52_34]),

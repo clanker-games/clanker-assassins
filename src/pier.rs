@@ -5,7 +5,8 @@
 use engine::prelude::*;
 
 use crate::cameras::Mount;
-use crate::place::{Alone, Building, Gap, Ground, High, Hung, Mood, Room, Spot, Spots, Stage, Stuff, Trim, WALL};
+use crate::climbs::Grasp;
+use crate::place::{Alone, Building, FLOOR, Gap, Ground, High, Hung, Mood, Room, SLAB, Spot, Spots, Stage, Stuff, Trim, WALL};
 
 const PI: f32 = std::f32::consts::PI;
 
@@ -119,6 +120,15 @@ pub fn build() -> Building {
     b.wall(false, 64.0, 3.0, 14.0, Rust, &[(6.6, 8.6, Window)]);
     b.wall(true, 3.0, 50.15, 63.85, Rust, &[(53.0, 55.0, Window)]);
     b.wall(true, 14.0, 50.15, 63.85, Rust, &[(52.0, 54.0, Window), (56.4, 59.6, Leaf("roller", false))]);
+
+    // Its flat roof, with a window over the floor by the safe, and a ladder up to it from
+    // the yard.
+    let light = [58.2, 7.4, 59.8, 8.8];
+    b.base = FLOOR;
+    b.slab([49.85, 2.85, 64.15, 14.15], SLAB, Stuff::Roof, &[light]);
+    b.solid(vec3(light[0], light[1], -0.1), vec3(light[2], light[3], 0.0), Stuff::Glass);
+    b.base = 0.0;
+    b.upright(Grasp::Ladder, vec2(49.85, 4.6), vec2(-1.0, 0.0), 0.0, FLOOR);
 
     // Round the lot, and the fence between who waits and who works.
     b.wall(true, 0.0, 0.0, 66.0, Brick, &[]);

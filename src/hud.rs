@@ -791,7 +791,7 @@ fn hand(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
         if let Some(grip) = player.grip.filter(|_| player.doing.is_none()) {
             let text = match grip.kind {
                 Grasp::Rope => "",
-                Grasp::Ledge => "{crouch}  let go",
+                _ if world.ground().is_void(player.pos) => "",
                 _ => "{crouch}  let go",
             };
             let shown = buttons::Names::begin(World::ACTIONS, Device::Keyboard).shown_len(text);
