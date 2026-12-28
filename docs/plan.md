@@ -211,6 +211,10 @@ What goes wrong is told in a line, and the scene is set out once more. No one is
 
 What has no room: the odds, the kits, clothes and colors, the pay and its stamps, which the book itself explains; the ferry's clock and the helicopter, which are one page's each and said there; and Sable's own ways beyond an order.
 
+## The buttons on the screen
+
+The owner, on 2026-12-27, asked for the cleanup Clanker Wizards had got: each thing's button beside it, and no bar of keys in a mission. Over each square of the belt is the button that takes it out, before the gun in hand the one that fires and before the gear in hand the one that throws or uses it (the engine's `d.button`, its A215, which shows what the player has bound). A pad has no button for a place, so it shows the one that changes the gun and, over the place `{a}` would take out, that one. The bar at the foot is there for what holds a moment, dragging, a throw being wound up, being down, and `hold: leave` in a training room. Aiming, reloading, crouching, running, drawing and what helps have no place of their own: they are under the plan while it is held up, and the line that first tells of the plan says so. That last choice is this plan's.
+
 ## The view
 
 Each sets how fast their own view turns, from 1 to 10 with 5 as the game is made, and whether up is down: in the book, on a page with `-` and `=`, and in the menu of Esc. It is the first player's that is kept.

@@ -88,6 +88,9 @@ pub fn draw(world: &World, seat: usize, d: &mut DrawList) {
     }
     if world.plans[seat] >= crate::plan::HELD && !matches!(world.phase, Phase::Over { .. }) {
         crate::plan::draw(world, seat, d);
+        if let Some(player) = world.player(seat).filter(|player| world.phase == Phase::On && player.is_up()) {
+            BAR.draw(&BAR.fit(other_buttons(player)), d);
+        }
     }
 }
 
@@ -342,7 +345,10 @@ fn on(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
     eyes(world, seat, player, d);
     asked(world, player, d);
     gauges(world, player, d);
-    crate::panel::belt(world, seat, player, d);
+    if world.plans[seat] < crate::plan::HELD {
+        // The foot of the plan is written where it is.
+        crate::panel::belt(world, seat, player, d);
+    }
     crate::panel::marks(world, &camera, d);
     crate::panel::throw(world, seat, player, &camera, d);
     hand(world, seat, player, d);
@@ -359,6 +365,8 @@ fn on(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
         say_mid(d, 320.0, 150.0, if world.training.is_some() { "Back to the list" } else { "Letting it go" }, INK);
         bar(d, Rect::new(280.0, 162.0, 80.0, 3.0), f32::from(world.quits) / f32::from(crate::QUITS), RED);
     }
+    // The bar is for what holds a moment alone. The guns and the gear have their
+    // buttons beside them, and the others are under the plan.
     let mut hints = Vec::new();
     if world.training.is_some() {
         hints.push(Hint::key("{start}", "hold: leave"));
@@ -368,20 +376,21 @@ fn on(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
     } else if player.wind > 0 {
         hints.push(Hint::key("{gear}", "let go to throw"));
         hints.push(Hint::key("{aim}", "put it back"));
-    } else {
-        let gear = player.belt[usize::from(player.pick) % 3].gear;
-        hints.push(Hint::key("{aim}", "aim"));
-        hints.push(Hint::key("{fire}", "fire"));
-        hints.push(Hint::key("{gear}", if gear.is_thrown() { "throw" } else { "use" }));
-        hints.push(Hint::key(buttons::A, "what helps"));
-        hints.push(Hint::key("{draw}", if player.drawn { "put it away" } else { "draw" }));
-        hints.push(Hint::key("{crouch}", "crouch"));
-        hints.push(Hint::key("{run}", "run"));
-        if player.arms.len() > 1 {
-            hints.push(Hint::key("{swap}", "other gun"));
-        }
     }
     BAR.draw(&BAR.fit(hints), d);
+}
+
+/// The buttons that have no place of their own on the screen, under the plan while one
+/// holds it up.
+fn other_buttons(player: &Player) -> Vec<Hint> {
+    vec![
+        Hint::key("{aim}", "aim"),
+        Hint::key("{reload}", "reload"),
+        Hint::key("{crouch}", "crouch"),
+        Hint::key("{run}", "run"),
+        Hint::key(buttons::A, "what helps"),
+        Hint::key("{draw}", if player.drawn { "put it away" } else { "draw" }),
+    ]
 }
 
 /// White, for one who faced a flash.

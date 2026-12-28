@@ -24,6 +24,9 @@ v0.3, dated today, and commits nothing. -->
 
 ## Interface
 
+- Each gun and piece of gear shows its own button above it, with a little mouse beside the gun in hand. A gamepad shows its own buttons there.
+- The bar of keys at the bottom is gone during a contract. Hold up the plan to see the other buttons: aim, reload, crouch, run, draw and what helps.
+
 ## Fixes
 
 # v0.3 · 2026-12-25

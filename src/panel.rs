@@ -1,6 +1,7 @@
 //! The kit as the player sees it: the page of the book it is chosen on, and the
 //! belt at the foot of the picture with a small drawing of each thing.
 
+use engine::buttons::{Align, LOOK, Look};
 use engine::prelude::*;
 
 use crate::gear::{Armor, GUNS, Gear, HIDES, Row, STARES, shown};
@@ -9,7 +10,7 @@ use crate::hud::{AMBER, BACK, BLUE, DIM, FADED, GREEN, INK, PAPER, PRINT, RED, S
 use crate::pages::Way;
 use crate::player::Player;
 use crate::things::RINGS;
-use crate::{Deeds, NAMES, SEATS, World};
+use crate::{Deeds, NAMES, SEATS, SLOTS, World};
 
 /// A small drawing: `#` in the ink, `+` in the second color, `o` in white.
 type Icon = &'static [&'static str];
@@ -202,12 +203,33 @@ fn draw_icon(d: &mut DrawList, at: Vec2, icon: Icon, ink: Color, second: Color) 
     }
 }
 
+/// The place of a button over the middle of a square.
+fn over(on: Rect) -> Vec2 {
+    vec2(on.x + (on.w / 2.0).round(), on.y - 10.0)
+}
+
+/// Over a square of the belt, the button that takes out what is in it: the one of its
+/// place, or `other` for a device that has none for places.
+fn key(d: &mut DrawList, on: Rect, slot: Act, other: Option<&str>) {
+    let slot = World::ACTIONS[slot.index()].name;
+    let mark = match other {
+        Some(other) => format!("{{{slot}|{other}}}"),
+        None => format!("{{{slot}}}"),
+    };
+    d.button(over(on), mark, &OVER).tag("key", 0);
+}
+
 fn frame(d: &mut DrawList, on: Rect, color: Color) {
     d.rect_outline(on, color).tag("hud", 0);
 }
 
+/// A button before a line that ends at the right, and one over a square.
+const BEFORE: Look = Look { align: Align::Right, ..LOOK };
+const OVER: Look = Look { align: Align::Middle, ..LOOK };
+
 /// The belt, at the foot of the picture on the right: the guns, then the gear, the
-/// ones in hand framed, and the one that would help lit.
+/// ones in hand framed, and the one that would help lit. Over each is the button that
+/// takes it out, and before the names of the two in hand the ones that use them.
 pub fn belt(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
     let suggests = world.suggests(seat);
     let (wide, tall) = (26.0, 17.0);
@@ -228,7 +250,11 @@ pub fn belt(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
         if held {
             frame(d, on, if player.drawn { INK } else { DIM });
         }
+        // A pad has no button for a place, and one that changes to the other gun.
+        key(d, on, SLOTS[k], if held { None } else { Some("swap") });
     }
+    // Where the button for what helps goes: to that, and else to the next.
+    let next = world.next_pick(seat);
     for (k, pouch) in player.belt.iter().enumerate() {
         let on = place(k + 2);
         let helps = suggests == Some(k);
@@ -245,12 +271,21 @@ pub fn belt(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
         if usize::from(player.pick) == k {
             frame(d, on, AMBER);
         }
+        if helps && next == Some(k) {
+            d.button(over(on), buttons::A, &OVER).tag("key", 0);
+        } else {
+            key(d, on, SLOTS[k + 2], if next == Some(k) { Some("a") } else { None });
+        }
     }
     // What is in hand: the gun with its rounds, and under it the gear.
     let right = |text: &str| 630.0 - text.len() as f32 * 8.0;
     let arm = player.held();
     let gun = format!("{} {}/{}", arm.gun().name, arm.clip, arm.spare);
-    say(d, vec2(right(&gun), 304.0), &gun, if arm.clip == 0 { RED } else if player.drawn { INK } else { DIM });
+    let busy = player.dragging.is_some();
+    if !busy {
+        d.button(vec2(right(&gun) - 5.0, 293.0), "{fire}", &BEFORE).tag("key", 0);
+    }
+    say(d, vec2(right(&gun), 293.0), &gun, if arm.clip == 0 { RED } else if player.drawn { INK } else { DIM });
     let pouch = player.belt[usize::from(player.pick) % 3];
     let mut gear = pouch.gear.name().to_string();
     let mut color = AMBER;
@@ -260,7 +295,11 @@ pub fn belt(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
         let name = player.belt[k].gear.name();
         gear = format!("{gear} ({name}?)");
     }
-    say(d, vec2(right(&gear), 316.0), &gear, color);
+    // A lock gun is used by the hand at the lock, and by no button of its own.
+    if !busy && pouch.gear != Gear::LockGun {
+        d.button(vec2(right(&gear) - 5.0, 305.0), "{gear}", &BEFORE).tag("key", 0);
+    }
+    say(d, vec2(right(&gear), 305.0), &gear, color);
     if player.mend > 0 {
         bar(d, Rect::new(290.0, 238.0, 60.0, 4.0), 1.0 - player.mend as f32 / crate::belt::MENDS as f32, GREEN);
     }

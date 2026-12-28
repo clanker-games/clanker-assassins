@@ -85,7 +85,7 @@ impl<const S: usize> Of<S> {
             Step::new("two_names_asked", "at one of the two: Sable waits where that one is alone, and goes with you", |w| !quiet(w) || !to_share(w)).key("{point}"),
         ]),
         Lesson::new("plan", |w| w.phase == Phase::On && w.tally.steps > steps(10.0) && me::<S>(w).is_some(), &[
-            Step::new("plan_held", "for the plan of the place", |w| w.plans[S] >= crate::plan::HELD || w.phase != Phase::On || w.tally.steps > steps(18.0)).key("hold {plan}"),
+            Step::new("plan_held", "for the plan of the place, and more buttons", |w| w.plans[S] >= crate::plan::HELD || w.phase != Phase::On || w.tally.steps > steps(18.0)).key("hold {plan|reload}"),
         ]),
         Lesson::new("point", |w| w.phase == Phase::On && w.mate.is_none() && w.left().count() == 2 && w.tally.steps > steps(18.0) && me::<S>(w).is_some(), &[
             Step::new("point_out", "shows the other what you look at", |w| w.pings[S].is_some() || w.phase != Phase::On || w.tally.steps > steps(28.0)).key("{point}"),

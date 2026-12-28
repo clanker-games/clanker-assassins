@@ -1,6 +1,6 @@
 //! Draws a moment of the game as the window does: `cargo run -q --release --example
-//! frame -- PAGE SCRIPT OUT [SEAT] [WIDTH HEIGHT]`, PAGE a page's number, `book`, or
-//! `room3` for a training room, SCRIPT as `cargo sim run --input` takes it.
+//! frame -- PAGE SCRIPT OUT [SEAT] [WIDTH HEIGHT] [pad]`, PAGE a page's number, `book`, or
+//! `room3` for a training room, `pad` for a gamepad's names, SCRIPT as `cargo sim run --input` takes it.
 
 use assassins::{Tuning, World};
 use engine::assets::Assets;
@@ -21,7 +21,8 @@ fn main() {
     let size = (number(4, 1280), number(5, 720));
     let mut d = DrawList::new();
     runner.state().draw_seat(seat, &mut d);
-    assassins::hud::name_buttons(&mut d, Device::Keyboard);
+    let device = if args.iter().any(|arg| arg == "pad") { Device::Pad } else { Device::Keyboard };
+    assassins::hud::name_buttons(&mut d, device);
     let assets = Assets::of::<World>().expect("the assets load");
     let (device, queue) = headless().expect("a GPU, or one made of software");
     let mut gpu = Renderer::new(&device, &queue, gpu::FORMAT, assets);

@@ -87,6 +87,15 @@ impl World {
         None
     }
 
+    /// The place `a` takes out now: what helps here, and else the next there is
+    /// anything in. None when that is the one in hand already.
+    pub fn next_pick(&self, seat: usize) -> Option<usize> {
+        let player = self.player(seat).filter(|player| player.is_up())?;
+        let pick = usize::from(player.pick);
+        let next = (1..=3).map(|k| (pick + k) % 3).find(|&k| player.belt[k].left > 0);
+        self.suggests(seat).filter(|&k| k != pick).or(next).filter(|&k| k != pick)
+    }
+
     /// Which place is in hand, and what a hand does with it.
     pub(crate) fn step_belt(&mut self, seat: usize, input: &Input, pressed: &Input, noises: &mut Vec<Noise>, events: &mut Vec<Event>) {
         let by = seat as u8;
