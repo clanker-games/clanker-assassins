@@ -15,7 +15,7 @@ use crate::letters::SAID;
 use crate::look::Outfit;
 use crate::pages::Page;
 use crate::people::{steps, wrapped};
-use crate::place::{BODY, DOOR, M, Place, Room, WALL};
+use crate::place::{BODY, DOOR, FLOOR, M, Place, Room, WALL};
 use crate::player::Player;
 use crate::{Phase, World};
 
@@ -118,6 +118,8 @@ impl Area {
 pub struct WayIn {
     pub from: Vec2,
     pub to: Vec2,
+    /// How high the floor is that it is on.
+    pub z: f32,
     pub rooms: [Room; 2],
     pub across: bool,
     /// Whether there is wall over it, for a sign to hang on.
@@ -152,10 +154,18 @@ const PACE: f32 = 0.1;
 
 /// Every way between two rooms of `place`, doors among them.
 pub(crate) fn ways(place: &Place) -> Vec<WayIn> {
+    let floors = if place.spots.over.is_empty() { 1 } else { crate::opera::FLOORS };
+    (0..floors).flat_map(|floor| ways_on(place, floor as f32 * FLOOR)).collect()
+}
+
+/// Those on the floor that is `z` up.
+fn ways_on(place: &Place, z: f32) -> Vec<WayIn> {
     let mut ways: Vec<WayIn> = Vec::new();
     // Every line a room begins or ends at, once.
     let edges = |pick: fn(&Rect) -> [f32; 2]| {
-        let mut all: Vec<f32> = place.rooms().flat_map(|(_, over)| pick(&over)).collect();
+        let over = place.spots.over.iter().filter(|(_, _, [from, to])| *from < z + 0.1 && *to > z + 0.1);
+        let over = over.map(|(_, [x0, y0, x1, y1], _)| Rect::new(*x0, *y0, x1 - x0, y1 - y0));
+        let mut all: Vec<f32> = place.rooms().map(|(_, on)| on).chain(over).flat_map(|on| pick(&on)).collect();
         all.sort_by(f32::total_cmp);
         all.dedup_by(|a, b| (*a - *b).abs() < 0.01);
         all
@@ -168,9 +178,10 @@ pub(crate) fn ways(place: &Place) -> Vec<WayIn> {
             let at = |along: f32, off: f32| if across { vec2(along, line + off) } else { vec2(line + off, along) };
             let meets = |along: f32| {
                 let sides = [at(along, -0.1), at(along, 0.1)];
-                let rooms = sides.map(|side| place.room(side));
-                let through = rooms[0] != rooms[1] && sides.iter().all(|side| place.holds(*side));
-                (through && [-0.5, 0.0, 0.5].iter().all(|off| place.fits(at(along, *off), BODY))).then_some(rooms)
+                let rooms = sides.map(|side| place.room(side.at_height(z)));
+                // Over the ground the way from one roof to the next is no way in.
+                let through = rooms[0] != rooms[1] && (z == 0.0 || rooms.iter().any(|room| room.is_inside())) && sides.iter().all(|side| place.holds(*side) && (place.floor(side.at_height(z)) - z).abs() < 0.3);
+                (through && [-0.5, 0.0, 0.5].iter().all(|off| place.fits(at(along, *off).at_height(z), BODY))).then_some(rooms)
             };
             let mut open: Option<(f32, [Room; 2])> = None;
             for k in 0..=(long / PACE) as u32 {
@@ -180,11 +191,11 @@ pub(crate) fn ways(place: &Place) -> Vec<WayIn> {
                     let (from, rooms) = open.take().expect("one is open");
                     // As wide as the gap, not as what of it a body's middle goes through.
                     let (from, to) = (at((from - BODY).max(0.0), 0.0), at((along - PACE + BODY).min(long), 0.0));
-                    let over = ((from + to) * 0.5).at_height(DOOR + 0.35);
+                    let over = ((from + to) * 0.5).at_height(z + DOOR + 0.35);
                     let lintel = place.solids.iter().any(|solid| {
                         (solid.low.x..=solid.high.x).contains(&over.x) && (solid.low.y..=solid.high.y).contains(&over.y) && (solid.low.z..=solid.high.z).contains(&over.z)
                     });
-                    ways.push(WayIn { from, to, rooms, across, lintel });
+                    ways.push(WayIn { from, to, z, rooms, across, lintel });
                 }
                 if open.is_none() {
                     open = rooms.map(|rooms| (along, rooms));
@@ -200,14 +211,14 @@ impl World {
     /// the bell has gone everyone is after them wherever they are.
     pub fn area(&self, seat: usize) -> Option<Area> {
         let player = self.player(seat).filter(|_| self.phase == Phase::On && self.alarm.is_none())?;
-        Some(Area::of(player, self.page(), self.ground().room(player.pos)))
+        Some(Area::of(player, self.page(), self.ground().room(player.at())))
     }
 
     /// The way in before a seat that is worse than where they are: what lies behind it.
     pub fn ahead(&self, seat: usize) -> Option<(Area, Room)> {
         self.area(seat)?;
         let player = self.player(seat).filter(|player| player.is_up())?;
-        let near = self.ground().ways().iter().filter_map(|way| {
+        let near = self.ground().ways().iter().filter(|way| (way.z - player.z).abs() < 1.5).filter_map(|way| {
             let (side, area) = way.worse(player, self.page())?;
             let along = way.to - way.from;
             let share = ((player.pos - way.from).dot(along) / along.dot(along).max(0.01)).clamp(0.0, 1.0);
@@ -216,7 +227,7 @@ impl World {
             // From its better side, and only where they are headed.
             let outside = (player.pos - way.middle()).dot(way.out(side)) < 0.0;
             let faces = far < 0.5 || wrapped(to.angle() - player.heading).abs() < 0.8;
-            (outside && faces && far < AHEAD && self.ground().walks(player.pos, player.pos + to)).then_some((far, area, way.rooms[side]))
+            (outside && faces && far < AHEAD && self.ground().walks(player.at(), (player.pos + to).at_height(way.z))).then_some((far, area, way.rooms[side]))
         });
         near.min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, area, room)| (area, room))
     }
@@ -305,7 +316,7 @@ pub fn draw_ways(d: &mut DrawList, world: &World, seat: usize, eye: Vec3) {
         return;
     };
     for way in world.ground().ways() {
-        if way.middle().distance(eye.ground()) > SHOWN {
+        if (way.middle().at_height(way.z + 1.6) - eye).length() > SHOWN {
             continue;
         }
         if let Some((side, area)) = way.worse(player, world.page()) {
@@ -323,7 +334,7 @@ fn draw_way(d: &mut DrawList, way: &WayIn, side: usize, area: Area) {
     let lies = |d: &mut DrawList, middle: f32, long: f32, off: f32, wide: f32, color: Color| {
         let at = way.from + along * middle + out * off;
         let size = if way.across { vec3(long, wide, 0.012) } else { vec3(wide, long, 0.012) };
-        d.block(at.at_height(0.014) * M, size * M, color).no_shadow().tag("way", 0);
+        d.block(at.at_height(way.z + 0.014) * M, size * M, color).no_shadow().tag("way", 0);
     };
     match area {
         Area::Staff => {
@@ -341,11 +352,11 @@ fn draw_way(d: &mut DrawList, way: &WayIn, side: usize, area: Area) {
     }
     // Over the door, or on a post beside it where there is nothing over it.
     let (at, up) = if way.lintel {
-        (way.middle() + out * 0.21, (DOOR + 0.3).min(WALL - 0.3))
+        (way.middle() + out * 0.21, way.z + (DOOR + 0.3).min(WALL - 0.3))
     } else {
         let at = way.from + along * 0.06 + out * 0.24;
-        d.block(at.at_height(0.8) * M, vec3(0.05, 0.05, 1.6) * M, Color::hex(0x3a_3c_44)).tag("way", 0);
-        (at + out * 0.04, 1.62)
+        d.block(at.at_height(way.z + 0.8) * M, vec3(0.05, 0.05, 1.6) * M, Color::hex(0x3a_3c_44)).tag("way", 0);
+        (at + out * 0.04, way.z + 1.62)
     };
     let mut plate = |right: f32, up: f32, wide: f32, tall: f32, off: f32, color: Color, lean: f32| {
         let at = (at + along * right + out * off).at_height(up);

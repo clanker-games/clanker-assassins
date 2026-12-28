@@ -186,7 +186,7 @@ pub fn dress(on: &mut Dresser) {
     on.hang("wall_lamp", 0, [0.28, 0.28, 0.48], vec2(53.4, 22.0), 2.3, South);
     on.hang("sign_board", 3, [1.6, 0.05, 0.4], vec2(54.8, 22.0), 2.5, South);
     on.hang("vent_box", 0, [0.9, 0.4, 0.62], vec2(51.6, 22.0), 2.4, South);
-    on.hang("pallet_up", 0, [1.2, 0.28, 1.2], vec2(50.0, 20.0), 0.0, West);
+    on.hang("pallet_up", 0, [1.2, 0.28, 1.2], vec2(50.0, 21.3), 0.0, West);
     on.over([56.6, 12.4, 57.8, 13.4], "safe", 0, South);
     on.over([58.6, 12.4, 59.6, 14.0], "rack", 0, West);
     on.set("bullwheel", 0, [2.8, 2.8, 0.5], [53.9, 14.8, 2.76], South);

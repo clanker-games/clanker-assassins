@@ -21,8 +21,21 @@ v0.3, dated today, and commits nothing. -->
 - The game asks new players into training on its first screen, and one press starts it. In the contract book TRAINING is now big and clear, still on E, and a failed contract offers it too.
 - The list of rooms is sorted: start here, quiet contracts, loud contracts, with a partner. A click starts a room as well.
 - Every room says what to do in one plain sentence, with the button on a bright key, and a tip under it. A green arrow stands over where to go, and tells you which way to turn when it is behind you.
+- A twentieth room, Up and Over: walls, a ladder and a pipe, an edge to hang from, a rope, and what to do about someone who stands under one or at one.
 
 ## Gameplay
+
+- You can climb. Hold E to get over a wall, a fence or a car, up on a crate, up a ladder or a drainpipe, and down over an edge. Yellow rungs, brackets and edges are for hands.
+- Hang from a ledge and go along it sideways, round a corner or past what bars the way. C lets go.
+- A pipe makes less noise than a ladder, but no one takes a heavy bag up it. A rope is the fastest way down, and everyone near hears it.
+- Run off an edge and you leap. A fall of three meters hurts no one, a longer one does, and is heard.
+- Drop on someone from above, push whoever stands at a long way down, or hang there and pull them over.
+- Guards keep to the stairs, and hardly look up. One who is after you waits as near under you as he can walk.
+- A fourth and much bigger place, the Meridian Opera: three floors and the roofs over them, with stalls and a stage, a bar and a balcony, offices, dressing rooms, two stairs, ways over the stage, drainpipes, ledges, a scaffold, windows in the roof and a rope to the square.
+- Three contracts there. Curtain Call is quiet and its man goes all over the house, Full House is loud with a safe and a rope down to the van, and Ghost Light is a locked house at night that is best entered from the roofs.
+- The gallery, the pier and the lodge have ways up too: a drainpipe to the gallery's back roof, ladders to the customs shed and the cable house, and a window in each of those roofs to drop through.
+- At the lodge you can hang under the wall of the terrace, over the valley. Whoever leans on that wall can be pulled over it.
+- The plan has a sheet for each floor. Look up or down while you hold it to turn to the next one, and small teal marks show where you can climb.
 
 ## Alone
 

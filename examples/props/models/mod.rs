@@ -6,6 +6,7 @@ mod furniture;
 mod harbor;
 mod outdoors;
 mod shape;
+mod theatre;
 
 use std::collections::BTreeSet;
 
@@ -29,7 +30,7 @@ fn make(model: &Model) -> Shape {
     let paint = usize::from(model.paint);
     let size = model.size.map(f32::from);
     let made = furniture::make(s, model.kind, paint, size) || fittings::make(s, model.kind, paint, size) || art::make(s, model.kind, paint, size)
-        || outdoors::make(s, model.kind, paint, size) || harbor::make(s, model.kind, paint, size);
+        || outdoors::make(s, model.kind, paint, size) || harbor::make(s, model.kind, paint, size) || theatre::make(s, model.kind, paint, size);
     assert!(made, "no one makes a {}", model.kind);
     shape
 }
@@ -75,7 +76,7 @@ pub fn written() -> (String, usize, usize) {
     let mut inks = Inks::new(&assets);
     let (mut models, mut count, mut triangles) = (BTreeSet::from([dress::LAMP]), 0, 0);
     let rooms = (0..assassins::training::COUNT as u8).map(Ground::Room);
-    for ground in [Ground::Halden, Ground::Pier, Ground::Lodge].into_iter().chain(rooms) {
+    for ground in [Ground::Halden, Ground::Pier, Ground::Lodge, Ground::Opera].into_iter().chain(rooms) {
         let plan = dress::plan(place(ground));
         for prop in &plan.props {
             models.insert(prop.model);

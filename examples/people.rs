@@ -628,7 +628,8 @@ type Stroke = [(f32, f32)];
 
 /// The letters of the signs as strokes, in sevenths of their height: across from the
 /// middle and up from the foot. They are cut like the game's own, narrow and square.
-const LETTERS: [(char, &[&Stroke]); 12] = [
+const LETTERS: [(char, &[&Stroke]); 13] = [
+    ('M', &[&[(-1.9, 0.0), (-1.9, 7.0)], &[(1.9, 0.0), (1.9, 7.0)], &[(-1.8, 6.6), (0.0, 2.4), (1.8, 6.6)]]),
     ('K', &[&[(-1.5, 0.0), (-1.5, 7.0)], &[(1.5, 7.0), (-1.0, 3.2)], &[(-0.4, 4.0), (1.6, 0.0)]]),
     ('S', &[&[
         (1.5, 5.1), (1.5, 5.7), (0.8, 6.45), (-0.8, 6.45), (-1.5, 5.7), (-1.5, 4.6), (-0.9, 3.9),

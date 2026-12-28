@@ -5,7 +5,8 @@
 use engine::prelude::*;
 
 use crate::cameras::Mount;
-use crate::place::{Alone, Building, Gap, Ground, Hung, Mood, Room, Spot, Spots, Stage, Stuff, Trim, WALL};
+use crate::climbs::Grasp;
+use crate::place::{Alone, Building, FLOOR, Gap, Ground, High, Hung, Mood, Room, SLAB, Spot, Spots, Stage, Stuff, Trim, WALL};
 
 const PI: f32 = std::f32::consts::PI;
 
@@ -45,10 +46,10 @@ pub const SPOTS: Spots = Spots {
     rooms: &ROOMS,
     safe: SAFE,
     bins: &[
-        Spot { at: vec2(22.5, 17.8), name: "luggage cage" },
-        Spot { at: vec2(2.1, 17.2), name: "dumpster" },
-        Spot { at: vec2(34.0, 14.0), name: "skip" },
-        Spot { at: vec2(45.6, 17.8), name: "open container" },
+        Spot { at: vec2(22.5, 17.8), z: 0.0, name: "luggage cage" },
+        Spot { at: vec2(2.1, 17.2), z: 0.0, name: "dumpster" },
+        Spot { at: vec2(34.0, 14.0), z: 0.0, name: "skip" },
+        Spot { at: vec2(45.6, 17.8), z: 0.0, name: "open container" },
     ],
     stones: &[vec2(2.6, 11.4), vec2(33.4, 26.4), vec2(37.4, 20.7), vec2(46.0, 28.0), vec2(8.6, 30.0)],
     come_in: [vec2(1.4, 4.4), vec2(1.4, 31.4), vec2(64.8, 1.2), vec2(64.8, 27.4)],
@@ -72,6 +73,8 @@ pub const SPOTS: Spots = Spots {
     ],
     // Over the yard from the north and the east, and on the cab of the crane.
     nests: &[vec3(43.0, -0.6, 6.4), vec3(66.7, 26.0, 6.4), vec3(49.4, 31.5, 8.7)],
+    over: &[],
+    high: High::NONE,
     guns: None,
     tin: None,
     glass: None,
@@ -93,7 +96,7 @@ pub const SPOTS: Spots = Spots {
 pub fn build() -> Building {
     use Gap::{Leaf, Open, Window};
     use Stuff::{Boat, Brick, Cloth, Crate, Curb, Hedge, Metal, Orange, Panel, Rust, Safe, Steel, Tile, Water, Wood, Yellow};
-    let mut b = Building { solids: Vec::new(), doors: Vec::new(), hung: Vec::new() };
+    let mut b = Building::default();
 
     // The terminal's outside.
     b.wall(true, 13.0, 4.0, 32.0, Panel, &[
@@ -117,6 +120,15 @@ pub fn build() -> Building {
     b.wall(false, 64.0, 3.0, 14.0, Rust, &[(6.6, 8.6, Window)]);
     b.wall(true, 3.0, 50.15, 63.85, Rust, &[(53.0, 55.0, Window)]);
     b.wall(true, 14.0, 50.15, 63.85, Rust, &[(52.0, 54.0, Window), (56.4, 59.6, Leaf("roller", false))]);
+
+    // Its flat roof, with a window over the floor by the safe, and a ladder up to it from
+    // the yard.
+    let light = [58.2, 7.4, 59.8, 8.8];
+    b.base = FLOOR;
+    b.slab([49.85, 2.85, 64.15, 14.15], SLAB, Stuff::Roof, &[light]);
+    b.solid(vec3(light[0], light[1], -0.1), vec3(light[2], light[3], 0.0), Stuff::Glass);
+    b.base = 0.0;
+    b.upright(Grasp::Ladder, vec2(49.85, 4.6), vec2(-1.0, 0.0), 0.0, FLOOR);
 
     // Round the lot, and the fence between who waits and who works.
     b.wall(true, 0.0, 0.0, 66.0, Brick, &[]);

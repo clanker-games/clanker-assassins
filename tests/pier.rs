@@ -6,7 +6,7 @@ use assassins::look::Outfit;
 use assassins::pages::{PAGES, Way};
 use assassins::people::{Kind, Mind, steps};
 use assassins::pier::{BOAT, CRANE, GANGWAY, LOAD_AT, RAIL, SAFE};
-use assassins::place::{Ground, Room, place};
+use assassins::place::{Ground, Room, Stand, place};
 use assassins::player::Task;
 use assassins::traps::Lamp;
 use assassins::{AIM, CROUCH, Case, DRAW, Event, FIRE, GEAR, Phase, RELOAD, RUN, SLOTS, SWAP, Tuning, USE, World};
@@ -44,14 +44,16 @@ fn everyone_on_every_page_has_room_to_stand_and_ways_to_go() {
     for page in &PAGES {
         let ground = place(page.ground);
         let start = page.starts[0].0;
-        let reach = |to: Vec2, who: &str| {
+        let reach_up = |to: Vec3, who: &str| {
             assert!(ground.fits(to, 0.12), "{}: {who} stands in something at {to:?}", page.name);
-            let way = ground.way(start, to, None);
-            assert!(way.last().is_some_and(|end| end.distance(to) < 0.6), "{}: no way to {who} at {to:?}", page.name);
+            assert!((ground.floor(to) - to.z).abs() < 0.3, "{}: {who} stands on nothing at {to:?}", page.name);
+            let way = ground.way_up(start.at_height(0.0), to, None, &[]);
+            assert!(way.last().is_some_and(|end| end.far(to) < 0.6), "{}: no way to {who} at {to:?}", page.name);
         };
+        let reach = |to: Vec2, who: &str| reach_up(to.at_height(0.0), who);
         for role in page.roles.iter().chain([&page.extra]) {
             for stop in role.round {
-                reach(stop.at, &format!("{:?}", role.look));
+                reach_up(stop.on(), &format!("{:?} {}", role.kind, role.look));
             }
         }
         let exit = page.exit;
@@ -375,7 +377,7 @@ fn nothing_is_done_or_dragged_through_a_wall() {
 fn who_is_wanted_alive_is_caught_as_they_run() {
     let mut world = alone(7, vec2(9.0, 31.0), 0.0);
     world.people[0].pos = vec2(10.0, 31.0);
-    world.people[0].mind = Mind::Flee { to: GANGWAY };
+    world.people[0].mind = Mind::Flee { to: GANGWAY.at_height(0.0) };
     run(&mut world, [Input::NONE.holding(USE), Input::NONE], 3);
     assert_eq!(world.people[0].mind, Mind::Held { by: 0 });
 }

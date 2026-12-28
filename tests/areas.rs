@@ -10,7 +10,7 @@ use assassins::plan::HELD;
 use assassins::{Tuning, World};
 use engine::prelude::*;
 
-const PLACES: [Ground; 3] = [Ground::Halden, Ground::Pier, Ground::Lodge];
+const PLACES: [Ground; 4] = [Ground::Halden, Ground::Pier, Ground::Lodge, Ground::Opera];
 
 /// A page a moment after it is begun, the first player at `at`, headed so, in `wears`.
 fn stands(page: u8, at: Vec2, heading: f32, wears: Option<Outfit>) -> World {
@@ -109,14 +109,16 @@ fn every_door_between_two_rooms_is_a_way_and_each_way_can_be_walked() {
         let place = place(ground);
         for door in &place.doors {
             let off = if door.across { vec2(0.0, 0.6) } else { vec2(0.6, 0.0) };
-            let sides = [place.room(door.middle() - off), place.room(door.middle() + off)];
-            let found = place.ways().iter().any(|way| way.middle().distance(door.middle()) < 0.5 && way.rooms == sides);
+            let on = |off: Vec2| (door.middle() + off).at_height(door.z);
+            let sides = [place.room(on(off * -1.0)), place.room(on(off))];
+            let found = place.ways().iter().any(|way| way.z == door.z && way.middle().distance(door.middle()) < 0.5 && way.rooms == sides);
             assert!(sides[0] == sides[1] || found, "{ground:?}: {} between {sides:?}", door.name);
         }
         for way in place.ways() {
             let off = if way.across { vec2(0.0, 0.5) } else { vec2(0.5, 0.0) };
-            assert!(place.walks(way.middle() - off, way.middle() + off), "{ground:?}: {way:?}");
-            assert_eq!([place.room(way.middle() - off * 0.3), place.room(way.middle() + off * 0.3)], way.rooms, "{ground:?}");
+            let on = |off: Vec2| (way.middle() + off).at_height(way.z);
+            assert!(place.walks(on(off * -1.0), on(off)), "{ground:?}: {way:?}");
+            assert_eq!([place.room(on(off * -0.3)), place.room(on(off * 0.3))], way.rooms, "{ground:?}");
         }
     }
 }

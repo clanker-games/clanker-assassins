@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::minds::Noise;
 use crate::people::steps;
+use crate::place::{FLOOR, Stand};
 use crate::{Event, World};
 
 /// A box of papers: the middle of what it stands on, where one stands to light it, and
@@ -16,6 +17,13 @@ pub struct Papers {
     pub at: Vec3,
     pub by: Vec2,
     pub name: &'static str,
+}
+
+impl Papers {
+    /// Where one stands by it, on the floor it is on.
+    pub fn foot(&self) -> Vec3 {
+        self.by.at_height((self.at.z / FLOOR).floor() * FLOOR)
+    }
 }
 
 /// How long a box burns until there is nothing left to read.
@@ -53,8 +61,8 @@ impl World {
     }
 
     /// Which box one who stands at `at` could set alight.
-    pub(crate) fn unlit(&self, near: impl Fn(Vec2) -> bool) -> Option<u8> {
-        self.papers().find(|(_, papers, fire)| !fire.lit && !fire.is_ash() && near(papers.at.ground())).map(|(k, ..)| k as u8)
+    pub(crate) fn unlit(&self, near: impl Fn(Vec3) -> bool) -> Option<u8> {
+        self.papers().find(|(_, papers, fire)| !fire.lit && !fire.is_ash() && near(papers.at.ground().at_height(papers.foot().z))).map(|(k, ..)| k as u8)
     }
 
     pub(crate) fn light(&mut self, k: usize, noises: &mut Vec<Noise>, events: &mut Vec<Event>) {
@@ -62,16 +70,18 @@ impl World {
         self.fires[k].lit = true;
         self.fires[k].stamped = 0;
         events.push(Event::Lit { x: at.x, y: at.y });
-        noises.push(Noise::soft(at.ground(), 6.0));
+        noises.push(Noise::soft(at, 6.0));
     }
 
     /// A charge that goes off beside a box lights it, and leaves less to burn.
-    pub(crate) fn blow_papers(&mut self, here: Vec2, noises: &mut Vec<Noise>, events: &mut Vec<Event>) {
+    pub(crate) fn blow_papers(&mut self, at: Vec3, noises: &mut Vec<Noise>, events: &mut Vec<Event>) {
+        let blown = at;
         for k in 0..self.fires.len() {
-            let at = self.page().papers[k].at.ground();
+            let at = self.page().papers[k].at;
             // Not through a wall.
-            let from = here + (at - here).normalized() * 0.3;
-            if at.distance(here) < 2.2 && !self.fires[k].is_ash() && self.ground().reaches(from, at, &self.leaves) {
+            let from = blown + ((at - blown).ground().normalized() * 0.3).at_height(0.0);
+            if (at - blown).ground().length() < 2.2 && !self.fires[k].is_ash() && self.ground().reaches(from.ground().at_height(self.page().papers[k].foot().z), at.ground().at_height(self.page().papers[k].foot().z), &self.leaves)
+                && (at.z - blown.z).abs() < 2.0 {
                 if !self.fires[k].lit {
                     self.light(k, noises, events);
                 }
@@ -81,8 +91,8 @@ impl World {
     }
 
     /// Where a fire burns that those who come could put out.
-    pub(crate) fn fires_by(&self) -> Vec<Vec2> {
-        self.papers().filter(|(_, _, fire)| fire.lit).map(|(_, papers, _)| papers.by).collect()
+    pub(crate) fn fires_by(&self) -> Vec<Vec3> {
+        self.papers().filter(|(_, _, fire)| fire.lit).map(|(_, papers, _)| papers.foot()).collect()
     }
 
     pub(crate) fn step_fires(&mut self, events: &mut Vec<Event>) {
@@ -92,7 +102,7 @@ impl World {
         for k in 0..self.fires.len() {
             let papers = &self.page().papers[k];
             let foot = self.people.iter().any(|person| {
-                person.kind.is_heavy() && person.is_up() && !person.is_dazed() && person.pos.distance(papers.by) < 1.0
+                person.kind.is_heavy() && person.is_up() && !person.is_dazed() && person.at().far(papers.foot()) < 1.0
             });
             let fire = &mut self.fires[k];
             if !fire.lit {
