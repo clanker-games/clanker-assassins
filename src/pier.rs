@@ -5,7 +5,7 @@
 use engine::prelude::*;
 
 use crate::cameras::Mount;
-use crate::place::{Alone, Building, Gap, Ground, Hung, Mood, Room, Spot, Spots, Stage, Stuff, Trim, WALL};
+use crate::place::{Alone, Building, Gap, Ground, High, Hung, Mood, Room, Spot, Spots, Stage, Stuff, Trim, WALL};
 
 const PI: f32 = std::f32::consts::PI;
 
@@ -45,10 +45,10 @@ pub const SPOTS: Spots = Spots {
     rooms: &ROOMS,
     safe: SAFE,
     bins: &[
-        Spot { at: vec2(22.5, 17.8), name: "luggage cage" },
-        Spot { at: vec2(2.1, 17.2), name: "dumpster" },
-        Spot { at: vec2(34.0, 14.0), name: "skip" },
-        Spot { at: vec2(45.6, 17.8), name: "open container" },
+        Spot { at: vec2(22.5, 17.8), z: 0.0, name: "luggage cage" },
+        Spot { at: vec2(2.1, 17.2), z: 0.0, name: "dumpster" },
+        Spot { at: vec2(34.0, 14.0), z: 0.0, name: "skip" },
+        Spot { at: vec2(45.6, 17.8), z: 0.0, name: "open container" },
     ],
     stones: &[vec2(2.6, 11.4), vec2(33.4, 26.4), vec2(37.4, 20.7), vec2(46.0, 28.0), vec2(8.6, 30.0)],
     come_in: [vec2(1.4, 4.4), vec2(1.4, 31.4), vec2(64.8, 1.2), vec2(64.8, 27.4)],
@@ -72,6 +72,8 @@ pub const SPOTS: Spots = Spots {
     ],
     // Over the yard from the north and the east, and on the cab of the crane.
     nests: &[vec3(43.0, -0.6, 6.4), vec3(66.7, 26.0, 6.4), vec3(49.4, 31.5, 8.7)],
+    over: &[],
+    high: High::NONE,
     guns: None,
     tin: None,
     glass: None,
@@ -93,7 +95,7 @@ pub const SPOTS: Spots = Spots {
 pub fn build() -> Building {
     use Gap::{Leaf, Open, Window};
     use Stuff::{Boat, Brick, Cloth, Crate, Curb, Hedge, Metal, Orange, Panel, Rust, Safe, Steel, Tile, Water, Wood, Yellow};
-    let mut b = Building { solids: Vec::new(), doors: Vec::new(), hung: Vec::new() };
+    let mut b = Building::default();
 
     // The terminal's outside.
     b.wall(true, 13.0, 4.0, 32.0, Panel, &[

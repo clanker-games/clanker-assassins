@@ -16,7 +16,7 @@ use crate::{Event, Phase, RELOAD, SEATS, USE, World, bot};
 pub use crate::rooms::COURSES;
 
 /// How many rooms there are.
-pub const COUNT: usize = 19;
+pub const COUNT: usize = 20;
 
 /// A training room: a page of its own with nothing to pay, a place of its own, and what
 /// is done there.
@@ -93,7 +93,7 @@ const READ: u32 = steps(0.7);
 impl Course {
     /// The room with its walls round it.
     pub fn raise(&self) -> Building {
-        let mut b = Building { solids: Vec::new(), doors: Vec::new(), hung: Vec::new() };
+        let mut b = Building::default();
         let (wide, deep) = (self.spots.wide, self.spots.deep);
         // To the north a place may be open, over an edge.
         let top = if self.spots.edge.is_some() { 2.95 } else { 0.15 };

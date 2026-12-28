@@ -18,6 +18,7 @@ use engine::people::{self, turn_of};
 use engine::prelude::*;
 use serde::{Deserialize, Serialize};
 
+use crate::climbs::Grasp;
 use crate::place::M;
 
 /// Units of the scene a centimeter: 8 units a meter.
@@ -131,6 +132,8 @@ pub struct Stance {
     pub reach: f32,
     /// Whether it is on its way through a window, with no foot on the ground.
     pub climbs: bool,
+    /// What it holds on to with both hands, and how far it has come by them.
+    pub grips: Option<(Grasp, f32)>,
     /// How far its right arm is up to throw, and how far through the throw it is, 0
     /// wound up and 1 let go.
     pub toss: f32,
@@ -250,6 +253,7 @@ impl Stance {
         jolt: 0.0,
         reach: 0.0,
         climbs: false,
+        grips: None,
         toss: 0.0,
         flung: 0.0,
         hands_up: 0.0,
@@ -260,6 +264,7 @@ impl Stance {
     /// steps over, however sudden the rules are.
     fn arms(&self) -> u8 {
         match () {
+            _ if self.grips.is_some() => 7,
             _ if self.climbs => 6,
             _ if self.toss > 0.0 => 4 + u8::from(self.flung > 0.0),
             _ if self.reach > 0.0 => 3,
@@ -329,10 +334,62 @@ impl Stance {
         Walk { slow: step, fast: step, walks: 0.01, runs: 1000.0, stand, still: 0.25, turns: 10.0, gives: 0.006 }
     }
 
+    /// One who holds on to something: hand over hand up a ladder or a pipe, along a ledge
+    /// with the feet on the wall, or under a rope.
+    fn hang(&self, person: &people::Person, long: f32, on: Grasp, gone: f32) -> (people::Hold, Hands) {
+        let mut pose = self.walk(long).stand.pose(&BUILD, person.time);
+        // In centimeters: the wall, how high the hips are, and how far the back is off it.
+        let stands = matches!(on, Grasp::Ladder | Grasp::Pipe);
+        let (wall, hips, back) = match on {
+            Grasp::Ladder => (34.0, 88.0, 2.0),
+            Grasp::Pipe => (34.0, 80.0, -6.0),
+            Grasp::Ledge => (32.0, 84.0, 4.0),
+            Grasp::Rope => (0.0, 96.0, -4.0),
+        };
+        pose.hips = vec3(back - 6.0, 0.0, hips) * CM;
+        pose.neck = vec3(back + 1.0, 0.0, hips + 56.0) * CM;
+        (pose.hip_right, pose.chest_right) = (RIGHT, RIGHT);
+        // They look where they go, and one on a rope down it.
+        let look = Turn3::about_z(self.look) * Turn3::about(RIGHT, if on == Grasp::Rope { 0.3 } else { -0.35 });
+        (pose.face, pose.crown) = (look.apply(AHEAD), look.apply(UP));
+        let mut hands = Hands::LOOSE;
+        for (side, sign) in SIDES.into_iter().enumerate() {
+            // Each hand is still on the wall for most of its turn while the body goes by it,
+            // and then goes on to the next hold.
+            let turn = |half: f32| {
+                let t = (gone / 1.1 + half + side as f32 * 0.5).rem_euclid(1.0);
+                if t < 0.7 { 1.0 - t / 0.7 } else { ease((t - 0.7) / 0.3) }
+            };
+            let narrow = if on == Grasp::Pipe { 5.0 } else { 17.0 };
+            let (hand, foot) = match on {
+                Grasp::Ladder | Grasp::Pipe => (
+                    vec3(wall - 3.0, sign * narrow, 142.0 + turn(0.0) * 46.0),
+                    vec3(wall - 17.0, sign * (narrow * 0.6 + 5.0), 9.0 + turn(0.5) * 34.0),
+                ),
+                Grasp::Ledge => (
+                    vec3(wall - 4.0, sign * (15.0 + turn(0.0) * 15.0), 170.0),
+                    vec3(wall - 20.0, sign * (9.0 + turn(0.5) * 9.0), 20.0),
+                ),
+                Grasp::Rope => (vec3(sign * 6.0, sign * 5.0, 189.0), vec3(18.0 + sign * 5.0, sign * 9.0, 40.0)),
+            };
+            pose.ankles[side] = foot * CM;
+            pose.feet[side] = if on == Grasp::Rope { vec3(0.7, 0.0, -0.7) } else { vec3(0.8, sign * 0.3, if stands { 0.0 } else { 0.5 }) };
+            pose.knees[side] = vec3(1.0, sign * if stands { 0.9 } else { 0.5 }, 0.1);
+            pose.reach(side, hand * CM, vec3(-0.5, sign * 0.8, -0.6));
+            hands.turn(side, vec3(0.35, sign * -0.1, 1.0), vec3(0.2, -sign, 0.0), 1.0);
+        }
+        let mut hold = people::Hold::new(u32::from(self.arms()) * 2, pose);
+        hold.over = hold.over.min(9);
+        (hold, hands)
+    }
+
     /// How a body that stands so is held: the engine's walk under this game's trunk,
     /// head and arms.
     fn hold(&self, person: &people::Person, long: f32) -> (people::Hold, Hands) {
         let walk = self.walk(long);
+        if let Some((on, gone)) = self.grips {
+            return self.hang(person, long, on, gone);
+        }
         let mut hold = if self.climbs {
             // Over the sill, the feet drawn up under it.
             let mut pose = walk.stand.pose(&BUILD, person.time);

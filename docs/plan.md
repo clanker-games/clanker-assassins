@@ -203,9 +203,20 @@ The game is for two, and most evenings one of them is not there. `src/mate.rs` p
 
 Bots who play as one alone fill 11, 4 and 4 of 12 loud pages by themselves, and 23, 22 and 20 of 24 with them along.
 
+## Height
+
+The owner, on 2026-12-28: "we should add some scaling ect to move around the map in different ways", and bigger places "to accomodate more ways of moving around and potentially killing targets". So everyone stands at a height (`Player::z`, `Person::z`), and what a place is made of bears whoever is on it (`Stuff::bears`).
+
+- What is climbed is `src/climbs.rs`: vaults to 1.35 m, getting up on things to 2.65 m, letting oneself down over an edge, and four kinds of line. A ladder is quick and takes a bag, a pipe is slow and quiet and takes none, a ledge is gone along by the hands and leads past windows, and a rope goes down once, fast and loud. Each costs something another does not, which is the reason to have four.
+- Everything is `use`, as whatever else a hand does, and hands and brackets are yellow, so that one sees from the ground what can be climbed.
+- Walking stops at an edge and running leaps from it. A fall is free to 3.3 m; after that each meter costs 26, less for one who is crouched, and it is heard the farther the deeper it was.
+- **No one but the two climbs.** Guards and guests walk, on stairs too, and one who is after somebody up there goes as near under them as feet go. That is what makes height worth its risk: they cannot follow, but one who hangs from a ledge has no hand for a gun.
+- People hardly look up (`minds::heeds`), and a noise from another floor is as good as farther off (`minds::heard_from`).
+- Over any edge with three meters or more behind it, whoever stands there and looks out can be pushed, and pulled by one who hangs under them. From above one drops on them. All three are quiet; a fall over an edge is bad luck to whoever finds them.
+
 ## Training
 
-The owner, on 2026-12-24: "Can we create a tutorial for each game mechanic? Like mini training rooms or something". The book opens them beside its contracts. There are nineteen, in the order one needs them, and each is a `Course` in `src/rooms.rs`: a page and a place of its own that only it is played in, and scenes, each an engine's `Lesson`. The rules are those of the pages, so what works there works on a contract. The people are only set out to suit: one who knows them does not fire while they learn to shove him, a drill is found nearly through.
+The owner, on 2026-12-24: "Can we create a tutorial for each game mechanic? Like mini training rooms or something". The book opens them beside its contracts. There are twenty, in the order one needs them, and each is a `Course` in `src/rooms.rs`: a page and a place of its own that only it is played in, and scenes, each an engine's `Lesson`. The rules are those of the pages, so what works there works on a contract. The people are only set out to suit: one who knows them does not fire while they learn to shove him, a drill is found nearly through.
 
 What goes wrong is told in a line, and the scene is set out once more. No one is thrown out, nothing is paid, and the odds are the fair ones whatever the book has. A room is gone through alone or by two, and what either does counts for both. Three need a second hand, and Sable comes along to them: those who come, being down, and pointing.
 

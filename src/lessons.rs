@@ -3,6 +3,8 @@
 
 use engine::prelude::*;
 
+use crate::place::Stand;
+
 use crate::gear::Gear;
 use crate::pages::Way;
 use crate::people::{Kind, Mind, Person, steps, wrapped};
@@ -138,7 +140,7 @@ fn friend_down<const S: usize>(world: &World) -> bool {
 }
 
 fn near<const S: usize>(world: &World, reach: f32, test: fn(&Person) -> bool) -> bool {
-    me::<S>(world).is_some_and(|player| world.people.iter().any(|person| test(person) && person.pos.distance(player.pos) < reach))
+    me::<S>(world).is_some_and(|player| world.people.iter().any(|person| test(person) && person.at().far(player.at()) < reach))
 }
 
 /// How sure of a seat the surest of those is who are not after them yet.
@@ -152,7 +154,7 @@ fn filmed<const S: usize>(world: &World) -> f32 {
 }
 
 fn trespasses<const S: usize>(world: &World) -> bool {
-    me::<S>(world).is_some_and(|player| player.trespasses(world.page(), world.ground().room(player.pos)))
+    me::<S>(world).is_some_and(|player| player.trespasses(world.page(), world.ground().room(player.at())))
 }
 
 fn lies_open(person: &Person) -> bool {
@@ -169,7 +171,7 @@ fn guard_ahead<const S: usize>(world: &World) -> bool {
     me::<S>(world).is_some_and(|player| {
         player.belt.iter().any(|pouch| pouch.gear == Gear::Rock && pouch.left > 0)
             && world.people.iter().any(|person| {
-                person.kind == Kind::Guard && person.mind == Mind::Calm && person.pos.distance(player.pos) < ROCK_HEARD
+                person.kind == Kind::Guard && person.mind == Mind::Calm && person.at().far(player.at()) < ROCK_HEARD
                     && wrapped((person.pos - player.pos).angle() - player.heading).abs() < 0.8
             })
     })

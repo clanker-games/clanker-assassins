@@ -5,7 +5,7 @@
 use engine::prelude::*;
 
 use crate::cameras::Mount;
-use crate::place::{Alone, Building, Gap, Ground, Hung, Mood, Room, Spot, Spots, Stage, Stuff, Trim, WALL};
+use crate::place::{Alone, Building, Gap, Ground, High, Hung, Mood, Room, Spot, Spots, Stage, Stuff, Trim, WALL};
 
 /// Each room's box on the floor, those inside before those round them.
 const ROOMS: [(Room, [f32; 4]); 12] = [
@@ -27,11 +27,11 @@ const ROOMS: [(Room, [f32; 4]); 12] = [
 pub const SAFE: Vec2 = vec2(50.4, 9.7);
 /// Bins and hampers a body goes into.
 pub const BINS: [Spot; 5] = [
-    Spot { at: vec2(21.7, 9.6), name: "hamper" },
-    Spot { at: vec2(25.2, 2.2), name: "dumpster" },
-    Spot { at: vec2(1.9, 21.0), name: "compost bin" },
-    Spot { at: vec2(47.0, 9.5), name: "packing crate" },
-    Spot { at: vec2(58.5, 27.3), name: "skip" },
+    Spot { at: vec2(21.7, 9.6), z: 0.0, name: "hamper" },
+    Spot { at: vec2(25.2, 2.2), z: 0.0, name: "dumpster" },
+    Spot { at: vec2(1.9, 21.0), z: 0.0, name: "compost bin" },
+    Spot { at: vec2(47.0, 9.5), z: 0.0, name: "packing crate" },
+    Spot { at: vec2(58.5, 27.3), z: 0.0, name: "skip" },
 ];
 /// Heaps of stones, where a pocket is filled with rocks.
 pub const STONES: [Vec2; 5] = [vec2(4.4, 11.4), vec2(4.4, 25.2), vec2(21.0, 5.6), vec2(56.0, 9.6), vec2(24.6, 34.4)];
@@ -74,6 +74,8 @@ pub const SPOTS: Spots = Spots {
     ],
     // Over the street, over the yard and over the lane.
     nests: &[vec3(40.0, 46.6, 5.6), vec3(60.7, 15.0, 5.6), vec3(46.0, -0.6, 5.6)],
+    over: &[],
+    high: High::NONE,
     guns: None,
     tin: Some(TIN),
     glass: Some(GLASS_AT),
@@ -94,7 +96,7 @@ pub const POTS: [Vec2; 5] = [vec2(39.2, 23.2), vec2(20.2, 23.2), vec2(19.2, 31.2
 pub fn build() -> Building {
     use Gap::{Leaf, Open, Window};
     use Stuff::{Brick, Bronze, Cloth, Crate, DarkWood, Hedge, Marble, Metal, Plaster, Rubber, Safe, Stone, Van, Wood};
-    let mut b = Building { solids: Vec::new(), doors: Vec::new(), hung: Vec::new() };
+    let mut b = Building::default();
 
     // The house's outside.
     b.wall(true, 32.0, 8.0, 52.0, Stone, &[

@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::figure::{Body, Hold, Stance, stride_length};
 use crate::look::{GUARDS, GUESTS, HEAVIES, Look, MARKS, Outfit, Paint, STAFF};
-use crate::place::{Leaf, Place, enter};
+use crate::place::{Leaf, Place, Stand, enter};
 use crate::words::Said;
 
 /// Seconds a step.
@@ -76,20 +76,20 @@ pub enum Mind {
     /// On their round.
     Calm,
     /// Something caught their eye or ear: they turn to it, for `left` steps.
-    Look { at: Vec2, left: u32 },
+    Look { at: Vec3, left: u32 },
     /// They go to see, and look round there for `left` steps.
-    Check { at: Vec2, left: u32 },
+    Check { at: Vec3, left: u32 },
     /// They fight, and know one of the two was at `seen`, `ago` steps ago.
-    Fight { seen: Vec2, ago: u32 },
+    Fight { seen: Vec3, ago: u32 },
     /// They run for a way out, `to`.
-    Flee { to: Vec2 },
+    Flee { to: Vec3 },
     /// Their hour has come: they walk to what takes them away.
-    Board { to: Vec2 },
+    Board { to: Vec3 },
     /// They cower where they are.
     Cower,
     /// They see and hear nothing for `left` steps, for what came from `from`. One
     /// who fought goes on with it then.
-    Dazed { from: Vec2, left: u32, fights: bool },
+    Dazed { from: Vec3, left: u32, fights: bool },
     /// At a phone that rang, for `left` steps.
     Answer { left: u32 },
     /// Held from behind by the player `by`.
@@ -104,12 +104,25 @@ pub enum Mind {
 #[derive(Clone, Copy, Debug)]
 pub struct Stop {
     pub at: Vec2,
+    /// How high the floor is there.
+    pub z: f32,
     pub facing: f32,
     pub seconds: f32,
 }
 
 pub const fn stop(x: f32, y: f32, facing: f32, seconds: f32) -> Stop {
-    Stop { at: vec2(x, y), facing, seconds }
+    Stop { at: vec2(x, y), z: 0.0, facing, seconds }
+}
+
+/// The same on a floor `z` up.
+pub const fn stop_up(x: f32, y: f32, z: f32, facing: f32, seconds: f32) -> Stop {
+    Stop { at: vec2(x, y), z, facing, seconds }
+}
+
+impl Stop {
+    pub fn on(&self) -> Vec3 {
+        self.at.at_height(self.z)
+    }
 }
 
 /// One of the people as a page sets them out.
@@ -131,6 +144,9 @@ pub struct Person {
     /// Which of the page's roles they are.
     pub role: u8,
     pub pos: Vec2,
+    /// How high their feet are, and how fast they fall.
+    pub z: f32,
+    pub sinks: f32,
     pub heading: f32,
     /// How far through a stride, and how fast they go, in meters a second.
     pub stride: f32,
@@ -141,6 +157,8 @@ pub struct Person {
     pub notice: [f32; 2],
     /// The way they still have to go.
     pub way: Vec<Vec2>,
+    /// Where that is to.
+    pub goes: Vec3,
     /// The stop of their round they are at or go to, and how long they stay.
     pub stop: u16,
     pub wait: u32,
@@ -166,7 +184,7 @@ pub struct Person {
     /// Steps for which both players know where they are.
     pub marked: u32,
     /// Where they were last known to be: where the page has them at first.
-    pub last: Vec2,
+    pub last: Vec3,
     /// Whether a camera has shown them lying there.
     pub taped: bool,
     /// Steps they stand yet, who took a dart.
@@ -189,7 +207,7 @@ pub struct Person {
     pub mishap: bool,
     /// Where they fight from, behind something low, how far down they duck there, how
     /// many bursts they still fire from it, and steps until they look for another.
-    pub cover: Option<Vec2>,
+    pub cover: Option<Vec3>,
     pub low: f32,
     pub bursts: u8,
     pub seek: u32,
@@ -216,6 +234,8 @@ impl Person {
             look: role.look,
             role: number,
             pos: at.at,
+            z: at.z,
+            sinks: 0.0,
             heading: at.facing,
             stride: 0.0,
             speed: 0.0,
@@ -223,6 +243,7 @@ impl Person {
             mind: Mind::Calm,
             notice: [0.0; 2],
             way: Vec::new(),
+            goes: at.on(),
             stop: (role.from % role.round.len()) as u16,
             wait: steps(at.seconds),
             minds: role.minds,
@@ -239,7 +260,7 @@ impl Person {
             stripped: false,
             dragged: None,
             marked: 0,
-            last: role.round[role.from].at,
+            last: role.round[role.from].on(),
             taped: false,
             drowsy: None,
             jolt: 0,
@@ -257,7 +278,7 @@ impl Person {
             seek: 0,
             flashes: 0,
             shield: if role.kind == Kind::Shield { SHIELD } else { 0.0 },
-            body: Body::new(at.at.at_height(0.0), at.facing, number),
+            body: Body::new(at.on(), at.facing, number),
         }
     }
 
@@ -289,7 +310,8 @@ impl Person {
 
     /// Puts them off for `left` steps, for what came from `from`. One who is held
     /// stays held.
-    pub fn daze(&mut self, left: u32, from: Vec2) {
+    pub fn daze(&mut self, left: u32, from: impl Stand) {
+        let from = from.feet();
         let (left, fights) = match self.mind {
             Mind::Held { .. } | Mind::Down { .. } | Mind::Gone => return,
             Mind::Dazed { left: had, fights, .. } => (left.max(had), fights),
@@ -310,13 +332,15 @@ impl Person {
 
     /// Whether a shield is between them and what comes from `from`: not from the side
     /// or behind, nor once something has put them off.
-    pub fn shielded(&self, from: Vec2) -> bool {
+    pub fn shielded(&self, from: impl Stand) -> bool {
+        let from = from.feet().ground();
         self.shield > 0.0 && self.is_up() && !self.is_dazed() && !matches!(self.mind, Mind::Held { .. })
             && wrapped((from - self.pos).angle() - self.heading).abs() < 0.95
     }
 
     /// How much of a shot from `from` the plates let through.
-    pub fn plates(&self, from: Vec2, head: bool) -> f32 {
+    pub fn plates(&self, from: impl Stand, head: bool) -> f32 {
+        let from = from.feet().ground();
         if self.kind != Kind::Plated {
             return 1.0;
         }
@@ -334,11 +358,11 @@ impl Person {
     }
 
     pub fn eye(&self) -> Vec3 {
-        self.pos.at_height(1.66)
+        self.over(1.66)
     }
 
     pub fn chest(&self) -> Vec3 {
-        self.pos.at_height(1.25)
+        self.over(1.25)
     }
 
     /// What they have on that lets another pass, if any.
@@ -412,13 +436,15 @@ impl Person {
     }
 
     /// A hit that does not put them down.
-    pub fn jolted(&mut self, from: Vec2) {
+    pub fn jolted(&mut self, from: impl Stand) {
+        let from = from.feet().ground();
         self.jolt = JOLT;
         self.onto = if Vec2::from_angle(self.heading).dot(self.pos - from) < 0.0 { -1.0 } else { 1.0 };
     }
 
     /// Puts them on the ground, `from` the way they were struck.
-    pub fn put_down(&mut self, dead: bool, from: Vec2) {
+    pub fn put_down(&mut self, dead: bool, from: impl Stand) {
+        let from = from.feet().ground();
         self.mind = Mind::Down { dead };
         self.way.clear();
         self.calling = None;
@@ -444,16 +470,17 @@ pub fn wrapped(mut angle: f32) -> f32 {
 
 /// Where a shot along a line strikes one who stands at `pos`, `tall` to the top of
 /// their head: how far along, 0 to 1, and whether it is the head.
-pub fn struck(a: Vec3, b: Vec3, pos: Vec2, tall: f32) -> Option<(f32, bool)> {
+pub fn struck(a: Vec3, b: Vec3, at: impl Stand, tall: f32) -> Option<(f32, bool)> {
+    let (pos, z) = (at.feet().ground(), at.feet().z);
     let way = b - a;
-    let head = pos.at_height(tall - 0.13);
+    let head = pos.at_height(z + tall - 0.13);
     let ball = |c: Vec3, r: f32| {
         let from = a - c;
         let (aa, bb, cc) = (way.dot(way), from.dot(way), from.dot(from) - r * r);
         let inside = bb * bb - aa * cc;
         (inside >= 0.0 && aa > 1e-9).then(|| (-bb - inside.sqrt()) / aa).filter(|t| (0.0..=1.0).contains(t))
     };
-    let body = enter(a, way, vec3(pos.x - 0.24, pos.y - 0.24, 0.1), vec3(pos.x + 0.24, pos.y + 0.24, tall - 0.3));
+    let body = enter(a, way, vec3(pos.x - 0.24, pos.y - 0.24, z + 0.1), vec3(pos.x + 0.24, pos.y + 0.24, z + tall - 0.3));
     match (ball(head, 0.15), body.map(|met| met.share)) {
         (Some(h), Some(b)) if b < h => Some((b, false)),
         (Some(h), _) => Some((h, true)),
@@ -463,6 +490,6 @@ pub fn struck(a: Vec3, b: Vec3, pos: Vec2, tall: f32) -> Option<(f32, bool)> {
 }
 
 /// Whether an eye at `eye` sees any part of one who stands at `pos`.
-pub fn shows(place: &Place, leaves: &[Leaf], eye: Vec3, pos: Vec2, tall: f32) -> bool {
-    [tall - 0.12, tall * 0.62].into_iter().any(|z| place.sees(eye, pos.at_height(z), leaves))
+pub fn shows(place: &Place, leaves: &[Leaf], eye: Vec3, at: impl Stand, tall: f32) -> bool {
+    [tall - 0.12, tall * 0.62].into_iter().any(|up| place.sees(eye, at.feet() + vec3(0.0, 0.0, up), leaves))
 }

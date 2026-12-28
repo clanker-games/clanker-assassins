@@ -375,7 +375,7 @@ fn nothing_is_done_or_dragged_through_a_wall() {
 fn who_is_wanted_alive_is_caught_as_they_run() {
     let mut world = alone(7, vec2(9.0, 31.0), 0.0);
     world.people[0].pos = vec2(10.0, 31.0);
-    world.people[0].mind = Mind::Flee { to: GANGWAY };
+    world.people[0].mind = Mind::Flee { to: GANGWAY.at_height(0.0) };
     run(&mut world, [Input::NONE.holding(USE), Input::NONE], 3);
     assert_eq!(world.people[0].mind, Mind::Held { by: 0 });
 }

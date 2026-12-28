@@ -18,7 +18,16 @@ v0.3, dated today, and commits nothing. -->
 
 ## Training
 
+- A twentieth room, Up and Over: walls, a ladder and a pipe, an edge to hang from, a rope, and what to do about someone who stands under one or at one.
+
 ## Gameplay
+
+- You can climb. Hold E to get over a wall, a fence or a car, up on a crate, up a ladder or a drainpipe, and down over an edge. Yellow rungs, brackets and edges are for hands.
+- Hang from a ledge and go along it sideways, round a corner or past what bars the way. C lets go.
+- A pipe makes less noise than a ladder, but no one takes a heavy bag up it. A rope is the fastest way down, and everyone near hears it.
+- Run off an edge and you leap. A fall of three meters hurts no one, a longer one does, and is heard.
+- Drop on someone from above, push whoever stands at a long way down, or hang there and pull them over.
+- Guards keep to the stairs, and hardly look up. One who is after you waits as near under you as he can walk.
 
 ## Alone
 

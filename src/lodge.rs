@@ -7,7 +7,7 @@ use engine::prelude::*;
 use crate::cameras::Mount;
 use crate::fires::Papers;
 use crate::people::steps;
-use crate::place::{Alone, Building, Gap, Ground, Hung, Mood, Room, Spot, Spots, Stage, Stuff, Trim, WALL};
+use crate::place::{Alone, Building, Gap, Ground, High, Hung, Mood, Room, Spot, Spots, Stage, Stuff, Trim, WALL};
 
 const PI: f32 = std::f32::consts::PI;
 
@@ -60,11 +60,11 @@ pub const SPOTS: Spots = Spots {
     rooms: &ROOMS,
     safe: SAFE,
     bins: &[
-        Spot { at: vec2(21.1, 30.4), name: "chest freezer" },
-        Spot { at: vec2(1.0, 20.7), name: "woodshed" },
-        Spot { at: vec2(12.0, 8.7), name: "towel chest" },
-        Spot { at: vec2(48.2, 27.0), name: "tool crate" },
-        Spot { at: vec2(35.0, 30.9), name: "wardrobe" },
+        Spot { at: vec2(21.1, 30.4), z: 0.0, name: "chest freezer" },
+        Spot { at: vec2(1.0, 20.7), z: 0.0, name: "woodshed" },
+        Spot { at: vec2(12.0, 8.7), z: 0.0, name: "towel chest" },
+        Spot { at: vec2(48.2, 27.0), z: 0.0, name: "tool crate" },
+        Spot { at: vec2(35.0, 30.9), z: 0.0, name: "wardrobe" },
     ],
     stones: &[vec2(6.4, 24.4), vec2(3.0, 9.6), vec2(24.6, 34.4), vec2(48.4, 23.4), vec2(34.2, 5.0)],
     come_in: [vec2(1.4, 35.0), vec2(60.4, 44.4), vec2(1.4, 6.6), vec2(61.0, 28.2)],
@@ -89,6 +89,8 @@ pub const SPOTS: Spots = Spots {
     ],
     // A tower of the cable car, and the water tower over the drive.
     nests: &[vec3(62.8, 21.0, 6.6), vec3(41.0, 46.8, 6.2)],
+    over: &[],
+    high: High::NONE,
     guns: Some(steps(60.0)),
     tin: Some(TIN),
     glass: Some(GLASS_AT),
@@ -106,7 +108,7 @@ pub const SPOTS: Spots = Spots {
 pub fn build() -> Building {
     use Gap::{Leaf, Open, Window};
     use Stuff::{Bronze, Cloth, Crate, DarkWood, Drop, Fence, Log, Metal, Pine, Rubber, Rust, Safe, Snow, Steel, Stone, Wood, Yellow};
-    let mut b = Building { solids: Vec::new(), doors: Vec::new(), hung: Vec::new() };
+    let mut b = Building::default();
 
     // The lodge's outside.
     b.wall(true, 32.0, 10.0, 46.0, Log, &[

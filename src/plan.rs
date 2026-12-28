@@ -143,7 +143,7 @@ pub fn draw(world: &World, seat: usize, d: &mut DrawList) {
     }
     for case in &world.cases {
         if let Case::Floor { at } = case {
-            spot(d, on(*at), 3.0, GREEN);
+            spot(d, on(at.ground()), 3.0, GREEN);
         }
     }
     if world.phase == Phase::On {
@@ -153,11 +153,11 @@ pub fn draw(world: &World, seat: usize, d: &mut DrawList) {
             spot(d, on(mark.pos), 5.0, GREEN);
         }
         for person in world.people.iter().filter(|person| person.is_up()) {
-            if person.marked == 0 && !seen(person.pos.at_height(1.4)) {
+            if person.marked == 0 && !seen(person.over(1.4)) {
                 if person.kind == Kind::Mark {
                     // Where they were, and are no more for sure.
-                    spot(d, on(person.last), 5.0, Color::hex(0xd8_90_84));
-                    d.text(on(person.last) + vec2(5.0, -3.0), "?", RED).tag("plan", 0);
+                    spot(d, on(person.last.ground()), 5.0, Color::hex(0xd8_90_84));
+                    d.text(on(person.last.ground()) + vec2(5.0, -3.0), "?", RED).tag("plan", 0);
                 }
                 continue;
             }

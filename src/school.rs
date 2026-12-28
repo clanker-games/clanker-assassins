@@ -31,7 +31,7 @@ pub fn list(world: &World, seat: usize, ready: [bool; SEATS], d: &mut DrawList) 
     let Some(run) = &world.training else {
         return;
     };
-    sheet(d, 281.0);
+    sheet(d, 293.0);
     d.text(vec2(28.0, 32.0), "TRAINING", FADED).tag("hud", 0);
     let gone = format!("{} OF {COUNT} DONE", world.learnt.count_ones());
     d.text(vec2(252.0 - gone.len() as f32 * 8.0, 32.0), gone, FADED).tag("hud", 0);

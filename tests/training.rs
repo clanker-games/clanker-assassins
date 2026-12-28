@@ -231,10 +231,10 @@ fn the_card_and_the_list_have_room_for_what_they_say() {
 fn everyone_and_everything_in_a_room_stands_where_it_can() {
     for (k, course) in COURSES.iter().enumerate() {
         let place = place(Ground::Room(k as u8));
-        let fits = |at: Vec2, what: &str| assert!(place.holds(at) && place.fits(at, 0.3), "{}: {what} at {at:?}", course.page.name);
+        let fits = |at: Vec2, what: &str| assert!(place.holds(at) && place.fits(at.at_height(place.floor(at.at_height(20.0))), 0.3), "{}: {what} at {at:?}", course.page.name);
         for role in course.page.roles {
             for stop in role.round {
-                fits(stop.at, "someone");
+                assert!(place.fits(stop.on(), 0.3) && (place.floor(stop.on()) - stop.z).abs() < 0.01, "{}: someone at {:?}", course.page.name, stop.on());
             }
         }
         for (scene, heading) in course.scenes.iter().filter_map(|scene| scene.at) {

@@ -8,6 +8,7 @@ use engine::prelude::*;
 use crate::gear::{Arm, Gear, Pouch, thrown};
 use crate::minds::Noise;
 use crate::pages::Way;
+use crate::place::Stand;
 use crate::people::{Kind, Mind, steps, wrapped};
 use crate::player::Task;
 use crate::things::{FILLS, ROCK_HEARD, Thing};
@@ -30,7 +31,7 @@ impl World {
         let friend = self.left().find(|(other, _)| *other != seat).map(|(_, them)| them);
         // The hurt first.
         let hurt = player.health < 45.0 && player.hurt > 50
-            || friend.is_some_and(|them| them.is_up() && them.health < 45.0 && them.pos.distance(at) < FRIEND);
+            || friend.is_some_and(|them| them.is_up() && them.health < 45.0 && them.at().far(player.at()) < FRIEND);
         if let Some(k) = has(Gear::Medkit).filter(|_| hurt) {
             return Some(k);
         }
@@ -45,7 +46,7 @@ impl World {
         let ground = self.ground();
         let eye = player.eye();
         let foes = up().filter(|person| {
-            fights(&person.mind) && person.pos.distance(at) < 20.0 && ground.sees(eye, person.chest(), &self.leaves)
+            fights(&person.mind) && person.at().far(player.at()) < 20.0 && ground.sees(eye, person.chest(), &self.leaves)
         });
         let foes = foes.count();
         let down = friend.is_some_and(|them| them.down.is_some() && them.pos.distance(at) < 14.0);
@@ -62,7 +63,7 @@ impl World {
         if let Some(k) = has(Gear::Charge) {
             let loud = self.page().way == Way::Loud;
             let set = self.things.iter().any(|thing| thing.gear == Gear::Charge);
-            let by_safe = at.distance(ground.spots.safe) < 2.0 && self.drill.on && !self.drill.open && !self.drill.blown;
+            let by_safe = player.at().far(self.safe()) < 2.0 && self.drill.on && !self.drill.open && !self.drill.blown;
             let by_door = matches!(self.task(seat), Some(Task::Pick { .. } | Task::Light { .. }));
             if loud && !set && (by_safe || by_door) {
                 return Some(k);
@@ -77,7 +78,7 @@ impl World {
         }
         // A guard in the way who knows nothing yet: something to hear elsewhere.
         let in_way = up().any(|person| {
-            person.kind.is_armed() && person.mind == Mind::Calm && person.pos.distance(at) < ROCK_HEARD
+            person.kind.is_armed() && person.mind == Mind::Calm && person.at().far(player.at()) < ROCK_HEARD
                 && wrapped((person.pos - at).angle() - player.heading).abs() < 1.0
                 && ground.sees(eye, person.chest(), &self.leaves)
         });
@@ -199,18 +200,19 @@ impl World {
                 let to = eye + ahead.at_height(0.0) * 1.5;
                 let at = match ground.ray(eye, to, &self.leaves) {
                     Some(met) => eye + (to - eye) * met.share + met.out * 0.05,
-                    None => (player.pos + ahead * 0.8).at_height(0.06),
+                    None => (player.pos + ahead * 0.8).at_height(player.z + 0.06),
                 };
                 player.belt[k].left -= 1;
                 events.push(Event::SetDown { by, x: at.x, y: at.y });
                 self.put_thing(Thing { gear, by, at, vel: Vec3::ZERO, age: 0, still: Some(0), left: 1 });
             }
             Gear::Rounds => {
-                let at = player.pos + Vec2::from_angle(player.heading) * 0.7;
-                let at = ground.pushed(at, 0.3, &self.leaves, true);
+                let at = player.at() + (Vec2::from_angle(player.heading) * 0.7).at_height(0.0);
+                let at = ground.pushed(at, 0.3, &self.leaves, true).at_height(at.z);
+                let at = at.ground().at_height(ground.floor(at));
                 player.belt[k].left -= 1;
                 events.push(Event::SetDown { by, x: at.x, y: at.y });
-                self.put_thing(Thing { gear, by, at: at.at_height(0.0), vel: Vec3::ZERO, age: 0, still: Some(0), left: FILLS });
+                self.put_thing(Thing { gear, by, at, vel: Vec3::ZERO, age: 0, still: Some(0), left: FILLS });
             }
             Gear::Medkit => {
                 if self.worse(seat).is_some() {
@@ -234,7 +236,7 @@ impl World {
     pub fn worse(&self, seat: usize) -> Option<usize> {
         let own = self.player(seat)?;
         let near = self.left().filter(|(other, them)| {
-            *other == seat || them.is_up() && them.pos.distance(own.pos) < FRIEND
+            *other == seat || them.is_up() && them.at().far(own.at()) < FRIEND
         });
         near.filter(|(_, them)| them.health < 96.0)
             .min_by(|a, b| a.1.health.total_cmp(&b.1.health))
@@ -306,10 +308,10 @@ impl World {
     }
 
     /// Those on `kind`'s side of a noise, for the sights: how many would come.
-    pub fn hears_rock(&self, at: Vec2) -> usize {
+    pub fn hears_rock(&self, at: Vec3) -> usize {
         (self.people.iter())
             .filter(|person| person.kind.is_armed() && person.kind != Kind::Mark && person.is_unaware() && !matches!(person.mind, Mind::Answer { .. }))
-            .filter(|person| person.pos.distance(at) < ROCK_HEARD)
+            .filter(|person| crate::minds::heard_from(person.at(), at) < ROCK_HEARD)
             .count()
     }
 }

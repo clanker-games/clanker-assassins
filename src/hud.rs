@@ -6,6 +6,8 @@ use engine::prelude::*;
 use crate::minds::{GOES, TURNS};
 use crate::pages::{DRILL, Odds, PAGES, Way, pay_on, total};
 use crate::people::{Kind, Mind, steps};
+use crate::climbs::Grasp;
+use crate::place::Stand;
 use crate::place::Ground;
 use crate::player::{Felt, Player, Task};
 use crate::view::{bearing, camera, on_canvas, trespasses};
@@ -538,7 +540,7 @@ fn marks(world: &World, seat: usize, player: &Player, camera: &Camera3, d: &mut 
     // What people say, over their heads.
     for (k, words, color) in world.heard(seat) {
         let person = &world.people[k];
-        let Some(on) = on_canvas(camera, person.pos.at_height(person.tall() + 0.32)).filter(|on| (0.0..640.0).contains(&on.x) && on.y > 60.0) else {
+        let Some(on) = on_canvas(camera, person.over(person.tall() + 0.32)).filter(|on| (0.0..640.0).contains(&on.x) && on.y > 60.0) else {
             continue;
         };
         let wide = words.len() as f32 * 8.0;
@@ -575,14 +577,14 @@ fn marks(world: &World, seat: usize, player: &Player, camera: &Camera3, d: &mut 
     };
     // Not the name of one who stands beside them.
     let says = world.mate_says();
-    let apart = |them: &Player| them.down.is_some() || says.is_some() || them.pos.distance(player.pos) > 2.5;
+    let apart = |them: &Player| them.down.is_some() || says.is_some() || them.at().far(player.at()) > 2.5;
     for (other, them) in world.left().filter(|(other, them)| *other != seat && apart(them)) {
         let (text, color) = match them.down {
             Some(left) => (format!("{} DOWN {}", NAMES[other], left / 60 + 1), RED),
             None if says.is_some() => (format!("{}: {}", NAMES[other], says.unwrap_or_default()), world.looks[other].paint.color()),
             None => (format!("{} {}", NAMES[other], far(them.pos)), world.looks[other].paint.color()),
         };
-        pin(them.pos.at_height(them.tall() + 0.35), &text, color, false);
+        pin(them.over(them.tall() + 0.35), &text, color, false);
     }
     for (by, ping) in world.pings.iter().enumerate().filter_map(|(by, ping)| ping.as_ref().map(|ping| (by, ping))) {
         // Loud for a moment, then only there.
@@ -593,15 +595,15 @@ fn marks(world: &World, seat: usize, player: &Player, camera: &Camera3, d: &mut 
     let pointed = |k: usize| world.pings.iter().flatten().any(|ping| ping.person == Some(k as u8));
     for (k, person) in world.people.iter().enumerate().filter(|(k, person)| person.is_up() && person.marked > 0 && !pointed(*k)) {
         if person.kind == Kind::Mark {
-            pin(person.pos.at_height(2.1), &format!("{} {}", world.mark_name(k), far(person.pos)), RED, false);
+            pin(person.over(2.1), &format!("{} {}", world.mark_name(k), far(person.pos)), RED, false);
         } else {
             let color = if person.kind.is_armed() { AMBER } else { INK };
-            pin(person.pos.at_height(2.0), "", color, true);
+            pin(person.over(2.0), "", color, true);
         }
     }
     for trap in crate::traps::Trap::ALL.into_iter().filter(|trap| world.training.is_none() && world.knows_of(seat, *trap)) {
-        if let Some(at) = trap.at(&world.ground().spots) {
-            pin(at.at_height(1.5), trap.name(), DIM, true);
+        if let Some(at) = trap.on(&world.ground().spots) {
+            pin(at + vec3(0.0, 0.0, 1.5), trap.name(), DIM, true);
         }
     }
     if let Some(man) = world.marksman.as_ref().filter(|man| man.is_up() && man.seat.is_some()) {
@@ -611,8 +613,8 @@ fn marks(world: &World, seat: usize, player: &Player, camera: &Camera3, d: &mut 
     let page = world.page();
     let sleeps = page.alive && world.training.is_none() && world.people.first().is_some_and(|mark| mark.sleeps());
     if sleeps && !world.tally.mark && player.dragging != Some(0) {
-        let at = world.people[0].pos;
-        pin(at.at_height(0.8), &format!("{} {}", page.mark, far(at)), GREEN, false);
+        let lies = &world.people[0];
+        pin(lies.over(0.8), &format!("{} {}", page.mark, far(lies.pos)), GREEN, false);
     }
     for (_, papers, fire) in world.papers().filter(|(_, _, fire)| !fire.is_ash()) {
         // How far one that burns has got, and how far off one is that does not.
@@ -627,22 +629,22 @@ fn marks(world: &World, seat: usize, player: &Player, camera: &Camera3, d: &mut 
         }
     } else if world.done() || sleeps {
         let out = page.exit.center();
-        if !page.exit.contains(player.pos) {
-            pin(out.at_height(1.2), &format!("{} {}", page.exit_name, far(out)), GREEN, false);
+        if !world.is_out(player) {
+            pin(out.at_height(page.exit_up + 1.2), &format!("{} {}", page.exit_name, far(out)), GREEN, false);
         }
     } else if page.way == Way::Loud {
-        let safe = world.ground().spots.safe;
+        let safe = world.safe();
         if world.cases.contains(&Case::InSafe) {
-            pin(safe.at_height(1.7), &format!("safe {}", far(safe)), GREEN, false);
+            pin(safe + vec3(0.0, 0.0, 1.7), &format!("safe {}", far(safe.ground())), GREEN, false);
         }
         for case in &world.cases {
             if let Case::Floor { at } = case {
-                pin(at.at_height(0.6), &format!("{} {}", page.loot.name, far(*at)), GREEN, false);
+                pin(*at + vec3(0.0, 0.0, 0.6), &format!("{} {}", page.loot.name, far(at.ground())), GREEN, false);
             }
         }
         if page.loot.count > 1 && world.carries(seat).is_some() {
             let out = page.exit.center();
-            pin(out.at_height(1.2), &format!("{} {}", page.exit_name, far(out)), GREEN, false);
+            pin(out.at_height(page.exit_up + 1.2), &format!("{} {}", page.exit_name, far(out)), GREEN, false);
         }
     }
 }
@@ -753,7 +755,7 @@ fn asked(world: &World, player: &Player, d: &mut DrawList) {
     }
     if world.leaving > 0 {
         say_mid(d, 320.0, 60.0, "GOING", GREEN);
-    } else if world.done() && player.is_up() && crate::within(page.exit, player.pos) {
+    } else if world.done() && player.is_up() && world.is_out(player) {
         let what = if world.rides_in().is_some_and(|left| left > 0) { "Hold here until it is down" } else { "Waiting for the other" };
         say_mid(d, 320.0, 60.0, what, INK);
     }
@@ -761,7 +763,7 @@ fn asked(world: &World, player: &Player, d: &mut DrawList) {
 
 fn gauges(world: &World, player: &Player, d: &mut DrawList) {
     // Where they are, and whether they may be.
-    let here = world.ground().room(player.pos).name();
+    let here = world.ground().room(player.at()).name();
     let shut = trespasses(world, player);
     say(d, vec2(10.0, 312.0), here, if shut { AMBER } else { DIM });
     let after = 10.0 + here.len() as f32 * 8.0 + 8.0;
@@ -800,6 +802,15 @@ fn hand(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
         say(d, vec2((320.0 - shown as f32 * 4.0).round(), 238.0), &text, INK);
     }
     let Some(task) = task else {
+        if let Some(grip) = player.grip.filter(|_| player.doing.is_none()) {
+            let text = match grip.kind {
+                Grasp::Rope => "",
+                Grasp::Ledge => "{crouch}  let go",
+                _ => "{crouch}  let go",
+            };
+            let shown = buttons::Names::begin(World::ACTIONS, Device::Keyboard).shown_len(text);
+            say(d, vec2((320.0 - shown as f32 * 4.0).round(), 226.0), text, DIM);
+        }
         return;
     };
     let person = |id: u8| {
@@ -831,6 +842,21 @@ fn hand(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
         Task::Pour => "pour it in the glass".to_string(),
         Task::Winch => "let it down".to_string(),
         Task::Fuses => "put out the lights".to_string(),
+        Task::Vault => "climb over".to_string(),
+        Task::Mount => "climb up".to_string(),
+        Task::Lower => "climb down".to_string(),
+        Task::Grasp { line } => {
+            let line = &world.ground().lines[usize::from(line)];
+            let down = line.kind != Grasp::Rope && line.head.is_some_and(|head| head.z < player.z + 0.5) || line.is_ledge() && line.from.z < player.z + 0.9;
+            match line.kind {
+                Grasp::Rope => "slide down the rope".to_string(),
+                kind if down => format!("climb down {} {}", if line.is_ledge() { "to the" } else { "the" }, kind.name()),
+                Grasp::Ledge => "hang on the ledge".to_string(),
+                kind => format!("climb the {}", kind.name()),
+            }
+        }
+        Task::Leap { person: id } => format!("drop on {}", person(id)),
+        Task::Pull { person: id } => format!("pull {} over", person(id)),
         Task::Push { person: id } if !matches!(world.page().ground, Ground::Pier) => format!("push {} over the edge", person(id)),
         Task::Push { person: id } => format!("push {} in the sea", person(id)),
         Task::Finish { person: id } => format!("kill {}", person(id)),

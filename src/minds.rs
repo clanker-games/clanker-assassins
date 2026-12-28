@@ -7,7 +7,7 @@ use crate::dark::{BLIND_AIM, DIM_SIGHT};
 use crate::figure::ease;
 use crate::pages::{Page, Way};
 use crate::people::{Kind, Mind, Person, STEP, shows, steps, wrapped};
-use crate::place::{Leaf, Place};
+use crate::place::{Leaf, Place, Stand};
 use crate::player::{Player, Task};
 use crate::gear::{STARES, shown};
 use crate::look::Outfit;
@@ -33,7 +33,7 @@ pub const BEHIND: f32 = 1.75;
 /// Something that was heard.
 #[derive(Clone, Copy, Debug)]
 pub struct Noise {
-    pub at: Vec2,
+    pub at: Vec3,
     pub reach: f32,
     /// A shot or a scream: no one goes on as before.
     pub alarming: bool,
@@ -43,23 +43,30 @@ pub struct Noise {
 
 impl Noise {
     /// Feet, or a scuffle.
-    pub fn soft(at: Vec2, reach: f32) -> Noise {
-        Noise { at, reach, alarming: false, lure: false }
+    pub fn soft(at: impl Stand, reach: f32) -> Noise {
+        Noise { at: at.feet(), reach, alarming: false, lure: false }
     }
 
-    pub fn shot(at: Vec2, reach: f32) -> Noise {
-        Noise { at, reach, alarming: true, lure: false }
+    pub fn shot(at: impl Stand, reach: f32) -> Noise {
+        Noise { at: at.feet(), reach, alarming: true, lure: false }
     }
+}
+
+/// How far off a noise at `at` is to an ear at `ear`: a floor between them takes more of it
+/// than as many steps.
+pub fn heard_from(ear: Vec3, at: Vec3) -> f32 {
+    let way = at - ear;
+    vec3(way.x, way.y, way.z * 1.7).length()
 }
 
 /// The one of `people` who goes to see what a noise was: the nearest armed one who
 /// hears it and knows nothing yet.
-pub fn nearest_to(people: &[Person], at: Vec2, reach: f32) -> Option<usize> {
+pub fn nearest_to(people: &[Person], at: Vec3, reach: f32) -> Option<usize> {
     (people.iter().enumerate())
         .filter(|(_, person)| person.kind.is_armed() && person.is_unaware() && !matches!(person.mind, Mind::Answer { .. }))
         // Not one who has gone for nothing too often: the next does.
         .filter(|(_, person)| person.lured < WISE)
-        .map(|(k, person)| (k, person.pos.distance(at)))
+        .map(|(k, person)| (k, heard_from(person.at(), at)))
         .filter(|(_, far)| *far < reach)
         .min_by(|a, b| a.1.total_cmp(&b.1))
         .map(|(k, _)| k)
@@ -93,7 +100,7 @@ pub struct Around<'a> {
     /// The lamps indoors are out.
     pub dark: bool,
     /// Where one stands to stop the drill while it turns, or to put out a fire.
-    pub tend: &'a [Vec2],
+    pub tend: &'a [Vec3],
 }
 
 /// What came of a step of thinking.
@@ -101,7 +108,7 @@ pub struct Around<'a> {
 pub struct Came {
     pub shots: Vec<Fired>,
     /// Flashes thrown, by whom and to where.
-    pub tosses: Vec<(usize, Vec2)>,
+    pub tosses: Vec<(usize, Vec3)>,
     /// Those who have just made sure of a player or a body, and where they are.
     pub alerted: Vec<usize>,
     /// Bodies just found, by whom and which.
@@ -123,7 +130,7 @@ impl Around<'_> {
     pub fn worth(&self, player: &Player, by: Kind, far: f32) -> f32 {
         // One of the staff at a glass is about their work.
         let works = player.passes_as_staff() && player.doing.is_some_and(|doing| matches!(doing.task, Task::Pour | Task::Tin | Task::Winch | Task::Fuses));
-        let room = self.place.room(player.pos);
+        let room = self.place.room(player.at());
         let mut worth: f32 = 0.0;
         let mut add = |more: f32| worth = worth.max(more);
         // One who has a guard's clothes on is one more of them, but for those who come
@@ -143,7 +150,7 @@ impl Around<'_> {
         if player.dragging.is_some() {
             add(4.0);
         }
-        if player.climb.is_some() {
+        if player.is_climbing() || !player.is_standing() {
             add(2.6);
         }
         if !works && player.doing.is_some_and(|doing| doing.task.is_foul()) {
@@ -189,20 +196,35 @@ impl Around<'_> {
     }
 
     /// How well `person` sees one who stands at `pos`, 0 to 1 and over close by.
-    fn sees(&self, person: &Person, pos: Vec2, tall: f32, cone: f32) -> f32 {
-        let way = pos - person.pos;
+    fn sees(&self, person: &Person, at: Vec3, tall: f32, cone: f32) -> f32 {
+        let way = (at - person.at()).ground();
         let far = way.length();
-        let dark = self.dark && self.place.room(pos).is_inside() && self.place.room(person.pos).is_inside();
+        let dark = self.dark && self.place.room(at).is_inside() && self.place.room(person.at()).is_inside();
         if far > if person.kind.is_armed() { SIGHT } else { HEEDS } * if dark { DIM_SIGHT } else { 1.0 } {
             return 0.0;
         }
         let aside = wrapped(way.angle() - person.heading).abs();
         // Out of the corner of the eye only close by.
         let cone = if far < 3.5 { cone + 0.5 } else { cone };
-        if aside > cone || !shows(self.place, self.leaves, person.eye(), pos, tall) || clouded(self.clouds, person.pos, pos) {
+        if aside > cone || !shows(self.place, self.leaves, person.eye(), at, tall) || clouded(self.clouds, person.at(), at) {
             return 0.0;
         }
-        (1.65 - far / 15.0).clamp(0.12, 1.5) * if dark { 0.6 } else { 1.0 }
+        (1.65 - far / 15.0).clamp(0.12, 1.5) * if dark { 0.6 } else { 1.0 } * heeds(person.at(), at)
+    }
+}
+
+/// How much of what is up over them, or down under them, people make anything of. No one
+/// looks up: over their heads one is hardly there, unless they are near.
+fn heeds(from: Vec3, at: Vec3) -> f32 {
+    let (rise, far) = (at.z - from.z, (at - from).ground().length().max(0.5));
+    let steep = rise / far;
+    match () {
+        _ if rise.abs() < 1.6 => 1.0,
+        _ if steep > 1.1 => 0.06,
+        _ if steep > 0.5 => 0.3,
+        _ if steep > 0.0 => 0.5,
+        _ if steep < -1.1 => 0.3,
+        _ => 0.75,
     }
 }
 
@@ -210,12 +232,12 @@ impl Around<'_> {
 pub fn step(people: &mut [Person], around: &Around, rng: &mut Rng) -> Came {
     let mut came = Came::default();
     // Where bodies lie, and where each one who is minded is.
-    let bodies: Vec<(usize, Vec2, bool, bool)> = (people.iter().enumerate())
+    let bodies: Vec<(usize, Vec3, bool, bool)> = (people.iter().enumerate())
         .filter(|(_, person)| person.is_body())
-        .map(|(k, person)| (k, person.pos, person.found, person.mishap))
+        .map(|(k, person)| (k, person.at(), person.found, person.mishap))
         .collect();
-    let where_is: Vec<(Vec2, f32, bool)> = (people.iter())
-        .map(|person| (person.pos, person.heading, person.is_up() && person.mind == Mind::Calm))
+    let where_is: Vec<(Vec3, f32, bool)> = (people.iter())
+        .map(|person| (person.at(), person.heading, person.is_up() && person.mind == Mind::Calm))
         .collect();
     // Whom each small noise draws.
     let drawn: Vec<Option<usize>> =
@@ -223,7 +245,7 @@ pub fn step(people: &mut [Person], around: &Around, rng: &mut Rng) -> Came {
     for (id, person) in people.iter_mut().enumerate() {
         person.marked = person.marked.saturating_sub(1);
         if person.marked > 0 {
-            person.last = person.pos;
+            person.last = person.at();
         }
         match person.mind {
             Mind::Gone => continue,
@@ -266,14 +288,16 @@ pub fn step(people: &mut [Person], around: &Around, rng: &mut Rng) -> Came {
             look_round(id, person, around, &bodies, &mut came);
         }
         hear(id, person, around, &drawn, rng);
+        let before = person.pos;
         act(id, person, around, &where_is, rng, &mut came);
         person.hands = (person.hands + if person.mind == Mind::Cower { 0.05 } else { -0.05 }).clamp(0.0, 1.0);
-        person.pos = around.place.pushed(person.pos, 0.24, around.leaves, false);
+        person.pos = around.place.pushed(person.at(), 0.24, around.leaves, false);
+        person.stay_on(around.place, before);
     }
     came
 }
 
-fn look_round(id: usize, person: &mut Person, around: &Around, bodies: &[(usize, Vec2, bool, bool)], came: &mut Came) {
+fn look_round(id: usize, person: &mut Person, around: &Around, bodies: &[(usize, Vec3, bool, bool)], came: &mut Came) {
     let armed = person.kind.is_armed();
     let fights = matches!(person.mind, Mind::Fight { .. });
     for seat in 0..2 {
@@ -282,12 +306,13 @@ fn look_round(id: usize, person: &mut Person, around: &Around, bodies: &[(usize,
             continue;
         };
         let cone = if fights { 2.2 } else { CONE };
-        let seen = around.sees(person, player.pos, player.tall(), cone);
-        let worth = if seen > 0.0 { around.worth(player, person.kind, player.pos.distance(person.pos)) } else { 0.0 };
+        let far = player.at().far(person.at());
+        let seen = around.sees(person, player.at(), player.tall(), cone);
+        let worth = if seen > 0.0 { around.worth(player, person.kind, far) } else { 0.0 };
         let mut notice = person.notice[seat];
-        let low = if player.crouched && player.pos.distance(person.pos) > 4.0 { 0.55 } else { 1.0 };
+        let low = if player.crouched && far > 4.0 { 0.55 } else { 1.0 };
         let more = seen * worth * low;
-        let (bulge, most) = around.bulge(player, person.kind, player.pos.distance(person.pos));
+        let (bulge, most) = around.bulge(player, person.kind, far);
         if more > 0.0 && worth >= bulge {
             notice += more * STEP * 4.0 * 0.85 * if armed { around.wary } else { 1.0 };
         } else if seen * bulge > 0.0 {
@@ -297,7 +322,7 @@ fn look_round(id: usize, person: &mut Person, around: &Around, bodies: &[(usize,
         }
         notice = notice.clamp(0.0, 1.0);
         person.notice[seat] = notice;
-        let at = player.pos;
+        let at = player.at();
         if notice >= 1.0 {
             if armed {
                 if !fights {
@@ -328,9 +353,9 @@ fn look_round(id: usize, person: &mut Person, around: &Around, bodies: &[(usize,
         if found && (!armed || mishap || person.grim || around.alarm.is_some()) {
             continue;
         }
-        let far = person.pos.distance(at);
-        let ahead = wrapped((at - person.pos).angle() - person.heading).abs() < CONE;
-        if far < 15.0 && ahead && !clouded(around.clouds, person.pos, at) && around.place.sees(person.eye(), at.at_height(0.35), around.leaves) {
+        let far = person.at().far(at);
+        let ahead = wrapped((at.ground() - person.pos).angle() - person.heading).abs() < CONE;
+        if far < 15.0 && ahead && !clouded(around.clouds, person.at(), at) && around.place.sees(person.eye(), at + vec3(0.0, 0.0, 0.35), around.leaves) {
             if mishap {
                 // Bad luck: they come and stand about it, and no one reaches for a gun.
                 came.found.push((id, body));
@@ -355,27 +380,31 @@ fn look_round(id: usize, person: &mut Person, around: &Around, bodies: &[(usize,
     }
 }
 
+/// Where a mark who is afraid runs to.
+pub fn refuge(page: &Page) -> Vec3 {
+    page.refuge.at_height(crate::place::place(page.ground).spots.high.refuge)
+}
+
 /// A mark who is afraid runs for the page's refuge: a car in the street, and away, or
 /// a room to hide in.
 pub fn run_off(page: &Page) -> Mind {
-    Mind::Flee { to: page.refuge }
+    Mind::Flee { to: refuge(page) }
 }
 
 /// One who is only there runs for the street, or cowers when that is far.
 fn scared(person: &Person, around: &Around) -> Mind {
-    if around.page.way == Way::Loud || person.pos.distance(around.place.spots.front) > 26.0 {
+    let spots = &around.place.spots;
+    // Nor down a stair to it.
+    if around.page.way == Way::Loud || person.z > 1.0 || person.pos.distance(spots.front) > 26.0 {
         Mind::Cower
     } else {
-        {
-        let spots = &around.place.spots;
-        Mind::Flee { to: spots.flees[usize::from(person.pos.x >= spots.front.x)] }
-    }
+        Mind::Flee { to: spots.flees[usize::from(person.pos.x >= spots.front.x)].at_height(0.0) }
     }
 }
 
 fn hear(id: usize, person: &mut Person, around: &Around, drawn: &[Option<usize>], rng: &mut Rng) {
     for (noise, drawn) in around.noises.iter().zip(drawn) {
-        let far = person.pos.distance(noise.at);
+        let far = heard_from(person.at(), noise.at);
         // One who hunts for them and sees no one takes any noise for theirs.
         if let Mind::Fight { ago, .. } = person.mind
             && noise.lure && ago > 90 && far < noise.reach
@@ -388,7 +417,7 @@ fn hear(id: usize, person: &mut Person, around: &Around, drawn: &[Option<usize>]
         }
         if !noise.alarming && !noise.lure && noise.reach < 2.0 {
             // Feet right behind him: he looks who it is. Before him, he has seen.
-            if person.mind == Mind::Calm && wrapped((noise.at - person.pos).angle() - person.heading).abs() > CONE {
+            if person.mind == Mind::Calm && wrapped((noise.at.ground() - person.pos).angle() - person.heading).abs() > CONE {
                 person.mind = Mind::Look { at: noise.at, left: steps(1.2) };
             }
             continue;
@@ -411,7 +440,7 @@ fn hear(id: usize, person: &mut Person, around: &Around, drawn: &[Option<usize>]
             }
         } else if person.kind.is_armed() {
             person.lured += u8::from(noise.lure);
-            let near = noise.at + vec2(rng.range_f32(-0.6, 0.6), rng.range_f32(-0.6, 0.6));
+            let near = noise.at + vec3(rng.range_f32(-0.6, 0.6), rng.range_f32(-0.6, 0.6), 0.0);
             person.way.clear();
             person.mind = Mind::Check { at: near, left: steps(4.0) };
         } else {
@@ -421,14 +450,16 @@ fn hear(id: usize, person: &mut Person, around: &Around, drawn: &[Option<usize>]
 }
 
 /// Looks for a way to `to` when they have none.
-fn find_way(person: &mut Person, around: &Around, to: Vec2) {
-    let there = person.way.last().is_some_and(|last| last.distance(to) < 1.2);
+fn find_way(person: &mut Person, around: &Around, to: Vec3) {
+    // Where one can only climb to they go as near as they can, and `goes` has what for.
+    let there = person.way.last().is_some_and(|last| last.distance(to.ground()) < 1.2) || !person.way.is_empty() && person.goes.far(to) < 1.2;
     if !there {
-        person.way = around.place.way(person.pos, to, None);
+        person.way = around.place.way(person.at(), to, None);
+        person.goes = to;
     }
 }
 
-fn act(id: usize, person: &mut Person, around: &Around, others: &[(Vec2, f32, bool)], rng: &mut Rng, came: &mut Came) {
+fn act(id: usize, person: &mut Person, around: &Around, others: &[(Vec3, f32, bool)], rng: &mut Rng, came: &mut Came) {
     if !matches!(person.mind, Mind::Fight { .. }) {
         person.cover = None;
         person.low = (person.low - 0.08).max(0.0);
@@ -440,13 +471,15 @@ fn act(id: usize, person: &mut Person, around: &Around, others: &[(Vec2, f32, bo
         Mind::Calm => calm(person, around, others),
         Mind::Look { at, left } => {
             person.speed = (person.speed - 0.12).max(0.0);
-            person.turn_to((at - person.pos).angle(), 0.07);
+            person.turn_to((at.ground() - person.pos).angle(), 0.07);
             person.mind = if left == 0 { Mind::Calm } else { Mind::Look { at, left: left - 1 } };
         }
         Mind::Check { at, left } => {
             // They stop a little short of it, and look round.
-            let sees_it = person.pos.distance(at) < 1.6;
-            if !sees_it && (!person.way.is_empty() || person.pos.distance(at) > 1.6) {
+            let sees_it = person.at().far(at) < 1.6;
+            // Up where no one walks to is seen from below, once they are there.
+            let under = (at.z - person.z).abs() > 1.5 && person.way.is_empty() && person.goes == at;
+            if !sees_it && !under {
                 if person.way.is_empty() {
                     find_way(person, around, at);
                     if person.way.is_empty() {
@@ -473,7 +506,7 @@ fn act(id: usize, person: &mut Person, around: &Around, others: &[(Vec2, f32, bo
         Mind::Fight { seen, ago } => fight(id, person, around, (seen, ago), others, rng, came),
         Mind::Flee { to } => {
             find_way(person, around, to);
-            if person.go(if person.kind == Kind::Mark { 3.5 } else { 4.2 }) && person.pos.distance(to) < 2.5 {
+            if person.go(if person.kind == Kind::Mark { 3.5 } else { 4.2 }) && person.at().far(to) < 2.5 {
                 // Inside, there is nowhere further to go.
                 person.mind = if around.place.room(to).is_inside() { Mind::Cower } else { Mind::Gone };
                 came.escaped |= person.kind == Kind::Mark && person.mind == Mind::Gone;
@@ -481,7 +514,7 @@ fn act(id: usize, person: &mut Person, around: &Around, others: &[(Vec2, f32, bo
         }
         Mind::Board { to } => {
             find_way(person, around, to);
-            if person.go(1.5) && person.pos.distance(to) < 1.5 {
+            if person.go(1.5) && person.at().far(to) < 1.5 {
                 person.mind = Mind::Gone;
                 came.escaped |= person.kind == Kind::Mark;
             }
@@ -499,11 +532,11 @@ fn act(id: usize, person: &mut Person, around: &Around, others: &[(Vec2, f32, bo
 }
 
 /// On their round, or near the one they mind.
-fn calm(person: &mut Person, around: &Around, others: &[(Vec2, f32, bool)]) {
+fn calm(person: &mut Person, around: &Around, others: &[(Vec3, f32, bool)]) {
     if person.kind == Kind::Mark && around.page.sails.is_some_and(|sails| around.since >= sails) {
         // His hour has come, whoever he was to meet.
         person.way.clear();
-        person.mind = Mind::Board { to: around.page.refuge };
+        person.mind = Mind::Board { to: refuge(around.page) };
         return;
     }
     let round = round_of(person, around);
@@ -511,14 +544,14 @@ fn calm(person: &mut Person, around: &Around, others: &[(Vec2, f32, bool)]) {
         return;
     };
     let stop = &round[person.stop as usize % round.len()];
-    let mut to = stop.at;
+    let mut to = stop.on();
     let mut facing = stop.facing;
     if let Some((at, heading, calm)) = person.minds.and_then(|minds| others.get(usize::from(minds)).copied()) {
         if !calm && person.kind.is_armed() {
             // Something is up with the one they mind: they go to see at once when it
             // is before their eyes, and else once he has been quiet for too long.
             person.wait += 1;
-            if person.wait > QUIET_FOR || around.place.sees(person.eye(), at.at_height(0.6), around.leaves) {
+            if person.wait > QUIET_FOR || around.place.sees(person.eye(), at + vec3(0.0, 0.0, 0.6), around.leaves) {
                 person.wait = 0;
                 person.mind = Mind::Check { at, left: steps(5.0) };
                 person.way.clear();
@@ -529,14 +562,14 @@ fn calm(person: &mut Person, around: &Around, others: &[(Vec2, f32, bool)]) {
         }
         // Not into the office, nor to the rail: they wait near by.
         let alone = around.place.spots.alone.iter().find(|alone| alone.room == around.place.room(at));
-        let behind = at - Vec2::from_angle(heading) * 1.9 + Vec2::from_angle(heading).perpendicular() * 0.7;
-        to = alone.map_or(behind, |alone| alone.post);
+        let behind = at + (Vec2::from_angle(heading).perpendicular() * 0.7 - Vec2::from_angle(heading) * 1.9).at_height(0.0);
+        to = alone.map_or(behind, |alone| alone.post.at_height(around.place.spots.high.post));
         facing = alone.map_or(heading, |alone| alone.facing);
-        let far = person.pos.distance(to);
+        let far = person.at().far(to);
         if person.way.is_empty() && far > if alone.is_some() { 0.5 } else { 1.7 }
-            || person.way.last().is_some_and(|last| last.distance(to) > 1.6)
+            || person.way.last().is_some_and(|last| last.distance(to.ground()) > 1.6)
         {
-            person.way = around.place.way(person.pos, to, None);
+            person.way = around.place.way(person.at(), to, None);
         }
         let pace = if far > 5.0 { 2.0 } else { 1.35 };
         if person.go(pace) {
@@ -544,9 +577,9 @@ fn calm(person: &mut Person, around: &Around, others: &[(Vec2, f32, bool)]) {
         }
         return;
     }
-    if person.pos.distance(to) > 0.5 {
+    if person.at().far(to) > 0.5 {
         if person.way.is_empty() {
-            person.way = around.place.way(person.pos, to, None);
+            person.way = around.place.way(person.at(), to, None);
             if person.way.is_empty() {
                 // No way to it: they go on to the next.
                 person.stop = (person.stop + 1) % round.len() as u16;
@@ -581,27 +614,28 @@ fn round_of(person: &Person, around: &Around) -> Option<&'static [crate::people:
 
 /// The nearest place within a few steps of `person` where something low is between
 /// them and an eye at `eye`, that they can fire over at one who stands at `foe`.
-fn cover_from(id: usize, person: &Person, around: &Around, eye: Vec3, foe: Vec3, others: &[(Vec2, f32, bool)]) -> Option<Vec2> {
+fn cover_from(id: usize, person: &Person, around: &Around, eye: Vec3, foe: Vec3, others: &[(Vec3, f32, bool)]) -> Option<Vec3> {
     let near = around.place.covers.iter().copied().filter(|spot| {
-        let (far, off) = (spot.distance(person.pos), spot.distance(foe.ground()));
+        let (far, off) = (spot.far(person.at()), spot.ground().distance(foe.ground()));
         far < 7.0 && (4.5..24.0).contains(&off) && off > person.pos.distance(foe.ground()) - 5.0
     });
-    let mut near: Vec<(f32, Vec2)> = near.map(|spot| (spot.distance(person.pos), spot)).collect();
+    let mut near: Vec<(f32, Vec3)> = near.map(|spot| (spot.far(person.at()), spot)).collect();
     near.sort_by(|a, b| a.0.total_cmp(&b.0));
     // Few are looked at closely: it is a step of a fight, not a plan.
     near.into_iter().take(10).map(|(_, spot)| spot).find(|&spot| {
         hides(around, spot, eye, foe)
-            && !others.iter().enumerate().any(|(k, (at, ..))| k != id && at.distance(spot) < 0.9)
-            && around.place.walks(person.pos, spot)
+            && !others.iter().enumerate().any(|(k, (at, ..))| k != id && at.far(spot) < 0.9)
+            && around.place.walks(person.at(), spot)
     })
 }
 
-fn hides(around: &Around, spot: Vec2, eye: Vec3, foe: Vec3) -> bool {
-    !around.place.sees(eye, spot.at_height(1.02), around.leaves) && around.place.sees(spot.at_height(1.5), foe, around.leaves)
+fn hides(around: &Around, spot: Vec3, eye: Vec3, foe: Vec3) -> bool {
+    let over = |up: f32| spot + vec3(0.0, 0.0, up);
+    !around.place.sees(eye, over(1.02), around.leaves) && around.place.sees(over(1.5), foe, around.leaves)
 }
 
 fn fight(
-    id: usize, person: &mut Person, around: &Around, (mut seen, mut ago): (Vec2, u32), others: &[(Vec2, f32, bool)], rng: &mut Rng,
+    id: usize, person: &mut Person, around: &Around, (mut seen, mut ago): (Vec3, u32), others: &[(Vec3, f32, bool)], rng: &mut Rng,
     came: &mut Came,
 ) {
     let (heavy, shield, plated) = (person.kind.is_heavy(), person.shield > 0.0, person.kind == Kind::Plated);
@@ -618,12 +652,12 @@ fn fight(
     let mut target: Option<(f32, &Player)> = None;
     let known = |player: &&Player| player.is_up() && !player.passes_for(Outfit::Guard) && !player.passes_as_staff();
     for player in around.players.iter().flatten().filter(known) {
-        let far = player.pos.distance(person.pos);
+        let far = player.at().far(person.at());
         let aside = wrapped((player.pos - person.pos).angle() - person.heading).abs();
         if far < 34.0 && (aside < 1.9 || far < 4.0)
             && target.is_none_or(|(best, _)| far < best)
-            && shows(around.place, around.leaves, person.eye(), player.pos, player.tall())
-            && !clouded(around.clouds, person.pos, player.pos)
+            && shows(around.place, around.leaves, person.eye(), player.at(), player.tall())
+            && !clouded(around.clouds, person.at(), player.at())
         {
             target = Some((far, player));
         }
@@ -634,10 +668,10 @@ fn fight(
     // of those goes for the drill or a fire instead.
     if around.page.way == Way::Loud && around.alarm.is_some() && ago > steps(5.0) && (around.tick + id as u32 * 37).is_multiple_of(150) {
         let up = around.players.iter().flatten().filter(known);
-        if let Some(player) = up.min_by(|a, b| a.pos.distance(person.pos).total_cmp(&b.pos.distance(person.pos))) {
-            seen = player.pos;
+        if let Some(player) = up.min_by(|a, b| a.at().far(person.at()).total_cmp(&b.at().far(person.at()))) {
+            seen = player.at();
         }
-        let nearest = around.tend.iter().min_by(|a, b| a.distance(person.pos).total_cmp(&b.distance(person.pos)));
+        let nearest = around.tend.iter().min_by(|a, b| a.far(person.at()).total_cmp(&b.far(person.at())));
         if let Some(&work) = nearest.filter(|_| heavy && id.is_multiple_of(2)) {
             seen = work;
         }
@@ -653,9 +687,9 @@ fn fight(
             return;
         }
         // Whoever has gone to ground is made to look away.
-        let off = person.pos.distance(seen);
+        let off = person.at().far(seen);
         if person.flashes > 0 && ago == 80 && (5.0..15.0).contains(&off)
-            && around.place.sees(person.pos.at_height(1.9), (person.pos + (seen - person.pos) * 0.5).at_height(2.1), around.leaves)
+            && around.place.sees(person.over(1.9), person.at() + (seen - person.at()) * 0.5 + vec3(0.0, 0.0, 2.1), around.leaves)
         {
             person.flashes -= 1;
             came.tosses.push((id, seen));
@@ -676,13 +710,13 @@ fn fight(
         person.mind = Mind::Fight { seen, ago };
         return;
     };
-    seen = player.pos;
+    seen = player.at();
     ago = 0;
     person.mind = Mind::Fight { seen, ago };
     let way = player.pos - person.pos;
     let toward = way.angle();
     let ahead = way.normalized();
-    let chest = player.pos.at_height(player.tall() * 0.68);
+    let chest = player.over(player.tall() * 0.68);
     // Behind something low, if there is any near and they are not at arm's length.
     if (around.tick as usize + id).is_multiple_of(8)
         && person.cover.is_some_and(|cover| far < 3.5 || !hides(around, cover, player.eye(), chest))
@@ -697,9 +731,9 @@ fn fight(
     }
     person.way.clear();
     let mut ducks = false;
-    if let Some(cover) = person.cover.filter(|cover| cover.distance(person.pos) > 0.2) {
+    if let Some(cover) = person.cover.filter(|cover| cover.ground().distance(person.pos) > 0.2) {
         // They run to it, and do not fire on the way.
-        let way = cover - person.pos;
+        let way = cover.ground() - person.pos;
         person.speed += (3.6 - person.speed).clamp(-0.1, 0.14);
         person.pos += way.normalized() * (person.speed * STEP).min(way.length());
         person.stride = (person.stride + person.speed * STEP / 1.5).rem_euclid(1.0);
@@ -736,7 +770,7 @@ fn fight(
     // A shield is heavy to turn: who goes round it is behind it for a while.
     person.turn_to(toward, if plated { 0.02 } else if shield { 0.028 } else { 0.11 });
     person.aim = (person.aim + 0.035).min(1.0);
-    let from = person.pos.at_height(1.48);
+    let from = person.over(1.48);
     let line = chest - from;
     person.pitch += (trig::atan2(line.z, way.length()) - person.pitch) * 0.2;
     let faces = wrapped(toward - person.heading).abs() < 0.2;
@@ -766,7 +800,7 @@ fn fight(
     };
     // Wide of one who moves, and wider the farther off.
     let strays = 0.028 + 0.012 * player.speed() + if player.crouched { 0.008 } else { 0.0 };
-    let dark = around.dark && around.place.room(player.pos).is_inside();
+    let dark = around.dark && around.place.room(player.at()).is_inside();
     let strays = if plated { strays * 1.5 } else { strays };
     let strays = if dark { strays * BLIND_AIM } else { strays };
     let aside = rng.range_f32(-strays, strays) + rng.range_f32(-strays, strays);

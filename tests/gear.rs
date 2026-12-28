@@ -198,7 +198,7 @@ fn a_rock_breaks_a_window_and_that_is_heard_farther() {
 #[test]
 fn a_guard_who_knows_one_is_shoved_and_then_taken_from_the_front() {
     let mut scene = Scene::new(QUIET, vec2(4.2, 22.0), NORTH, &[(vec2(4.2, 20.8), -NORTH)]);
-    scene.world.people[1].mind = Mind::Fight { seen: vec2(4.2, 22.0), ago: 0 };
+    scene.world.people[1].mind = Mind::Fight { seen: vec2(4.2, 22.0).at_height(0.0), ago: 0 };
     assert_eq!(scene.world.task(0), Some(Task::Shove { person: 1 }));
     scene.hold(Input::NONE.holding(USE), 10);
     assert!(scene.world.people[1].is_dazed());
@@ -214,7 +214,7 @@ fn one_in_armor_is_only_put_off_and_not_twice_in_a_row() {
     let mut scene = Scene::new(LOUD, vec2(4.2, 22.0), NORTH, &[(vec2(4.2, 20.8), -NORTH)]);
     scene.world.people[1].kind = Kind::Shield;
     scene.world.people[1].shield = 100.0;
-    scene.world.people[1].mind = Mind::Fight { seen: vec2(4.2, 22.0), ago: 0 };
+    scene.world.people[1].mind = Mind::Fight { seen: vec2(4.2, 22.0).at_height(0.0), ago: 0 };
     assert!(scene.world.people[1].shielded(vec2(4.2, 22.0)));
     scene.hold(Input::NONE.holding(USE), 10);
     assert!(!scene.world.people[1].shielded(vec2(4.2, 22.0)));
@@ -307,7 +307,7 @@ fn no_one_sees_through_smoke() {
     let sure = |smoke: bool| {
         let mut scene = Scene::new(QUIET, vec2(4.2, 29.0), NORTH, &[(vec2(4.2, 13.0), -NORTH)]).arm(0);
         if smoke {
-            scene.world.clouds.push(assassins::things::Cloud { at: vec2(4.2, 21.0), age: 60 });
+            scene.world.clouds.push(assassins::things::Cloud { at: vec3(4.2, 21.0, 0.0), age: 60 });
         }
         scene.hold(Input::NONE, 150);
         scene.world.people[1].notice[0]
@@ -330,7 +330,7 @@ fn a_flash_stops_a_guard_who_is_calling_and_a_jammer_holds_his_call() {
             scene = scene.has(gear);
         }
         // He has seen enough.
-        scene.world.people[1].mind = Mind::Fight { seen: vec2(4.2, 26.0), ago: 0 };
+        scene.world.people[1].mind = Mind::Fight { seen: vec2(4.2, 26.0).at_height(0.0), ago: 0 };
         scene.world.people[1].until = u32::MAX;
         scene.hold(Input::NONE, 20);
         assert!(scene.world.people[1].calling.is_some());
@@ -455,7 +455,7 @@ fn guns_fall_and_their_rounds_go_where_they_fit() {
     assert!(scene.world.people[1].sleeps());
     let lies = scene.world.drops[0];
     assert_eq!(lies.arm.gun().name, "pistol");
-    scene.world.players[0].as_mut().expect("one plays").pos = lies.at;
+    scene.world.players[0].as_mut().expect("one plays").pos = lies.at.ground();
     scene.hold(Input::NONE, 2);
     assert!(scene.player().arms[0].spare > 0);
     // The gun itself is taken by hand, for the one of its size.
@@ -606,7 +606,7 @@ fn comes(scene: &mut Scene, kind: Kind, at: Vec2) -> usize {
     const ROUND: &[assassins::people::Stop] = &[stop(0.0, 0.0, 0.0, 1.0)];
     let mut heavy = Person::new(&Role { kind, look: 0, round: ROUND, from: 0, minds: None }, u8::MAX);
     let seen = scene.player().pos;
-    (heavy.pos, heavy.heading, heavy.mind) = (at, (seen - at).angle(), Mind::Fight { seen, ago: 0 });
+    (heavy.pos, heavy.heading, heavy.mind) = (at, (seen - at).angle(), Mind::Fight { seen: seen.at_height(0.0), ago: 0 });
     scene.world.people.push(heavy);
     scene.world.alarm = Some(1);
     scene.world.people.len() - 1
@@ -653,14 +653,14 @@ fn a_shield_stops_what_comes_from_ahead_until_it_goes_to_pieces() {
 fn a_guard_takes_cover_ducks_and_comes_up_to_fire() {
     // Crates stand in the yard, a few steps from him.
     let mut scene = Scene::new(LOUD, vec2(53.8, 22.6), NORTH, &[(vec2(56.4, 13.0), -NORTH)]);
-    scene.world.people[1].mind = Mind::Fight { seen: vec2(53.8, 22.6), ago: 0 };
+    scene.world.people[1].mind = Mind::Fight { seen: vec2(53.8, 22.6).at_height(0.0), ago: 0 };
     let (mut ducked, mut fired) = (0, 0);
     for _ in 0..900 {
         scene.world.players[0].as_mut().expect("one plays").health = 100.0;
         let before = scene.events.len();
         scene.hold(Input::NONE, 1);
         let guard = &scene.world.people[1];
-        let at_cover = guard.cover.is_some_and(|cover| cover.distance(guard.pos) < 0.3);
+        let at_cover = guard.cover.is_some_and(|cover| cover.ground().distance(guard.pos) < 0.3);
         if at_cover && guard.low > 0.8 {
             ducked += 1;
             let eye = scene.player().eye();
@@ -676,7 +676,7 @@ fn a_heavy_at_the_drill_stops_it_and_a_hand_starts_it_again() {
     let mut scene = Scene::new(LOUD, vec2(3.0, 44.0), EAST, &[]);
     scene.world.drill.on = true;
     let k = comes(&mut scene, Kind::Heavy, vec2(48.0, 11.6));
-    scene.world.people[k].mind = Mind::Fight { seen: SAFE + vec2(0.0, 0.7), ago: 100 };
+    scene.world.people[k].mind = Mind::Fight { seen: (SAFE + vec2(0.0, 0.7)).at_height(0.0), ago: 100 };
     scene.hold(Input::NONE, 400);
     assert_eq!(scene.count(|event| matches!(event, Event::DrillStopped)), 1);
     assert!(scene.world.drill.jammed);
@@ -894,7 +894,7 @@ fn a_guard_gets_free_when_the_one_who_holds_him_is_shot_down() {
     scene.hold(Input::NONE.holding(USE), 10);
     assert_eq!(scene.mind(1), Mind::Held { by: 0 });
     scene.world.players[0].as_mut().expect("one plays").health = 1.0;
-    scene.world.people[2].mind = Mind::Fight { seen: vec2(10.0, 40.0), ago: 0 };
+    scene.world.people[2].mind = Mind::Fight { seen: vec2(10.0, 40.0).at_height(0.0), ago: 0 };
     for _ in 0..90 {
         scene.hold(Input::NONE.holding(USE), 1);
         if !scene.player().is_up() {
