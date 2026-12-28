@@ -116,6 +116,9 @@ pub struct Kept {
     /// The training rooms gone through, by their names.
     #[serde(default)]
     pub learnt: Vec<String>,
+    /// Whether the first screen has been answered.
+    #[serde(default)]
+    pub greeted: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -141,6 +144,7 @@ impl Kept {
             turns: world.turns[0],
             with: world.with,
             learnt: training::names(world.learnt),
+            greeted: world.greets.is_none(),
         }
     }
 
@@ -151,6 +155,8 @@ impl Kept {
         world.odds = self.odds;
         world.with = self.with;
         world.learnt = training::learnt(&self.learnt);
+        // Once, and one who has been in a room knows where they are.
+        world.greets = world.greets.filter(|_| !self.greeted && world.learnt == 0);
         world.looks = self.looks;
         world.turns[0] = self.turns.faster(0);
         world.kits = self.kits.map(|kits| kits.map(Kit::mended));

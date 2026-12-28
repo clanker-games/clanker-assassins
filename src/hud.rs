@@ -3,14 +3,14 @@
 
 use engine::prelude::*;
 
+use crate::areas::Area;
 use crate::minds::{GOES, TURNS};
 use crate::pages::{DRILL, Odds, PAGES, Way, pay_on, total};
 use crate::people::{Kind, Mind, steps};
 use crate::place::Ground;
 use crate::player::{Felt, Player, Task};
-use crate::view::{bearing, camera, on_canvas, trespasses};
+use crate::view::{bearing, camera, on_canvas};
 use crate::gear::{Armor, Gear, Row};
-use crate::look::Outfit;
 use crate::{Case, NAMES, Phase, World};
 
 pub const INK: Color = Color::hex(0xf0_e8_d8);
@@ -70,6 +70,7 @@ pub fn dollars(much: i32) -> String {
 
 pub fn draw(world: &World, seat: usize, d: &mut DrawList) {
     match &world.phase {
+        Phase::Book { .. } if world.greets.is_some() => crate::school::welcome(world.greets.unwrap_or_default(), world.tick, d),
         Phase::Book { ready } if world.training.is_some() => crate::school::list(world, seat, *ready, d),
         Phase::Book { ready } => book(world, seat, *ready, d),
         Phase::On => {
@@ -158,6 +159,7 @@ fn book(world: &World, seat: usize, ready: [bool; 2], d: &mut DrawList) {
     crate::panel::kit(world, seat, d);
     let theirs = world.rows[seat] == Row::Mate && world.mate.is_some();
     let hints = vec![
+        Hint::key("{use}", "training"),
         Hint::key("^v", "choose"),
         Hint::key("<>", if at_page { "turn the page" } else { "change it" }),
         Hint::key("{swap}", if theirs { "Sable's kit" } else { "outfit" }),
@@ -303,7 +305,7 @@ fn over(world: &World, why: Option<&str>, paid: i32, d: &mut DrawList) {
     let seconds = world.tally.steps / 60;
     d.text(vec2(28.0, 214.0), format!("In {}:{:02}", seconds / 60, seconds % 60), FADED).tag("hud", 0);
     d.text_scaled(vec2(28.0, 226.0), dollars(paid), 2, PRINT).tag("hud", 0);
-    BAR.draw(&BAR.fit(vec![Hint::key(buttons::A, "back to the book"), Hint::key("{reload}", "the same page again")]), d);
+    BAR.draw(&BAR.fit(vec![Hint::key(buttons::A, "back to the book"), Hint::key("{reload}", "the same page again"), Hint::key("{use}", "training")]), d);
 }
 
 fn on(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
@@ -339,12 +341,13 @@ fn on(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
     if let Some(sure) = world.lined(seat) {
         // The line is on them.
         let color = if sure > 0.35 && (world.tick / 6).is_multiple_of(2) { INK } else { RED };
-        say_mid(d, 320.0, 96.0, "MOVE: a marksman has you", color);
+        say_mid(d, 320.0, 96.0, "MOVE: a sniper has you", color);
         bar(d, Rect::new(280.0, 107.0, 80.0, 3.0), sure, RED);
     }
     eyes(world, seat, player, d);
     asked(world, player, d);
-    gauges(world, player, d);
+    gauges(world, seat, player, d);
+    crate::areas::draw(world, seat, player, d);
     if world.plans[seat] < crate::plan::HELD {
         // The foot of the plan is written where it is.
         crate::panel::belt(world, seat, player, d);
@@ -369,7 +372,7 @@ fn on(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
     // buttons beside them, and the others are under the plan.
     let mut hints = Vec::new();
     if world.training.is_some() {
-        hints.push(Hint::key("{start}", "hold: leave"));
+        hints.push(Hint::key("hold {start}", "to leave"));
     }
     if player.dragging.is_some() {
         hints.push(Hint::key("{use}", "let go"));
@@ -606,7 +609,7 @@ fn marks(world: &World, seat: usize, player: &Player, camera: &Camera3, d: &mut 
     }
     if let Some(man) = world.marksman.as_ref().filter(|man| man.is_up() && man.seat.is_some()) {
         let nest = world.ground().spots.nests[usize::from(man.nest)];
-        pin(nest + vec3(0.0, 0.0, 2.1), &format!("marksman {}", far(nest.ground())), RED, false);
+        pin(nest + vec3(0.0, 0.0, 2.1), &format!("sniper {}", far(nest.ground())), RED, false);
     }
     let page = world.page();
     let sleeps = page.alive && world.training.is_none() && world.people.first().is_some_and(|mark| mark.sleeps());
@@ -621,10 +624,8 @@ fn marks(world: &World, seat: usize, player: &Player, camera: &Camera3, d: &mut 
         pin(papers.at + vec3(0.0, 0.0, 0.9), &text, color, false);
     }
     if world.training.is_some() {
-        // What the card asks for, and nothing beside it.
-        if let Some(at) = world.points() {
-            pin(at, &far(at.ground()), GREEN, false);
-        }
+        // What the card asks for, over all that is written here, and nothing beside it.
+        crate::school::arrow(world, player, camera, &written, d);
     } else if world.done() || sleeps {
         let out = page.exit.center();
         if !page.exit.contains(player.pos) {
@@ -759,25 +760,10 @@ fn asked(world: &World, player: &Player, d: &mut DrawList) {
     }
 }
 
-fn gauges(world: &World, player: &Player, d: &mut DrawList) {
-    // Where they are, and whether they may be.
-    let here = world.ground().room(player.pos).name();
-    let shut = trespasses(world, player);
-    say(d, vec2(10.0, 312.0), here, if shut { AMBER } else { DIM });
-    let after = 10.0 + here.len() as f32 * 8.0 + 8.0;
-    let passes = match player.wears {
-        Some(Outfit::Guard) => "you pass for a guard",
-        Some(Outfit::Staff) => "you pass for staff",
-        Some(Outfit::Docker) => "you pass for a docker",
-        _ => "",
-    };
-    if !passes.is_empty() && !player.wanted && !shut {
-        say(d, vec2(after, 312.0), passes, GREEN);
-    } else if shut && !player.wanted {
-        say(d, vec2(10.0 + here.len() as f32 * 8.0 + 8.0, 312.0), if player.wears.is_some() { "- not for staff" } else { "- no guests" }, AMBER);
-    } else if player.wanted {
-        say(d, vec2(10.0 + here.len() as f32 * 8.0 + 8.0, 312.0), "- they know you", RED);
-    }
+fn gauges(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
+    // Where they are. Whether they may be is on the sign at the top.
+    let area = world.area(seat).unwrap_or_default();
+    say(d, vec2(10.0, 312.0), world.ground().room(player.pos).name(), if area == Area::Open { DIM } else { INK });
     bar(d, Rect::new(10.0, 326.0, 110.0, 5.0), player.health / 100.0, if player.health < 35.0 { RED } else { INK });
     let armor = player.kit.armor.holds();
     if armor > 0.0 {

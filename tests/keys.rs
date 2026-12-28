@@ -12,7 +12,7 @@ const LOUD: u8 = 1;
 
 /// A page a moment after it is begun.
 fn on(page: u8) -> World {
-    let tuning = Tuning { page, begin: true, ..Tuning::default() };
+    let tuning = Tuning { page, begin: true, ..Tuning::at_the_book() };
     let mut runner = Run::<World>::new(1, tuning, Script::parse_for::<World>("up:1 wait:30").expect("a script")).runner();
     runner.run_to(31);
     let world = runner.state().clone();

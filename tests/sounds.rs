@@ -1,6 +1,8 @@
 //! How loud a page is, by the numbers the window mixes by: footsteps are not to drown the
 //! music, and a guard's boots are heard over one's own shoes.
 
+#![allow(clippy::disallowed_methods)] // Decibels, that no state has.
+
 use std::collections::BTreeMap;
 
 use assassins::bot::{Style, play_out};
@@ -41,7 +43,7 @@ fn feet(page: u8) -> f32 {
 
 /// The music of a page, as loud as it is played while all is well.
 fn music(page: u8) -> f32 {
-    let mut world = World::new(3, Tuning { page, begin: true, ..Tuning::default() });
+    let mut world = World::new(3, Tuning { page, begin: true, ..Tuning::at_the_book() });
     world.step_players(&[Input::NONE; 2], &mut Vec::new());
     let mut voices = Voices::new();
     world.voices(0, &mut voices);

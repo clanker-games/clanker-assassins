@@ -700,6 +700,7 @@ fn draw_all(world: &World, seat: usize, d: &mut DrawList, eye: Vec3) {
             d.block(trace.to * M, vec3(0.08, 0.08, 0.08) * M, Color::hex(0xc8_b8_a0)).no_shadow();
         }
     }
+    crate::areas::draw_ways(d, world, seat, eye);
     draw_marksman(d, world);
     draw_things(d, world, seat, eye);
     let safe = ground.spots.safe;
@@ -953,9 +954,4 @@ pub fn on_canvas(camera: &Camera3, at: Vec3) -> Option<Vec2> {
 /// How far round to the right of a player's view a place is, in radians.
 pub fn bearing(player: &Player, at: Vec2) -> f32 {
     wrapped((at - player.pos).angle() - player.heading)
-}
-
-/// Whether a player is where they may not be.
-pub fn trespasses(world: &World, player: &Player) -> bool {
-    player.trespasses(world.page(), world.ground().room(player.pos))
 }

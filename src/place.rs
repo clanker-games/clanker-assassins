@@ -11,6 +11,7 @@ use std::sync::OnceLock;
 use engine::prelude::*;
 use serde::{Deserialize, Serialize};
 
+use crate::areas::{WayIn, ways};
 use crate::cameras::Mount;
 use crate::dress::Dress;
 use crate::{gallery, lodge, pier, training};
@@ -378,6 +379,8 @@ pub struct Place {
     pub covers: Vec<Vec2>,
     /// What it is drawn as, made when it is first drawn.
     dress: OnceLock<Dress>,
+    /// The ways between its rooms, found when they are first asked for.
+    ways: OnceLock<Vec<WayIn>>,
 }
 
 /// The cells of the ways' grid, half a meter a side.
@@ -584,7 +587,7 @@ impl Place {
     fn new(spots: Spots, Building { solids, doors, hung }: Building) -> Place {
         let panes = solids.iter().filter(|solid| solid.stuff == Stuff::Glass).map(|solid| (solid.low, solid.high)).collect();
         let (columns, rows) = ((spots.wide / CELL) as usize, (spots.deep / CELL) as usize);
-        let mut place = Place { spots, solids, doors, hung, panes, open: Vec::new(), columns, rows, covers: Vec::new(), dress: OnceLock::new() };
+        let mut place = Place { spots, solids, doors, hung, panes, open: Vec::new(), columns, rows, covers: Vec::new(), dress: OnceLock::new(), ways: OnceLock::new() };
         place.open = (0..rows * columns).map(|k| place.fits(place.cell_middle(k), BODY + 0.05)).collect();
         place.covers = covers(&place);
         place
@@ -593,6 +596,11 @@ impl Place {
     /// What the picture has in place of its boxes, and all it has besides them.
     pub fn dress(&self) -> &Dress {
         self.dress.get_or_init(|| Dress::of(self))
+    }
+
+    /// Where one walks from one room into another.
+    pub fn ways(&self) -> &[WayIn] {
+        self.ways.get_or_init(|| ways(self))
     }
 
     fn cell_middle(&self, k: usize) -> Vec2 {

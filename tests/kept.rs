@@ -18,7 +18,7 @@ fn what_the_two_chose_and_earned_is_there_the_next_time() {
     world.looks[0] = world.looks[0].next_outfit(2).next_paint(3);
     world.turns[0] = Turns { speed: 8, flipped: true };
     let save = world.save().expect("it can be saved at any time");
-    let again = World::load(9, Tuning::default(), &save).expect("it loads");
+    let again = World::load(9, Tuning::at_the_book(), &save).expect("it loads");
     assert_eq!((&again.kits, &again.looks, &again.best, &again.stamps), (&world.kits, &world.looks, &world.best, &world.stamps));
     assert_eq!((&again.lessons[0], again.turns[0]), (&world.lessons[0], world.turns[0]));
     assert!(matches!(again.phase, Phase::Book { .. }), "it opens on the book");
@@ -27,14 +27,14 @@ fn what_the_two_chose_and_earned_is_there_the_next_time() {
 
 #[test]
 fn a_save_of_another_build_loads_with_what_is_known() {
-    let world = World::new(1, Tuning::default());
+    let world = World::new(1, Tuning::at_the_book());
     let mut kept = Kept::of(&world);
     kept.page = 200;
     kept.kits[0][0].long = Some(77);
     kept.kits[0][0].side = 99;
     kept.pages.push(assassins::kept::Filled { name: "A PAGE TORN OUT".into(), best: 5, stamps: 255 });
     kept.pages.push(assassins::kept::Filled { name: PAGES[2].name.into(), best: 70_000, stamps: 255 });
-    let world = World::load(1, Tuning::default(), &Save::of(&kept)).expect("it loads");
+    let world = World::load(1, Tuning::at_the_book(), &Save::of(&kept)).expect("it loads");
     world.check_invariants().expect("all is as it may be");
     assert_eq!((world.kits[0][0].long, world.kits[0][0].side), (None, 0));
     assert_eq!((world.best[2], world.stamps[2]), (70_000, 0b1111));

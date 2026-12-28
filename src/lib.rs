@@ -28,6 +28,7 @@ use things::{Blast, Cloud, Drop, Thing};
 use traps::{Trap, Traps};
 use windows::{Climb, Pane};
 
+pub mod areas;
 pub mod belt;
 pub mod bodies;
 pub mod bot;
@@ -101,12 +102,21 @@ pub struct Tuning {
     /// The page a match opens on, and whether it is begun at once.
     pub page: u8,
     pub begin: bool,
+    /// Whether one who has not been in a training room yet is asked in first.
+    pub welcome: bool,
     /// A training room in place of the page, from 1; 0 for none.
     pub room: u8,
     /// Easy 0, fair 1, hard 2.
     pub odds: u8,
     pub look_speed: f32,
     pub view_angle: f32,
+}
+
+impl Tuning {
+    /// As a player finds it who has been here before: at the book, with no first screen.
+    pub fn at_the_book() -> Tuning {
+        Tuning { welcome: false, ..Tuning::default() }
+    }
 }
 
 impl Default for Tuning {
@@ -381,6 +391,12 @@ pub struct World {
     /// The training rooms that have been gone through, a bit for each.
     #[serde(default)]
     pub learnt: u32,
+    /// What it is to each of the two where they stand: public, the staff's or private.
+    #[serde(default)]
+    pub areas: [areas::Stood; SEATS],
+    /// The first screen, while it is up: which of its two choices it is at.
+    #[serde(default)]
+    pub greets: Option<u8>,
 }
 
 /// A shot to be worked out: who fired it, if one of the people, and with what gun.
@@ -618,7 +634,7 @@ impl World {
         let Phase::Book { mut ready } = self.phase else {
             return;
         };
-        if self.step_list(pressed, &mut ready, events) {
+        if self.step_welcome(pressed, &mut ready, events) || self.step_list(pressed, &mut ready, events) {
             return;
         }
         let mut turned = false;
@@ -2082,6 +2098,8 @@ impl Game for World {
             leaving: 0,
             training: tuning.room.checked_sub(1).map(Run::at),
             learnt: 0,
+            areas: Default::default(),
+            greets: (tuning.welcome && !tuning.begin && tuning.room == 0).then_some(0),
             tuning,
         };
         world.clear_place();
@@ -2144,6 +2162,10 @@ impl Game for World {
                 let may = *since > steps(1.5);
                 if may && pressed.iter().any(|pressed| pressed.a || pressed.start) {
                     self.phase = Phase::Book { ready: [false; SEATS] };
+                } else if may && pressed.iter().any(|pressed| pressed.held(USE)) {
+                    // To the training rooms, for what went wrong.
+                    self.phase = Phase::Book { ready: [false; SEATS] };
+                    self.step_list(&pressed, &mut [false; SEATS], events);
                 } else if may && pressed.iter().any(|pressed| pressed.held(RELOAD)) {
                     // The same again, without the book.
                     self.open_page();
@@ -2152,6 +2174,7 @@ impl Game for World {
             }
         }
         self.count_deeds(&events[before..]);
+        self.step_areas();
         if self.phase == Phase::On {
             self.step_bodies();
         }

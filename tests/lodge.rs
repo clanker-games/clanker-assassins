@@ -16,7 +16,7 @@ const STORM: u8 = 6;
 const NORTH: f32 = -std::f32::consts::FRAC_PI_2;
 
 fn begin(page: u8, at: Vec2, heading: f32) -> World {
-    let mut world = World::new(3, Tuning { page, begin: true, ..Tuning::default() });
+    let mut world = World::new(3, Tuning { page, begin: true, ..Tuning::at_the_book() });
     world.step_players(&[Input::NONE; 2], &mut Vec::new());
     let player = world.players[0].as_mut().expect("one plays");
     (player.pos, player.heading, player.facing, player.tilt) = (at, heading, heading, 0.0);
@@ -78,7 +78,7 @@ fn while_the_snow_rolls_no_one_hears_a_shot() {
 fn the_pad_is_held_until_the_helicopter_is_down() {
     let mut world = begin(STORM, PAD.center(), NORTH);
     world.people.clear();
-    let mut mark = World::new(3, Tuning { page: STORM, begin: true, ..Tuning::default() }).people[0].clone();
+    let mut mark = World::new(3, Tuning { page: STORM, begin: true, ..Tuning::at_the_book() }).people[0].clone();
     mark.mind = Mind::Down { dead: true };
     world.people.push(mark);
     (world.tally.mark, world.drill.on, world.drill.open) = (true, true, true);
@@ -164,7 +164,7 @@ fn a_charge_beside_a_box_lights_it() {
 
 #[test]
 fn who_comes_along_lights_the_box_they_are_shown() {
-    let mut world = World::new(3, Tuning { page: FIRE_PAGE, begin: true, ..Tuning::default() });
+    let mut world = World::new(3, Tuning { page: FIRE_PAGE, begin: true, ..Tuning::at_the_book() });
     world.step_players(&[Input::NONE; 2], &mut Vec::new());
     world.people.truncate(1);
     world.people[0].mind = Mind::Down { dead: true };
@@ -284,7 +284,7 @@ fn a_charge_at_a_box_harms_no_one_who_works_there() {
 /// across the room.
 #[test]
 fn a_box_is_pointed_at_from_afar_and_not_lit_unasked() {
-    let mut world = World::new(3, Tuning { page: FIRE_PAGE, begin: true, ..Tuning::default() });
+    let mut world = World::new(3, Tuning { page: FIRE_PAGE, begin: true, ..Tuning::at_the_book() });
     world.step_players(&[Input::NONE; 2], &mut Vec::new());
     world.people.truncate(1);
     world.people[0].mind = Mind::Down { dead: true };

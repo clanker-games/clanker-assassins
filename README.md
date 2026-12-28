@@ -18,7 +18,19 @@ A co-op game for two hired killers and a book of contracts. Some pages are quiet
 
 ## Training
 
-New to it? Press `E` in the book for the training rooms: nineteen small places, one for each thing the two of you can do, to try before it counts. A card says what to do, and what goes wrong is only begun once more. Go in alone or together.
+New to it? The first screen asks whether to start training, and one press begins it. Later, press `E` in the contract book. There are nineteen small rooms, one for each thing the two of you can do. A card says what to do and which button to press, a green arrow shows where, and you can try as often as you like. Go in alone or together.
+
+## Where you may be
+
+A sign at the foot of the screen says it at any moment, for the clothes you wear:
+
+| Sign | Meaning |
+| --- | --- |
+| Green circle, `PUBLIC` | No one minds you here. |
+| Yellow square on its point with a `!`, `STAFF ONLY` | Guards who see you here get suspicious. Staff and guard clothes pass. |
+| Red circle with a bar, `PRIVATE` | The same, and only guard clothes pass. |
+
+Doors and gates have the same signs over or beside them, so you know before you go in, and the map has them too.
 
 ## The buttons
 

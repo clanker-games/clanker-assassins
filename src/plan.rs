@@ -3,6 +3,7 @@
 
 use engine::prelude::*;
 
+use crate::areas::Area;
 use crate::hud::{say, wrap};
 use crate::pages::Way;
 use crate::people::Kind;
@@ -19,6 +20,34 @@ const RED: Color = Color::hex(0xc0_30_28);
 const GREEN: Color = Color::hex(0x2c_7c_48);
 const BLUE: Color = Color::hex(0x3c_70_a0);
 const AMBER: Color = Color::hex(0xc0_70_18);
+
+/// Where only the staff may be, and where not even they may.
+const STAFF: u32 = 0xf0_cc_80;
+const PRIVATE: u32 = 0xd8_80_70;
+
+/// What tells the three kinds of room apart without their color: nothing on one that is
+/// open, lines on the staff's, and squares on a private one.
+fn hatch(d: &mut DrawList, on: Rect, area: Area) {
+    let ink = Color::rgba(90, 40, 10, 70);
+    if area == Area::Open {
+        return;
+    }
+    let step = if on.w < 12.0 { 3.0 } else { 6.0 };
+    // By the sheet and not by the room, so that two beside each other go on.
+    let from = |low: f32| (low / step).floor() * step + step;
+    let mut y = from(on.y);
+    while y < on.bottom() {
+        d.rect(Rect::new(on.x, y, on.w, 1.0), ink).tag("plan", 0);
+        y += step;
+    }
+    if area == Area::Private {
+        let mut x = from(on.x);
+        while x < on.right() {
+            d.rect(Rect::new(x, on.y, 1.0, on.h), ink).tag("plan", 0);
+            x += step;
+        }
+    }
+}
 
 /// The sheet over the picture, for `seat`.
 pub fn draw(world: &World, seat: usize, d: &mut DrawList) {
@@ -52,17 +81,20 @@ pub fn draw(world: &World, seat: usize, d: &mut DrawList) {
     // The rooms, outermost first, in the color of who may be there as one is dressed.
     let player = world.player(seat);
     let quiet = world.page().way == Way::Quiet;
-    let barred = |room: Room| quiet && player.is_some_and(|player| player.trespasses(world.page(), room));
+    let area = |room: Room| player.filter(|_| quiet).map_or(Area::Open, |player| Area::of(player, world.page(), room));
     let rooms: Vec<(Room, Rect)> = ground.rooms().collect();
     for (room, over) in rooms.iter().rev() {
         let color = match room {
             Room::Sea | Room::Drop => 0x8c_a8_bc,
-            room if barred(*room) => if room.is_inside() { 0xe0_a8_94 } else { 0xd8_b0_98 },
+            room if area(*room) == Area::Private => PRIVATE,
+            room if area(*room) == Area::Staff => STAFF,
             room if room.is_inside() => 0xf4_ec_d8,
             Room::Garden | Room::Pines => 0xb8_c8_98,
             _ => 0xcc_c4_b0,
         };
-        d.rect(space(vec2(over.x, over.y), vec2(over.right(), over.bottom())), Color::hex(color)).tag("plan", 0);
+        let on = space(vec2(over.x, over.y), vec2(over.right(), over.bottom()));
+        d.rect(on, Color::hex(color)).tag("plan", 0);
+        hatch(d, on, if matches!(room, Room::Sea | Room::Drop) { Area::Open } else { area(*room) });
     }
     for solid in ground.solids.iter().filter(|solid| !matches!(solid.stuff, Stuff::Water | Stuff::Drop) && solid.low.z < 0.9) {
         let color = match solid.stuff {
@@ -190,7 +222,7 @@ pub fn draw(world: &World, seat: usize, d: &mut DrawList) {
         let text = if k == seat { "you" } else { NAMES[k] };
         line(d, text, &|d, at| arrow(d, at, -std::f32::consts::FRAC_PI_2, 5.0, world.looks[k].paint.color()));
     }
-    line(d, "the name", &|d, at| spot(d, at, 5.0, RED));
+    line(d, "your target", &|d, at| spot(d, at, 5.0, RED));
     if world.phase == Phase::On {
         line(d, "was last there", &|d, at| {
             spot(d, at, 5.0, Color::hex(0xd8_90_84));
@@ -215,9 +247,16 @@ pub fn draw(world: &World, seat: usize, d: &mut DrawList) {
         d.rect(Rect::new(at.x - 4.0, at.y - 1.0, 9.0, 2.0), RED).tag("plan", 0);
     });
     if quiet {
-        line(d, "not for you", &|d, at| {
-            d.rect(Rect::new(at.x - 4.0, at.y - 4.0, 9.0, 8.0), Color::hex(0xe0_a8_94)).tag("plan", 0);
-        });
+        // As one is dressed now.
+        for (area, text, color) in [(Area::Open, "public", 0xf4_ec_d8), (Area::Staff, "staff only", STAFF), (Area::Private, "private", PRIVATE)] {
+            line(d, text, &|d, at| {
+                let on = Rect::new(at.x - 5.0, at.y - 5.0, 11.0, 11.0);
+                d.rect(on, PRINT).tag("plan", 0);
+                let on = Rect::new(on.x + 1.0, on.y + 1.0, 9.0, 9.0);
+                d.rect(on, Color::hex(color)).tag("plan", 0);
+                hatch(d, on, area);
+            });
+        }
     }
     if world.phase == Phase::On {
         say(d, vec2(all.x + 10.0, all.bottom() + 4.0), &format!("No one stops while you read. Hold {} to let the page go.", engine::buttons::START), Color::hex(0xd8_d2_c4));

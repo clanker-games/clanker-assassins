@@ -1041,7 +1041,7 @@ pub fn play_with(page: u8, seed: u64, styles: [Style; 2], kits: [Kit; 2], most: 
 pub fn play_on(
     (page, odds): (u8, Odds), seed: u64, styles: [Style; 2], kits: [Kit; 2], most: u32, mut each: impl FnMut(&World, &[crate::Event]),
 ) -> World {
-    let tuning = crate::Tuning { page, odds: odds as u8, ..crate::Tuning::default() };
+    let tuning = crate::Tuning { page, odds: odds as u8, ..crate::Tuning::at_the_book() };
     let mut world = World::new(seed, tuning);
     world.kits = kits.map(|kit| [kit; 2]);
     let mut bots = [Bot::new(0, styles[0]), Bot::new(1, styles[1])];
