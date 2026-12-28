@@ -14,7 +14,7 @@ const NORTH: f32 = -std::f32::consts::FRAC_PI_2;
 /// A page with the player at `at` and the one who comes along behind, and no one else
 /// but the name far off and a guard at each of `guards`.
 fn begin(page: u8, at: Vec2, heading: f32, guards: &[(Vec2, f32)]) -> World {
-    let mut world = World::new(5, Tuning { page, begin: true, ..Tuning::default() });
+    let mut world = World::new(5, Tuning { page, begin: true, ..Tuning::at_the_book() });
     step(&mut world, Input::NONE, 2);
     let guard = world.people.iter().find(|person| person.kind == Kind::Guard && person.minds.is_none()).expect("a guard").clone();
     world.people.truncate(1);
@@ -51,7 +51,7 @@ fn mate(world: &World) -> Vec2 {
 
 #[test]
 fn someone_comes_along_only_where_no_friend_sits_and_goes_when_told() {
-    let mut world = World::new(1, Tuning::default());
+    let mut world = World::new(1, Tuning::at_the_book());
     step(&mut world, Input::NONE, 3);
     assert!(world.mate.is_some() && world.player(1).is_some());
     world.with = false;
@@ -66,7 +66,7 @@ fn someone_comes_along_only_where_no_friend_sits_and_goes_when_told() {
     step(&mut world, Input::NONE, 60);
     assert!(world.mate.is_none() && world.player(1).is_some());
     // One machine with no second seat at all has no one.
-    let mut world = World::new(1, Tuning::default());
+    let mut world = World::new(1, Tuning::at_the_book());
     world.step_players(&[Input::NONE, Input::AWAY], &mut Vec::new());
     assert!(world.mate.is_none() && world.player(1).is_none());
 }
@@ -173,7 +173,7 @@ fn of_two_names_they_take_the_one_they_are_told() {
     let page = PAGES.iter().position(|page| page.twins.is_some()).expect("there is one") as u8;
     let mut filled = 0;
     for seed in 1..=8 {
-        let mut world = World::new(seed, Tuning { page, ..Tuning::default() });
+        let mut world = World::new(seed, Tuning { page, ..Tuning::at_the_book() });
         let mut lead = Bot::new(0, Style::Asked);
         for _ in 0..60 * 400 {
             if world.phase == Phase::On && world.people[1].is_up() && world.mate.as_ref().is_some_and(|mate| mate.order.is_none()) && world.tally.steps % 60 == 30 {
@@ -211,7 +211,7 @@ fn an_order_does_not_outlive_its_page() {
 #[test]
 fn an_empty_gun_does_not_hold_them_up() {
     for kit in 0..3 {
-        let mut world = World::new(5, Tuning { page: 0, begin: true, ..Tuning::default() });
+        let mut world = World::new(5, Tuning { page: 0, begin: true, ..Tuning::at_the_book() });
         world.kits[1][0] = assassins::gear::KITS[kit].1;
         step(&mut world, Input::NONE, 5);
         world.people.truncate(1);
@@ -249,7 +249,7 @@ fn whom_they_drag_does_not_come_before_the_player() {
 /// Who sits down at the book has not said that they are ready, whoever sat there before.
 #[test]
 fn a_friend_who_takes_over_is_not_ready_for_them() {
-    let mut world = World::new(1, Tuning::default());
+    let mut world = World::new(1, Tuning::at_the_book());
     step(&mut world, Input::NONE, 10);
     assert!(matches!(world.phase, Phase::Book { ready: [false, true] }));
     world.step_players(&[Input::NONE, Input { down: true, ..Input::NONE }], &mut Vec::new());
@@ -292,7 +292,7 @@ fn they_keep_to_the_players_side_of_a_wall() {
 #[test]
 fn with_two_names_one_is_told_to_share_them() {
     let page = PAGES.iter().position(|page| page.twins.is_some()).expect("there is one") as u8;
-    let mut world = World::new(5, Tuning { page, begin: true, ..Tuning::default() });
+    let mut world = World::new(5, Tuning { page, begin: true, ..Tuning::at_the_book() });
     step(&mut world, Input::NONE, 60 * 21);
     world.people.truncate(2);
     let line = |world: &World| assassins::lessons::line(world, 0).unwrap_or_default();

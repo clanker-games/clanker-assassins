@@ -20,7 +20,7 @@ struct Client {
 }
 
 fn ends_as_one(page: u8, end: u64) -> World {
-    let start = World::new(4, Tuning { page, begin: true, ..Tuning::default() });
+    let start = World::new(4, Tuning { page, begin: true, ..Tuning::at_the_book() });
     let hub = PacketHub::new(SEATS as u32, 11, (2, 6), 100);
     let mut clients: Vec<Client> = (0..SEATS)
         .map(|seat| Client {

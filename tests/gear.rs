@@ -34,7 +34,7 @@ struct Scene {
 
 impl Scene {
     fn new(page: u8, at: Vec2, heading: f32, guards: &[(Vec2, f32)]) -> Scene {
-        let mut world = World::new(5, Tuning { page, begin: true, ..Tuning::default() });
+        let mut world = World::new(5, Tuning { page, begin: true, ..Tuning::at_the_book() });
         let mark = world.people[0].clone();
         let guard = world.people.iter().find(|person| person.kind == Kind::Guard && person.minds.is_none()).expect("a guard").clone();
         world.people = vec![mark];
@@ -150,7 +150,7 @@ fn the_rows_of_the_book_turn_a_kit_all_the_way_round() {
 #[test]
 fn a_player_picks_a_kit_in_the_book_and_has_it_on_the_page() {
     let script = "wait:5 down:2 wait:2 down:2 wait:2 down:2 wait:2 right:2 wait:2 down:2 wait:2 down:2 wait:2 right:2 wait:2 a:2 wait:5";
-    let run = Run::<World>::new(1, Tuning::default(), Script::parse_for::<World>(script).expect("a script"));
+    let run = Run::<World>::new(1, Tuning::at_the_book(), Script::parse_for::<World>(script).expect("a script"));
     let mut runner = run.runner();
     runner.run_to(run.end());
     let world = runner.into_state();
@@ -788,7 +788,7 @@ fn a_camera_sends_a_guard_until_it_is_dark_or_broken() {
 
 #[test]
 fn the_plan_is_up_while_it_is_held() {
-    let mut world = World::new(5, Tuning { begin: true, ..Tuning::default() });
+    let mut world = World::new(5, Tuning { begin: true, ..Tuning::at_the_book() });
     let rows = |world: &World| {
         let mut d = DrawList::new();
         world.draw_seat(0, &mut d);

@@ -3,8 +3,8 @@
 
 use engine::prelude::*;
 
+use crate::areas::Area;
 use crate::place::Stand;
-
 use crate::gear::Gear;
 use crate::pages::Way;
 use crate::people::{Kind, Mind, Person, steps, wrapped};
@@ -53,7 +53,7 @@ impl<const S: usize> Of<S> {
             }),
         ]),
         Lesson::new("trespass", |w| quiet(w) && trespasses::<S>(w), &[
-            Step::new("trespass_over", "No guests in here: whoever sees you knows it. In the right clothes you pass", |w| {
+            Step::new("trespass_over", "Guards who see you in here get suspicious. Leave, or take the right clothes", |w| {
                 !quiet(w) || !trespasses::<S>(w)
             }),
         ]),
@@ -75,7 +75,7 @@ impl<const S: usize> Of<S> {
             Step::new("belt_used", "takes out what would help here: the place on your belt that is lit", |w| !loud(w) || !lit::<S>(w)).key("{a}"),
         ]),
         Lesson::new("start_quiet", |w| quiet(w) && me::<S>(w).is_some(), &[
-            Step::new("start_quiet_seen", "Keep to where guests may be, and wait until the name is alone", |w| !quiet(w) || w.tally.steps > steps(9.0)),
+            Step::new("start_quiet_seen", "Stay where the sign says PUBLIC, and wait until the target is alone", |w| !quiet(w) || w.tally.steps > steps(9.0)),
         ]),
         Lesson::new("start_loud", |w| loud(w) && me::<S>(w).is_some(), &[
             Step::new("start_loud_seen", "Once the bell goes more come, and keep coming. Stay by each other", |w| !loud(w) || w.tally.steps > steps(9.0)),
@@ -154,7 +154,7 @@ fn filmed<const S: usize>(world: &World) -> f32 {
 }
 
 fn trespasses<const S: usize>(world: &World) -> bool {
-    me::<S>(world).is_some_and(|player| player.trespasses(world.page(), world.ground().room(player.at())))
+    me::<S>(world).is_some() && world.area(S).is_some_and(|area| area != Area::Open)
 }
 
 fn lies_open(person: &Person) -> bool {

@@ -189,7 +189,7 @@ pub fn build() -> Building {
     b.wall(false, 58.0, 22.75, 37.85, Plaster, &[(34.4, 35.6, Leaf("stalls east", false))]);
     b.wall(false, 62.0, 10.15, 37.85, Plaster, &[(13.0, 14.4, Leaf("shop", false)), (34.6, 35.8, Leaf("green room", false))]);
     b.wall(true, 22.0, 14.15, 21.85, Plaster, &[]);
-    b.wall(true, 30.0, 14.15, 21.85, Plaster, &[(15.2, 16.4, Leaf("strongroom back", true))]);
+    b.wall(true, 30.0, 14.15, 21.85, Plaster, &[(15.2, 16.4, Leaf("strongroom back", false))]);
     b.wall(true, 24.0, 62.15, 69.85, Plaster, &[(66.0, 67.2, Leaf("shop back", false))]);
     // Behind the stage's own wall: a way through on each side, and the great opening.
     b.wall(true, 22.6, 22.15, 31.0, Plaster, &[(24.1, 25.9, Open)]);

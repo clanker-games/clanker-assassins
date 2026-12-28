@@ -220,11 +220,32 @@ The owner, on 2026-12-24: "Can we create a tutorial for each game mechanic? Like
 
 What goes wrong is told in a line, and the scene is set out once more. No one is thrown out, nothing is paid, and the odds are the fair ones whatever the book has. A room is gone through alone or by two, and what either does counts for both. Three need a second hand, and Sable comes along to them: those who come, being down, and pointing.
 
+The owner played it on 2026-12-28 and wrote "i still can't figure out how to do the training", and that it was "finding it" that lost him: the one sign of it was a small line in the book. So now:
+
+- **The first screen** asks one who has not trained yet, and one press begins the first room. It comes once, and is kept in the save. An online match reads no save, so there it comes each time.
+- **The book** says TRAINING in letters twice the size of its own, between its two sheets, and a page that came to nothing has the button for it as well.
+- **The list** is in four parts, begins with what one needs first, and says START with the buttons that do it, a click among them. Who waits for a friend reads whom they wait for.
+- **The card** of a room says what to do in white with each button on a key, and under it in gray what is good to know. An arrow stands over where to go, or says which way to turn.
+
 What has no room: the odds, the kits, clothes and colors, the pay and its stamps, which the book itself explains; the ferry's clock and the helicopter, which are one page's each and said there; and Sable's own ways beyond an order.
+
+## Where one may be
+
+The owner, on 2026-12-28: "more visual queues if you are in a "private" location (i think kingdom come deliverance has a 3 color system or something)". The second of those games marks where one may not be with a shield, blue where it is less grave and orange where it is more so. From it is only the thought of grades; the signs are this game's own (`src/areas.rs`):
+
+- **Public**, a green circle: no one minds them there.
+- **Staff only**, a yellow square on its point with a `!`: a guard who sees them there grows sure of them sooner. The staff's clothes pass, and a guard's.
+- **Private**, a red circle with a bar across: the same, but only a guard's clothes pass.
+
+It is the rules' own `trespasses` and `is_private`, for the one who looks and in the clothes they wear, so a room turns green as they dress for it. The sign stands at the foot of the picture all the time. Where they may not be a line goes round the picture too, broken for the staff's and whole for a private one. At each way in there is a stripe on the floor and the same sign over the door, or on a post where there is no wall over it, and the way they are headed for is named before they are through. The plan has the three with lines and with squares on them. So each is told by its shape and its words as well, for who sees no red or no green. Once the bell has gone it is all no matter, and the signs are down.
+
+## Footsteps
+
+The owner, on 2026-12-28: "walking sound is very loud". All feet together came out some nine decibels over the music, the guards' boots most of all, and Sable's shoes beside one's own doubled those. Now they are four under it: soft for oneself, softer for the other, harder for a run, and a guard's boots over them, near by louder than further off, since they tell where he is.
 
 ## The buttons on the screen
 
-The owner, on 2026-12-27, asked for the cleanup Clanker Wizards had got: each thing's button beside it, and no bar of keys in a mission. Over each square of the belt is the button that takes it out, before the gun in hand the one that fires and before the gear in hand the one that throws or uses it (the engine's `d.button`, its A215, which shows what the player has bound). A pad has no button for a place, so it shows the one that changes the gun and, over the place `{a}` would take out, that one. The bar at the foot is there for what holds a moment, dragging, a throw being wound up, being down, and `hold: leave` in a training room. Aiming, reloading, crouching, running, drawing and what helps have no place of their own: they are under the plan while it is held up, and the line that first tells of the plan says so. That last choice is this plan's.
+The owner, on 2026-12-27, asked for the cleanup Clanker Wizards had got: each thing's button beside it, and no bar of keys in a mission. Over each square of the belt is the button that takes it out, before the gun in hand the one that fires and before the gear in hand the one that throws or uses it (the engine's `d.button`, its A215, which shows what the player has bound). A pad has no button for a place, so it shows the one that changes the gun and, over the place `{a}` would take out, that one. The bar at the foot is there for what holds a moment, dragging, a throw being wound up, being down, and `hold to leave` in a training room. Aiming, reloading, crouching, running, drawing and what helps have no place of their own: they are under the plan while it is held up, and the line that first tells of the plan says so. That last choice is this plan's.
 
 ## The view
 

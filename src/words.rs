@@ -47,6 +47,9 @@ pub struct Said {
 /// How long a line stands, and how near one of the two has to be for it to be said.
 const STANDS: u8 = 110;
 const HEARD: f32 = 16.0;
+/// How far off a guard's boots are heard, and how far off they are heard as near.
+const BOOTS: f32 = 12.0;
+const BOOTS_NEAR: f32 = 5.0;
 /// How often the name says something, and how often anyone else does.
 const TALKS: u32 = steps(17.0);
 const IDLES: u32 = steps(41.0);
@@ -146,8 +149,11 @@ impl World {
             }
             // One hears a guard come before one sees him.
             let foot = self.people[k].stride >= 0.5;
-            if foot != self.people[k].foot && kind.is_armed() && !loud && self.people[k].speed > 0.5 && near.iter().any(|player| player.distance(at) < 12.0) {
-                events.push(Event::Tread { x: at.x, y: at.y });
+            if foot != self.people[k].foot && kind.is_armed() && !loud && self.people[k].speed > 0.5 {
+                let far = near.iter().map(|player| player.distance(at)).fold(f32::MAX, f32::min);
+                if far < BOOTS {
+                    events.push(Event::Tread { near: far < BOOTS_NEAR, x: at.x, y: at.y });
+                }
             }
             let person = &mut self.people[k];
             person.foot = foot;

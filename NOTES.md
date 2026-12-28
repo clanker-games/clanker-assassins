@@ -18,6 +18,9 @@ v0.3, dated today, and commits nothing. -->
 
 ## Training
 
+- The game asks new players into training on its first screen, and one press starts it. In the contract book TRAINING is now big and clear, still on E, and a failed contract offers it too.
+- The list of rooms is sorted: start here, quiet contracts, loud contracts, with a partner. A click starts a room as well.
+- Every room says what to do in one plain sentence, with the button on a bright key, and a tip under it. A green arrow stands over where to go, and tells you which way to turn when it is behind you.
 - A twentieth room, Up and Over: walls, a ladder and a pipe, an edge to hang from, a rope, and what to do about someone who stands under one or at one.
 
 ## Gameplay
@@ -33,8 +36,14 @@ v0.3, dated today, and commits nothing. -->
 
 ## Interface
 
+- A sign at the bottom of the screen shows whether you may be where you are, for the clothes you wear: PUBLIC is a green circle, STAFF ONLY a yellow sign with an exclamation mark, PRIVATE a red one with a bar. Where you may not be, a yellow or red line goes round the screen too.
+- Doors and gates carry the same signs, so you see it before you walk in. The map shows all three kinds of room.
 - Each gun and piece of gear shows its own button above it, with a little mouse beside the gun in hand. A gamepad shows its own buttons there.
 - The bar of keys at the bottom is gone during a contract. Hold up the plan to see the other buttons: aim, reload, crouch, run, draw and what helps.
+
+## Sound
+
+- Footsteps are much quieter: yours, your partner's and the guards'. Guards' boots get louder as they come closer.
 
 ## Fixes
 

@@ -30,7 +30,7 @@ fn main() {
         gpu.read_back().expect("a frame was drawn").write_png(format!("{}/{name}.png", args[0]), 1).expect("the picture is written");
     };
     for room in (1..=COUNT as u8).filter(|room| only.is_none_or(|only| only == *room)) {
-        let mut world = World::new(7, Tuning { room, ..Tuning::default() });
+        let mut world = World::new(7, Tuning { room, ..Tuning::at_the_book() });
         let mut events = Vec::new();
         for _ in 0..30 {
             world.step_players(&[Input::NONE, Input::NONE], &mut events);

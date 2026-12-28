@@ -541,7 +541,7 @@ impl World {
                 Grasp::Rope => 9.0,
             };
             noises.push(Noise::soft(player.at(), reach));
-            events.push(Event::Step { x: player.pos.x, y: player.pos.y });
+            events.push(Event::Step { by: seat as u8, runs: false, x: player.pos.x, y: player.pos.y });
         }
         player.vel = Vec2::ZERO;
         player.facing = if line.kind == Grasp::Rope { line.out.angle() } else { (line.out * -1.0).angle() };

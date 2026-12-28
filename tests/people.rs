@@ -281,7 +281,7 @@ fn no_rule_reads_a_body() {
         world
     };
     for page in [0, 1] {
-        let start = World::new(3, Tuning { page, begin: true, ..Tuning::default() });
+        let start = World::new(3, Tuning { page, begin: true, ..Tuning::at_the_book() });
         let (mut one, mut other) = (start.clone(), start);
         let mut bots = [Bot::new(0, Style::Asked), Bot::new(1, Style::Asked)];
         for step in 0..60 * 40 {

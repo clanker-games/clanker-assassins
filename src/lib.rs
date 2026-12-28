@@ -29,6 +29,7 @@ use things::{Blast, Cloud, Drop, Thing};
 use traps::{Trap, Traps};
 use windows::Pane;
 
+pub mod areas;
 pub mod belt;
 pub mod bodies;
 pub mod bot;
@@ -104,12 +105,21 @@ pub struct Tuning {
     /// The page a match opens on, and whether it is begun at once.
     pub page: u8,
     pub begin: bool,
+    /// Whether one who has not been in a training room yet is asked in first.
+    pub welcome: bool,
     /// A training room in place of the page, from 1; 0 for none.
     pub room: u8,
     /// Easy 0, fair 1, hard 2.
     pub odds: u8,
     pub look_speed: f32,
     pub view_angle: f32,
+}
+
+impl Tuning {
+    /// As a player finds it who has been here before: at the book, with no first screen.
+    pub fn at_the_book() -> Tuning {
+        Tuning { welcome: false, ..Tuning::default() }
+    }
 }
 
 impl Default for Tuning {
@@ -153,7 +163,7 @@ pub enum Event {
     /// A window's latch gave, and one of the two went through one.
     Forced { x: f32, y: f32 },
     Climbed { by: u8, x: f32, y: f32 },
-    Step { x: f32, y: f32 },
+    Step { by: u8, runs: bool, x: f32, y: f32 },
     /// One of the two came down from somewhere.
     Thud { by: u8, x: f32, y: f32 },
     /// Someone who went over an edge is down.
@@ -230,7 +240,7 @@ pub enum Event {
     Wave { number: u8 },
     Filled { pay: i32 },
     /// A guard's foot comes down near one of the two.
-    Tread { x: f32, y: f32 },
+    Tread { near: bool, x: f32, y: f32 },
     /// A guard has begun to wonder about something.
     Wondered { x: f32, y: f32 },
     /// A new stamp comes down on the page.
@@ -388,6 +398,12 @@ pub struct World {
     /// The training rooms that have been gone through, a bit for each.
     #[serde(default)]
     pub learnt: u32,
+    /// What it is to each of the two where they stand: public, the staff's or private.
+    #[serde(default)]
+    pub areas: [areas::Stood; SEATS],
+    /// The first screen, while it is up: which of its two choices it is at.
+    #[serde(default)]
+    pub greets: Option<u8>,
 }
 
 /// A shot to be worked out: who fired it, if one of the people, and with what gun.
@@ -668,7 +684,7 @@ impl World {
         let Phase::Book { mut ready } = self.phase else {
             return;
         };
-        if self.step_list(pressed, &mut ready, events) {
+        if self.step_welcome(pressed, &mut ready, events) || self.step_list(pressed, &mut ready, events) {
             return;
         }
         let mut turned = false;
@@ -1604,7 +1620,7 @@ impl World {
             let reach = if pace > 3.6 { 6.5 } else if player.crouched { 0.0 } else { 1.2 };
             if reach > 0.0 {
                 noises.push(Noise::soft(player.at(), reach));
-                events.push(Event::Step { x: at.x, y: at.y });
+                events.push(Event::Step { by: seat as u8, runs: pace > 3.6, x: at.x, y: at.y });
             }
         }
         if let Some(person) = player.dragging {
@@ -2209,6 +2225,8 @@ impl Game for World {
             leaving: 0,
             training: tuning.room.checked_sub(1).map(Run::at),
             learnt: 0,
+            areas: Default::default(),
+            greets: (tuning.welcome && !tuning.begin && tuning.room == 0).then_some(0),
             tuning,
         };
         world.clear_place();
@@ -2271,6 +2289,10 @@ impl Game for World {
                 let may = *since > steps(1.5);
                 if may && pressed.iter().any(|pressed| pressed.a || pressed.start) {
                     self.phase = Phase::Book { ready: [false; SEATS] };
+                } else if may && pressed.iter().any(|pressed| pressed.held(USE)) {
+                    // To the training rooms, for what went wrong.
+                    self.phase = Phase::Book { ready: [false; SEATS] };
+                    self.step_list(&pressed, &mut [false; SEATS], events);
                 } else if may && pressed.iter().any(|pressed| pressed.held(RELOAD)) {
                     // The same again, without the book.
                     self.open_page();
@@ -2279,6 +2301,7 @@ impl Game for World {
             }
         }
         self.count_deeds(&events[before..]);
+        self.step_areas();
         if self.phase == Phase::On {
             self.step_bodies();
         }
@@ -2354,6 +2377,9 @@ impl Game for World {
             Event::Picked { .. } | Event::Forced { .. } => "picked",
             Event::Climbed { .. } => "changed",
             Event::DoorOpened { .. } => "door",
+            // One's own shoes, and the other's lower still: they are always about.
+            Event::Step { by, .. } if !own(by) => "step_other",
+            Event::Step { runs: true, .. } => "step_run",
             Event::Step { .. } => "step",
             Event::Thud { .. } => "landed",
             Event::Dropped { .. } => "fell",
@@ -2413,7 +2439,8 @@ impl Game for World {
             Event::Filled { .. } => "filled",
             Event::Stamped => "stamp",
             Event::Wondered { .. } => "wonders",
-            Event::Tread { .. } => "tread",
+            Event::Tread { near: true, .. } => "tread",
+            Event::Tread { .. } => "tread_far",
             Event::Void => "void",
             _ => return None,
         })
@@ -2427,12 +2454,12 @@ impl Game for World {
             | Event::Subdued { x, y, .. }
             | Event::Alerted { x, y, .. }
             | Event::Wondered { x, y }
-            | Event::Tread { x, y }
+            | Event::Tread { x, y, .. }
             | Event::Picked { x, y, .. }
             | Event::Forced { x, y }
             | Event::Climbed { x, y, .. }
             | Event::DoorOpened { x, y }
-            | Event::Step { x, y }
+            | Event::Step { x, y, .. }
             | Event::Thud { x, y, .. }
             | Event::Dropped { x, y }
             | Event::Changed { x, y, .. }
