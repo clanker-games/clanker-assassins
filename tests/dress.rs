@@ -10,7 +10,7 @@ use engine::prelude::*;
 #[path = "../examples/props/models/mod.rs"]
 mod models;
 
-const PLACES: [Ground; 3] = [Ground::Halden, Ground::Pier, Ground::Lodge];
+const PLACES: [Ground; 4] = [Ground::Halden, Ground::Pier, Ground::Lodge, Ground::Opera];
 
 fn assets() -> &'static Assets {
     Assets::of::<World>().expect("the assets load")
@@ -48,7 +48,7 @@ fn is_box(place: &Place, prop: &Prop) -> bool {
     let tall = prop.at.z + f32::from(prop.model.size[2]) / 100.0;
     let at = prop.at.ground();
     place.solids.iter().any(|solid| {
-        !is_wall(solid) && at.x > solid.low.x && at.x < solid.high.x && at.y > solid.low.y && at.y < solid.high.y && solid.high.z > tall - 0.1 && solid.high.z > prop.at.z + 0.05
+        !is_wall(solid) && at.x > solid.low.x && at.x < solid.high.x && at.y > solid.low.y && at.y < solid.high.y && solid.high.z > tall - 0.1 && solid.high.z > prop.at.z + 0.05 && (solid.low.z < prop.at.z + 0.3 || place.spots.over.is_empty())
     })
 }
 
@@ -58,7 +58,7 @@ fn the_models_are_the_ones_that_the_places_ask_for() {
     let held = include_str!("../assets/props.mesh");
     assert!(text == held, "assets/props.mesh is old: run `cargo run -q --release --example props`");
     // Low poly, and few enough for a page that opens in a browser.
-    assert!(count < 700 && triangles < 240_000 && text.len() < 14 << 20, "{count} models of {triangles} triangles in {} bytes", text.len());
+    assert!(count < 720 && triangles < 320_000 && text.len() < 17 << 20, "{count} models of {triangles} triangles in {} bytes", text.len());
 }
 
 #[test]
@@ -67,7 +67,9 @@ fn every_box_of_a_place_has_a_model_or_a_skin() {
         let place = place(ground);
         let bare: Vec<_> = place.solids.iter().zip(&plan(place).solids).filter(|(solid, worn)| !**worn && !is_wall(solid)).map(|(solid, _)| *solid).collect();
         let bare: Vec<_> = bare.into_iter().filter(|solid| !matches!(solid.stuff, Stuff::Glass | Stuff::Fence | Stuff::Water | Stuff::Drop | Stuff::Curb)).collect();
-        // The wall along the lodge's drive is as plain as it looks.
+        // Floors, roofs, stairs and the poles of a scaffold are as plain as they look, and so
+        // is the wall along the lodge's drive.
+        let bare: Vec<_> = bare.into_iter().filter(|solid| !matches!(solid.stuff, Stuff::Slab | Stuff::Roof | Stuff::Pole | Stuff::Wood | Stuff::Stair | Stuff::Rail)).collect();
         let bare: Vec<_> = bare.into_iter().filter(|solid| solid.high.x - solid.low.x < 50.0).collect();
         assert!(bare.is_empty(), "{ground:?}: {bare:#?}");
     }

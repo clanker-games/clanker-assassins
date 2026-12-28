@@ -48,6 +48,7 @@ pub mod look;
 pub mod mate;
 pub mod minds;
 pub mod nests;
+pub mod opera;
 pub mod pages;
 pub mod panel;
 pub mod people;
@@ -2491,7 +2492,7 @@ impl Game for World {
             let place = self.ground();
             let inside = if place.room(player.at()).is_inside() { 0.22 } else { 1.0 };
             match self.page().ground {
-                Ground::Halden | Ground::Room(_) => {}
+                Ground::Halden | Ground::Opera | Ground::Room(_) => {}
                 Ground::Pier => {
                     let far = (36.0 - player.pos.y).max(0.0);
                     voices.play("sea").level(0.75 * inside * (1.0 - far / 46.0).max(0.25)).since(self.tally.steps.into());

@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use crate::cameras::Mount;
 use crate::climbs::{Grasp, Line};
 use crate::dress::Dress;
-use crate::{gallery, lodge, pier, training};
+use crate::{gallery, lodge, opera, pier, training};
 
 /// Units of the scene a meter.
 pub const M: f32 = 8.0;
@@ -262,6 +262,34 @@ pub enum Room {
     Court,
     /// Over the ceilings of any house.
     Roof,
+    // The opera house: round it, on the street's floor, on the first and over the stage.
+    Square,
+    Alley,
+    Dock,
+    StageCourt,
+    Lobby,
+    Stalls,
+    Under,
+    Boards,
+    Backstage,
+    Wardrobe,
+    Strongroom,
+    BoxOffice,
+    Workshop,
+    GreenRoom,
+    WestStair,
+    EastStair,
+    CrushBar,
+    Balcony,
+    Circle,
+    RoyalBox,
+    Smoking,
+    Manager,
+    Rehearsal,
+    Costumes,
+    Dressing,
+    Gallery,
+    Catwalk,
 }
 
 impl Room {
@@ -269,30 +297,33 @@ impl Room {
     pub fn is_public(self) -> bool {
         matches!(self, Room::Street | Room::Garden | Room::Foyer | Room::Hall | Room::West | Room::East | Room::Road
             | Room::Tickets | Room::Waiting | Room::Quay | Room::Point | Room::Drive | Room::Terrace | Room::Lookout | Room::Pines
-            | Room::Great | Room::Dining | Room::Library | Room::Reception | Room::Floor | Room::Court)
+            | Room::Great | Room::Dining | Room::Library | Room::Reception | Room::Floor | Room::Court
+            | Room::Square | Room::Alley | Room::Lobby | Room::Stalls | Room::CrushBar | Room::Balcony | Room::Circle | Room::Smoking)
     }
 
     /// Whether even those who work there keep out of it.
     pub fn is_private(self) -> bool {
-        matches!(self, Room::Office | Room::Guards | Room::Harbormaster | Room::Suite)
+        matches!(self, Room::Office | Room::Guards | Room::Harbormaster | Room::Suite
+            | Room::Strongroom | Room::Manager | Room::Dressing | Room::RoyalBox)
     }
 
     /// Open to all, even where the house is shut.
     pub fn is_street(self) -> bool {
-        matches!(self, Room::Street | Room::Road | Room::Drive | Room::Floor | Room::Court)
+        matches!(self, Room::Street | Room::Road | Room::Drive | Room::Floor | Room::Court | Room::Square | Room::Alley)
     }
 
     pub fn is_inside(self) -> bool {
         !matches!(self, Room::Street | Room::Garden | Room::Lane | Room::Yard | Room::Road | Room::Service | Room::Quay
             | Room::Point | Room::Berth | Room::Boxes | Room::Sea | Room::Drive | Room::Terrace | Room::Lookout | Room::Pines
-            | Room::Pad | Room::LiftYard | Room::Drop | Room::Court | Room::Roof)
+            | Room::Pad | Room::LiftYard | Room::Drop | Room::Court | Room::Roof | Room::Square | Room::Alley | Room::Dock | Room::StageCourt | Room::Balcony)
     }
 
     /// Whether one is in it, on it or at it.
     pub fn lies(self) -> &'static str {
         match self {
-            Room::Quay | Room::Terrace | Room::Drive | Room::Pad | Room::Road | Room::Street | Room::Roof => "on",
-            Room::Harbormaster | Room::Berth | Room::Lookout | Room::Reception | Room::Point => "at",
+            Room::Quay | Room::Terrace | Room::Drive | Room::Pad | Room::Road | Room::Street | Room::Roof
+            | Room::Square | Room::Dock | Room::Boards | Room::WestStair | Room::EastStair | Room::Balcony | Room::Gallery | Room::Catwalk => "on",
+            Room::Harbormaster | Room::Berth | Room::Lookout | Room::Reception | Room::Point | Room::CrushBar => "at",
             _ => "in",
         }
     }
@@ -341,6 +372,33 @@ impl Room {
             Room::Closed => "a closed room",
             Room::Court => "the court",
             Room::Roof => "the roof",
+            Room::Square => "Opera Square",
+            Room::Alley => "the alley",
+            Room::Dock => "the dock",
+            Room::StageCourt => "the court",
+            Room::Lobby => "the lobby",
+            Room::Stalls => "the stalls",
+            Room::Under => "the crawl under the stage",
+            Room::Boards => "the stage",
+            Room::Backstage => "backstage",
+            Room::Wardrobe => "the wardrobe",
+            Room::Strongroom => "the strongroom",
+            Room::BoxOffice => "the box office",
+            Room::Workshop => "the workshop",
+            Room::GreenRoom => "the green room",
+            Room::WestStair => "the west stair",
+            Room::EastStair => "the east stair",
+            Room::CrushBar => "the bar",
+            Room::Balcony => "the balcony",
+            Room::Circle => "the circle",
+            Room::RoyalBox => "the royal box",
+            Room::Smoking => "the smoking room",
+            Room::Manager => "the manager's office",
+            Room::Rehearsal => "the rehearsal room",
+            Room::Costumes => "the costume store",
+            Room::Dressing => "the dressing room",
+            Room::Gallery => "the stage gallery",
+            Room::Catwalk => "the catwalks",
         }
     }
 }
@@ -367,6 +425,7 @@ pub enum Ground {
     Halden,
     Pier,
     Lodge,
+    Opera,
     /// A training room, by its number.
     Room(u8),
 }
@@ -729,19 +788,21 @@ impl Building {
 
 /// The place `ground`, made once and the same for everyone.
 pub fn place(ground: Ground) -> &'static Place {
-    static PLACES: [OnceLock<Place>; 3 + training::COUNT] = [const { OnceLock::new() }; 3 + training::COUNT];
+    static PLACES: [OnceLock<Place>; 4 + training::COUNT] = [const { OnceLock::new() }; 4 + training::COUNT];
     let at = match ground {
         Ground::Halden => 0,
         Ground::Pier => 1,
         Ground::Lodge => 2,
-        Ground::Room(room) => 3 + usize::from(room) % training::COUNT,
+        Ground::Opera => 3,
+        Ground::Room(room) => 4 + usize::from(room) % training::COUNT,
     };
     PLACES[at].get_or_init(|| match ground {
         Ground::Halden => Place::new(gallery::SPOTS, gallery::build()),
         Ground::Pier => Place::new(pier::SPOTS, pier::build()),
         Ground::Lodge => Place::new(lodge::SPOTS, lodge::build()),
+        Ground::Opera => Place::new(opera::SPOTS, opera::build()),
         Ground::Room(_) => {
-            let course = &training::COURSES[at - 3];
+            let course = &training::COURSES[at - 4];
             Place::new(course.spots, course.raise())
         }
     })
@@ -913,12 +974,19 @@ impl Place {
         let to = self.cell_middle(next);
         (next * self.levels..(next + 1) * self.levels).find(|&other| {
             let step = (self.floors[other] - z).abs();
-            step <= STEP_UP + 0.01 || step < STAIR_UP && (self.is_ramp(from.at_height(z)) || self.is_ramp(to.at_height(self.floors[other])))
+            step <= STEP_UP + 0.01 || step < STAIR_UP && (self.is_ramp(from.at_height(z), to - from) || self.is_ramp(to.at_height(self.floors[other]), to - from))
         })
     }
 
-    fn is_ramp(&self, at: Vec3) -> bool {
-        self.ramps.iter().any(|ramp| ramp.height(at.ground()).is_some_and(|z| (z - at.z).abs() < 0.05))
+    /// Whether one is on stairs at `at` and goes up or down them, and not on from their side.
+    fn is_ramp(&self, at: Vec3, way: Vec2) -> bool {
+        self.ramps.iter().any(|ramp| way.dot(ramp.up).abs() > way.length() * 0.7 && ramp.height(at.ground()).is_some_and(|z| (z - at.z).abs() < 0.05))
+    }
+
+    /// Whether one who walks `way` at `at` keeps clear of an edge they would slip over.
+    fn is_firm(&self, at: Vec3, way: Vec2) -> bool {
+        let aside = way.normalized().perpendicular() * 0.26;
+        self.ramps.is_empty() || at.z < STAIR_UP || [aside, aside * -1.0].into_iter().all(|off| at.z - self.floor(at + off.at_height(0.0)) < STAIR_UP)
     }
 
     /// How high the floor is under one who stands at `at`: the highest thing that bears
@@ -1116,11 +1184,11 @@ impl Place {
                 return true;
             }
             let floor = self.floor(at.at_height(z));
-            if (floor - z).abs() > STEP_UP + 0.01 && !self.is_ramp(at.at_height(floor)) && !(k > 0 && (floor - z).abs() < STAIR_UP && self.is_ramp((at - way * (1.0 / steps)).at_height(z))) {
+            if (floor - z).abs() > STEP_UP + 0.01 && !self.is_ramp(at.at_height(floor), way) && !(k > 0 && (floor - z).abs() < STAIR_UP && self.is_ramp((at - way * (1.0 / steps)).at_height(z), way)) {
                 return false;
             }
             z = floor;
-            self.fits(at.at_height(z), BODY)
+            self.fits(at.at_height(z), BODY) && self.is_firm(at.at_height(z), way)
         });
         gets && (z - b.z).abs() < 0.8
     }

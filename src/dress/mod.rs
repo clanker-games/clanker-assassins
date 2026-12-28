@@ -7,13 +7,14 @@
 
 mod halden;
 mod lodge;
+mod opera;
 mod pier;
 pub mod shell;
 
 use engine::assets::Assets;
 use engine::prelude::*;
 
-use crate::place::{Ground, Hung, Place, Room, Stuff, Trim, WALL};
+use crate::place::{FLOOR, Ground, Hung, Place, Room, Stuff, Trim, WALL};
 use crate::town::Upper;
 
 /// What a model is made from. Its size is in centimeters: across its front, from front
@@ -86,16 +87,25 @@ pub struct Plan {
 pub struct Dresser<'a> {
     place: &'a Place,
     plan: Plan,
+    /// The floor that is being dressed, where there is more than one: heights are from it,
+    /// and only what stands on it counts.
+    floor: Option<f32>,
 }
 
 impl Dresser<'_> {
+    /// Goes on to the floor that is `up`.
+    pub fn on_floor(&mut self, up: f32) {
+        self.floor = Some(up);
+    }
+
     /// `kind` in place of the boxes that stand within `on`, as large as they are together.
     pub fn over(&mut self, on: [f32; 4], kind: &'static str, paint: u8, face: Face) {
         let [x0, y0, x1, y1] = on;
         let mut round: Option<(Vec3, Vec3)> = None;
         for (solid, worn) in self.place.solids.iter().zip(&mut self.plan.solids) {
             let within = solid.low.x > x0 - 0.02 && solid.low.y > y0 - 0.02 && solid.high.x < x1 + 0.02 && solid.high.y < y1 + 0.02;
-            if within && !*worn {
+            let here = self.floor.is_none_or(|floor| solid.low.z > floor - 0.02 && solid.low.z < floor + 2.5);
+            if within && here && !*worn {
                 *worn = true;
                 let (low, high) = round.unwrap_or((solid.low, solid.high));
                 round = Some((
@@ -113,11 +123,15 @@ impl Dresser<'_> {
         let size = high - low;
         let (wide, deep) = if face.is_across() { (size.x, size.y) } else { (size.y, size.x) };
         let at = ((low + high) * 0.5).ground().at_height(low.z);
-        self.add(kind, paint, [wide, deep, size.z], at, face.turn());
+        self.push(kind, paint, [wide, deep, size.z], at, face.turn());
     }
 
     /// `kind` of `size` meters, across, deep and high, with its foot at `at`.
     pub fn add(&mut self, kind: &'static str, paint: u8, size: [f32; 3], at: Vec3, turn: f32) {
+        self.push(kind, paint, size, at + vec3(0.0, 0.0, self.floor.unwrap_or(0.0)), turn);
+    }
+
+    fn push(&mut self, kind: &'static str, paint: u8, size: [f32; 3], at: Vec3, turn: f32) {
         let size = size.map(|v| (v * 100.0).round().max(1.0) as u16);
         self.plan.props.push(Prop { model: Model { kind, paint, size }, at, turn });
     }
@@ -129,6 +143,7 @@ impl Dresser<'_> {
 
     /// A flat thing on the floor, from corner to corner.
     pub fn lay(&mut self, kind: &'static str, paint: u8, [x0, y0, x1, y1]: [f32; 4], up: f32, face: Face) {
+        let up = up + self.floor.unwrap_or(0.0);
         self.fit(vec3(x0, y0, up), vec3(x1, y1, up + 0.02), kind, paint, face);
     }
 
@@ -169,11 +184,12 @@ impl Dresser<'_> {
     /// down it hangs.
     fn lamps(&mut self, kind: impl Fn(Room) -> (&'static str, u8, f32)) {
         for (k, hung) in self.place.hung.iter().enumerate() {
-            let room = self.place.room(hung.at.ground());
-            if hung.kind == Trim::Lamp && hung.at.z > WALL - 0.1 && room.is_inside() {
+            let floor = (hung.at.z / FLOOR).floor() * FLOOR;
+            let room = self.place.room(hung.at.ground().at_height(floor + 0.05));
+            if hung.kind == Trim::Lamp && hung.at.z > floor + WALL - 0.1 && room.is_inside() {
                 self.plan.hung[k] = true;
                 let (kind, paint, drop) = kind(room);
-                self.add(kind, paint, [hung.size.x, 0.26, drop], hung.at.ground().at_height(WALL - drop), 0.0);
+                self.add(kind, paint, [hung.size.x, 0.26, drop], hung.at.ground().at_height(floor + WALL - drop), 0.0);
             }
         }
     }
@@ -257,11 +273,12 @@ pub fn plan(place: &Place) -> Plan {
         hung: vec![false; place.hung.len()],
         shells: shell::shells(place),
     };
-    let mut dresser = Dresser { place, plan };
+    let mut dresser = Dresser { place, plan, floor: None };
     match place.spots.ground {
         Ground::Halden => halden::dress(&mut dresser),
         Ground::Pier => pier::dress(&mut dresser),
         Ground::Lodge => lodge::dress(&mut dresser),
+        Ground::Opera => opera::dress(&mut dresser),
         // A training room is as bare as it is meant to be.
         Ground::Room(_) => return dresser.plan,
     }
@@ -299,9 +316,9 @@ pub struct Dress {
 pub const SNOWY: [&str; 8] = ["drift", "eaves", "snowcap", "planter_snow", "trunk", "woodshed", "snowy_car", "sledge"];
 /// Kinds that cast no shadow: what is flat, and what hangs under a ceiling, whose shadow
 /// would fall as from the sun.
-const FLAT: [&str; 21] = [
+const FLAT: [&str; 23] = [
     "rug", "runner", "mat", "strip", "track", "lanterns", "pendants", "pots", "pipes", "duct", "garland", "bullwheel", "departures", "manhole", "drain", "zebra",
-    "stepping", "eaves", "ivy", "upper", "snowcap",
+    "stepping", "eaves", "ivy", "upper", "snowcap", "pelmet", "chandelier",
 ];
 /// A street lamp, by the foot of its post.
 pub const LAMP: Model = Model { kind: "street_lamp", paint: 0, size: [30, 90, 447] };
@@ -311,6 +328,7 @@ pub fn leaf(ground: Ground, wide: f32, locked: bool) -> Model {
     let paint = match ground {
         Ground::Halden => 0,
         Ground::Pier => 1,
+        Ground::Opera => 0,
         _ => 2,
     };
     Model { kind: "door", paint: paint * 2 + u8::from(locked), size: [(wide * 100.0).round() as u16, 7, 223] }
@@ -352,10 +370,10 @@ impl Dress {
             let night = SNOWY.contains(&model.kind).then(|| Model { paint: model.paint + 100, ..model }.name());
             // Nor does what is thin and hangs on a wall.
             let casts = !FLAT.contains(&model.kind) && model.size[1] > 14 && model.size.iter().any(|&side| side > 30);
-            add(model.name(), night, at, turn, casts, place.room(at.ground()).is_inside() && at.z < WALL);
+            add(model.name(), night, at, turn, casts, if place.spots.over.is_empty() { place.room(at.ground()).is_inside() && at.z < WALL } else { place.room(at + vec3(0.0, 0.0, 0.05)).is_inside() });
         }
         for shell in &plan.shells {
-            add(shell.name(place.spots.ground), None, shell.at.at_height(0.0), 0.0, false, false);
+            add(shell.name(place.spots.ground), None, shell.at, 0.0, false, false);
         }
         // Solids of one name one after another are one draw.
         pieces.sort_by(|a, b| a.name.cmp(b.name));

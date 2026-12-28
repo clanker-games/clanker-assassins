@@ -159,6 +159,7 @@ fn sign(d: &mut DrawList, words: &str, at: Vec3, tall: f32, back: bool) {
             'D' => "letter_d",
             'E' => "letter_e",
             'N' => "letter_n",
+            'M' => "letter_m",
             'P' => "letter_p",
             'I' => "letter_i",
             'R' => "letter_r",
@@ -338,6 +339,14 @@ pub fn draw(d: &mut DrawList, ground: &Place, eye: Vec3, tick: u32, over: Sky) {
         // Nothing is to be seen from a training room but the night.
         Ground::Room(_) => {}
         Ground::Lodge => heights(d, eye, tick, over),
+        Ground::Opera => {
+            sky(d, eye, false);
+            row(d, vec2(-6.0, -1.2), east, 96.0, south, 9, 5);
+            row(d, vec2(-6.0, 63.2), east, 96.0, -south, 10, 6);
+            row(d, vec2(-1.2, -4.0), south, 68.0, east, 11, 5);
+            row(d, vec2(85.2, -4.0), south, 68.0, -east, 12, 5);
+            sign(d, "MERIDIAN", vec3(42.0, 48.3, 8.9), 1.6, false);
+        }
         Ground::Pier => {
             sky(d, eye, over != Sky::Night);
             let lit = if over == Sky::Own { 2 } else { 5 };

@@ -3,6 +3,8 @@
 //! turn no faster than a hand does, take a moment to see who is there and do not
 //! aim true, so what they show of the balance holds for people as well.
 
+mod opera;
+
 use engine::prelude::*;
 use serde::{Deserialize, Serialize};
 
@@ -104,6 +106,19 @@ const LODGE: Post = Post {
 /// The same place when the work is in the house: its front door is not locked.
 const HOUSE: Post = Post { dock: "front", out: vec2(10.6, 38.0), ..LODGE };
 
+/// The opera house, by its stage door's side and the strongroom.
+const OPERA: Post = Post {
+    private: "manager",
+    dock: "dock",
+    dock_by: vec2(33.5, 9.1),
+    dock_at: vec2(33.5, 10.0),
+    off: [vec2(37.0, 6.0), vec2(28.0, 7.4)],
+    back: [vec2(28.4, 7.0), vec2(20.8, 28.8)],
+    hold: [(vec2(20.8, 25.6), vec2(22.0, 24.6)), (vec2(18.0, 31.2), vec2(22.0, 35.6))],
+    out: vec2(69.4, 56.0),
+    ..LODGE
+};
+
 /// In a training room there is no such work.
 const SCHOOL: Post = Post { dock: "", out: vec2(8.0, 8.0), ..LODGE };
 
@@ -115,6 +130,7 @@ pub(crate) fn post(world: &World) -> &'static Post {
         Ground::Halden => &HALDEN,
         Ground::Pier => &PIER,
         Ground::Lodge => &LODGE,
+        Ground::Opera => &OPERA,
         Ground::Room(_) => &SCHOOL,
     }
 }
@@ -427,6 +443,9 @@ impl Bot {
         if let Some(asleep) = world.people.first().filter(|person| person.sleeps() && !world.tally.mark && !person.hidden) {
             return self.work(world, player, asleep.at(), asleep.at(), |task| matches!(task, Task::Finish { .. }));
         }
+        if world.page().ground == Ground::Opera {
+            return self.at_the_opera(world, player);
+        }
         let Some(vale) = Self::mark(world) else {
             if world.page().ground == Ground::Pier && player.pos.x > 36.2 {
                 // Behind the boxes, not by those who stand about under the crane.
@@ -454,7 +473,7 @@ impl Bot {
                 (1, Ground::Pier) => self.at_the_sea(world, player, vale),
                 (_, Ground::Halden) => self.beside(world, player),
                 (1, Ground::Lodge) => self.at_the_ledge(world, player, vale),
-                (_, Ground::Pier | Ground::Lodge | Ground::Room(_)) => self.walk(world, player, at.watch, false),
+                (_, Ground::Pier | Ground::Lodge | Ground::Opera | Ground::Room(_)) => self.walk(world, player, at.watch, false),
             };
         }
         let door = &world.leaves[ground.door(at.private)];

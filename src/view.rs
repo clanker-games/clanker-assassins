@@ -448,6 +448,12 @@ fn draw_traps(d: &mut DrawList, world: &World) {
         draw_winch(d, world, hangs);
         return;
     }
+    if spots.ground == Ground::Opera {
+        draw_weight(d, world, foot, hangs);
+        draw_winch(d, world, hangs);
+        draw_glass(d, world);
+        return;
+    }
     let brass = Color::hex(0xb0_84_34);
     let wide = spots.wide_lamp;
     let at = |x: f32, y: f32, z: f32| vec3(lamp.x + x, lamp.y + y, foot + z) * M;
@@ -484,6 +490,34 @@ fn draw_glass(d: &mut DrawList, world: &World) {
             d.block(vec3(tin.x, tin.y + 0.11, spots.high.tin + 1.35) * M, vec3(0.12, 0.02, 0.12) * M, Color::hex(0x20_20_20)).no_shadow();
         }
     }
+}
+
+/// The counterweight over the stage: a frame of iron with bars in it, on a line to a block
+/// under the great roof and from there to the winch.
+fn draw_weight(d: &mut DrawList, world: &World, foot: f32, hangs: bool) {
+    let spots = &world.ground().spots;
+    let lamp = spots.lamp;
+    let (iron, dark, rope) = (Color::hex(0x5c_64_6c), Color::hex(0x34_38_40), Color::hex(0xb8_9c_68));
+    let at = |x: f32, y: f32, z: f32| vec3(lamp.x + x, lamp.y + y, foot + z) * M;
+    let wide = spots.wide_lamp;
+    for k in 0..4 {
+        d.block(at(0.0, 0.0, 0.12 + k as f32 * 0.2), vec3(wide * 1.5 - (k % 2) as f32 * 0.06, 0.5, 0.17) * M, if k == 1 { Color::hex(0xc8_98_30) } else { iron }).tag("lamp", 0);
+    }
+    for x in [-0.4f32, 0.4] {
+        d.block(at(x * wide * 1.6, 0.0, 0.5), vec3(0.07, 0.56, 1.0) * M, dark).tag("lamp", 0);
+    }
+    d.block(at(0.0, 0.0, 1.0), vec3(wide * 1.5, 0.12, 0.1) * M, dark).tag("lamp", 0);
+    let block = spots.lamp.at_height(crate::opera::TOP - 0.6);
+    if hangs {
+        let long = block.z - foot - 1.0;
+        d.block(lamp.at_height(block.z - long / 2.0) * M, vec3(0.05, 0.05, long) * M, rope).no_shadow();
+    }
+    // Along under the roof to the wall, and down to the winch.
+    let down = spots.winch.at_height(block.z);
+    let way = down - block;
+    d.block((block + down) * 0.5 * M, vec3(way.length(), 0.05, 0.05) * M, rope).turn(way.ground().angle()).no_shadow();
+    let foot = spots.high.winch + 1.5;
+    d.block(spots.winch.at_height((block.z + foot) / 2.0) * M, vec3(0.05, 0.05, block.z - foot) * M, rope).no_shadow();
 }
 
 /// The load that hangs from the crane: a pallet of crates in slings, or what is left
