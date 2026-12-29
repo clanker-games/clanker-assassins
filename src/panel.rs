@@ -6,7 +6,7 @@ use engine::prelude::*;
 
 use crate::gear::{Armor, GUNS, Gear, HIDES, Row, STARES, shown};
 use crate::kept::{EVERY, lands};
-use crate::hud::{AMBER, BACK, BLUE, DIM, FADED, GREEN, INK, PAPER, PRINT, RED, STAMP, bar, say, say_mid};
+use crate::hud::{AMBER, BACK, BLUE, DIM, FADED, GREEN, INK, NAME, PAPER, PRINT, RED, STAMP, bar, free, say, say_mid};
 use crate::letters::{ON_KEYS, PRINTED, SAID};
 use crate::pages::Way;
 use crate::player::Player;
@@ -347,6 +347,7 @@ pub fn throw(world: &World, seat: usize, player: &Player, camera: &Camera3, d: &
 
 /// Phones that ring and charges that wait, over the picture.
 pub fn marks(world: &World, camera: &Camera3, d: &mut DrawList) {
+    let mut written = Vec::new();
     for thing in &world.things {
         let (text, color) = match thing.gear {
             Gear::Ringer if thing.still.is_some_and(|since| since < RINGS) => ("...", DIM),
@@ -357,7 +358,10 @@ pub fn marks(world: &World, camera: &Camera3, d: &mut DrawList) {
             _ => continue,
         };
         if let Some(on) = crate::view::on_canvas(camera, thing.at + vec3(0.0, 0.0, 0.5)) {
-            SAID.say(d, vec2(on.x - SAID.wide(text) / 2.0, on.y - 8.0), text, color, "mark");
+            let wide = SAID.wide(text);
+            let to = free(Rect::new(on.x - wide / 2.0, on.y - 9.0, wide, NAME), &written);
+            written.push(to);
+            SAID.say(d, vec2(to.x, to.y + 1.0), text, color, "mark");
         }
     }
     // The card of a training room says it itself.

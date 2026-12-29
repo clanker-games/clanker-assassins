@@ -1,6 +1,8 @@
 //! What is written: on every screen each line has its room, on its sheet and off every
 //! other line, in letters the game has, and the picture can be drawn at the window's size.
 
+mod pupil;
+
 use assassins::bot::{Style, play_out};
 use assassins::gear::Row;
 use assassins::letters::{Line, PRINTED, SAID, TITLE, read};
@@ -10,6 +12,7 @@ use assassins::plan::HELD;
 use assassins::training::{COURSES, Again};
 use assassins::{Phase, Tuning, World};
 use engine::prelude::*;
+use pupil::Pupil;
 
 /// The sheets of the book, from their left to where a line has to end.
 const SHEETS: [(f32, f32); 2] = [(16.0, 260.0), (452.0, 628.0)];
@@ -28,6 +31,16 @@ fn lines(d: &DrawList, tags: &[&'static str], what: &str) -> Vec<Line> {
     lines
 }
 
+/// The names in the scene cover none of `written`, nor each other: what a hand would do
+/// here, what counts down and what the card says can be read whatever is behind them.
+fn apart(d: &DrawList, written: &[Line], what: &str) {
+    let marks = read(d, "mark");
+    for (k, mark) in marks.iter().enumerate() {
+        let over = written.iter().chain(&marks[k + 1..]).find(|other| other.on.overlaps(mark.on));
+        assert!(over.is_none(), "{what}: {mark:?} on {over:?}");
+    }
+}
+
 /// Looks at what `seat` sees of `world`.
 fn look(world: &World, seat: usize, what: &str) {
     let mut d = DrawList::new();
@@ -42,6 +55,7 @@ fn look(world: &World, seat: usize, what: &str) {
         return;
     }
     let lines = lines(&d, &["hud", "area"], what);
+    apart(&d, &lines, what);
     if world.phase != Phase::On && world.greets.is_none() {
         for line in &lines {
             let sheet = SHEETS.iter().find(|(from, _)| (*from..from + 170.0).contains(&line.on.x) && line.on.bottom() < 300.0);
@@ -115,6 +129,52 @@ fn the_first_screen_the_list_and_every_card_fit() {
             look(&world, 0, &format!("{}, done", course.page.name));
         }
     }
+}
+
+/// The owner's word on 2026-12-28, "Fix the label now": the arrow that says HERE lay on what
+/// a hand would do at the first wall. So each room is gone through and looked at all the way.
+#[test]
+fn the_arrow_of_a_room_is_on_nothing_that_is_written() {
+    std::thread::scope(|scope| {
+        for (k, course) in COURSES.iter().enumerate() {
+            scope.spawn(move || {
+                let mut world = World::new(7, Tuning { room: k as u8 + 1, begin: true, ..Tuning::at_the_book() });
+                let mut pupil = Pupil::new(0);
+                for tick in 0..60 * 150 {
+                    let input = pupil.input(&world);
+                    world.step_players(&[input, Input::NONE], &mut Vec::new());
+                    if matches!(world.phase, Phase::Over { .. }) {
+                        return;
+                    }
+                    if tick % 7 == 0 {
+                        look(&world, 0, &format!("{} at {tick}", course.page.name));
+                    }
+                }
+            });
+        }
+    });
+}
+
+/// Right at the wall, looking at it from any side: the button and the arrow are both there.
+#[test]
+fn at_the_first_wall_both_the_button_and_the_arrow_can_be_read() {
+    let k = COURSES.iter().position(|course| course.page.name == "UP AND OVER").expect("the room to climb in");
+    let mut world = World::new(7, Tuning { room: k as u8 + 1, begin: true, ..Tuning::at_the_book() });
+    let walks = Input { up: true, ..Input::NONE };
+    let mut there = 0;
+    for tick in 0..60 * 4 {
+        world.step_players(&[if world.task(0).is_none() { walks } else { Input::NONE }, Input::NONE], &mut Vec::new());
+        for tilt in [-0.5, -0.25, 0.0, 0.25, 0.5] {
+            let mut turned = world.clone();
+            turned.players[0].as_mut().expect("someone plays").tilt = tilt;
+            look(&turned, 0, &format!("at the wall, {tick}, tilted {tilt}"));
+            let mut d = DrawList::new();
+            turned.draw_seat(0, &mut d);
+            let button = read(&d, "hud").iter().any(|line| line.text.contains("climb over"));
+            there += u32::from(button && read(&d, "mark").iter().any(|line| line.text.starts_with("HERE")));
+        }
+    }
+    assert!(there > 300, "{there}");
 }
 
 /// Two players made of code go through every page: what either sees, twice a second, and

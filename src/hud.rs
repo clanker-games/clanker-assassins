@@ -13,7 +13,7 @@ use crate::place::Ground;
 use crate::player::{Felt, Player, Task};
 use crate::view::{bearing, camera, on_canvas};
 use crate::gear::{Armor, Gear, Row};
-use crate::letters::{HUGE, Hand, PRINTED, SAID, TITLE, foot};
+use crate::letters::{HUGE, Hand, PRINTED, SAID, TITLE, foot, read};
 use crate::{Case, NAMES, Phase, World};
 
 pub const INK: Color = Color::hex(0xf0_e8_d8);
@@ -289,7 +289,17 @@ fn over(world: &World, why: Option<&str>, paid: i32, d: &mut DrawList) {
 fn on(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
     let camera = camera(world, seat);
     hurt(player, d);
-    marks(world, seat, player, &camera, d);
+    // The names in the scene keep off what is written over it, so that is looked at first.
+    let mut over = DrawList::new();
+    told(world, seat, player, &camera, &mut over);
+    let mut taken: Vec<Rect> = ["hud", "area", "mark"].into_iter().flat_map(|tag| read(&over, tag)).map(|line| Rect::new(line.on.x - 1.0, line.on.y - 0.5, line.on.w + 2.0, line.on.h + 1.0)).collect();
+    taken.extend(crate::school::card_on(world));
+    marks(world, seat, player, &camera, taken, d);
+    told(world, seat, player, &camera, d);
+}
+
+/// All that is written over the scene and is not the name of anything in it.
+fn told(world: &World, seat: usize, player: &Player, camera: &Camera3, d: &mut DrawList) {
     if player.lost {
         say_big(d, 320.0, 64.0, "OUT OF IT", &TITLE, RED);
         if let Some((other, _)) = world.left().next() {
@@ -331,8 +341,8 @@ fn on(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
         crate::areas::draw(world, seat, player, d);
         crate::panel::belt(world, seat, player, d);
     }
-    crate::panel::marks(world, &camera, d);
-    crate::panel::throw(world, seat, player, &camera, d);
+    crate::panel::marks(world, camera, d);
+    crate::panel::throw(world, seat, player, camera, d);
     hand(world, seat, player, d);
     if let Some(line) = crate::lessons::line(world, seat).filter(|_| world.training.is_none() && clear) {
         let wide = SAID.wide(&line);
@@ -511,12 +521,33 @@ fn eyes(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
     }
 }
 
+/// How high a line of names is, its shade and its tails with it.
+pub const NAME: f32 = 12.8;
+
+/// Where `on` goes to cover nothing of `taken`: as little over it or under it as will do,
+/// over it where that is much the same. Where it is if there is no room at all.
+pub fn free(on: Rect, taken: &[Rect]) -> Rect {
+    let go = |up: bool| {
+        let mut to = on;
+        while let Some(other) = taken.iter().find(|other| other.overlaps(to)) {
+            to.y = if up { other.y - to.h - 0.1 } else { other.bottom() + 0.1 };
+            if to.y < 2.0 || to.bottom() > BAR.y {
+                return None;
+            }
+        }
+        Some(to)
+    };
+    match (go(true), go(false)) {
+        (Some(up), Some(down)) if on.y - up.y <= down.y - on.y + 8.0 => up,
+        (_, Some(down)) => down,
+        (up, None) => up.unwrap_or(on),
+    }
+}
+
 /// Marks that show through walls: the other of the two, whom both know of, the way
-/// out and what is asked.
-fn marks(world: &World, seat: usize, player: &Player, camera: &Camera3, d: &mut DrawList) {
+/// out and what is asked. `written` is what is there already, which none of them covers.
+fn marks(world: &World, seat: usize, player: &Player, camera: &Camera3, mut written: Vec<Rect>, d: &mut DrawList) {
     let far = |at: Vec2| format!("{}m", at.distance(player.pos).round());
-    // What is written so far, so that no name is written over another.
-    let mut written: Vec<Rect> = Vec::new();
     // What people say, over their heads.
     for (k, words, color) in world.heard(seat) {
         let person = &world.people[k];
@@ -524,10 +555,12 @@ fn marks(world: &World, seat: usize, player: &Player, camera: &Camera3, d: &mut 
             continue;
         };
         let wide = SAID.wide(words);
-        let line = Rect::new((on.x - wide / 2.0).min(636.0 - wide).max(4.0).round(), (on.y - 9.0).min(300.0).round(), wide, 8.0);
-        if !written.iter().any(|other| other.overlaps(line)) {
-            written.push(line);
-            SAID.say(d, vec2(line.x, line.y), words, color, "mark");
+        let line = Rect::new((on.x - wide / 2.0).min(636.0 - wide).max(4.0).round(), (on.y - 10.0).min(300.0).round(), wide, NAME);
+        let to = free(line, &written);
+        // Too far from their mouth it is no one's.
+        if (to.y - line.y).abs() < 2.0 * NAME && !written.iter().any(|other| other.overlaps(to)) {
+            written.push(to);
+            SAID.say(d, vec2(to.x, to.y + 1.0), words, color, "mark");
         }
     }
     let mut pin = |at: Vec3, text: &str, color: Color, small: bool| {
@@ -539,20 +572,17 @@ fn marks(world: &World, seat: usize, player: &Player, camera: &Camera3, d: &mut 
             vec2(320.0 + out.x * 270.0, 180.0 + out.y * 130.0)
         });
         let s = if small { 2.0 } else { 3.5 };
+        // One with a name is seen beside what is written, not under it.
+        let on = if text.is_empty() { on } else { free(Rect::new(on.x - s, on.y - s, s * 2.0, s * 2.0), &written).center() };
         d.triangle(on + vec2(-s, 0.0), on + vec2(0.0, -s), on + vec2(s, 0.0), color).tag("mark", 0);
         d.triangle(on + vec2(-s, 0.0), on + vec2(s, 0.0), on + vec2(0.0, s), color).tag("mark", 0);
         if !text.is_empty() {
             let wide = SAID.wide(text);
             // A long name near a side stays on the screen.
             let x = (on.x - wide / 2.0).min(638.0 - wide).max(2.0);
-            let mut line = Rect::new(x, on.y - 13.0, wide, 8.0);
-            while let Some(other) = written.iter().find(|other| {
-                line.x < other.right() && other.x < line.right() && line.y < other.bottom() + 1.0 && other.y < line.bottom() + 1.0
-            }) {
-                line.y = other.y - 10.0;
-            }
+            let line = free(Rect::new(x, on.y - 14.0, wide, NAME), &written);
             written.push(line);
-            SAID.say(d, vec2(line.x, line.y), text, color, "mark");
+            SAID.say(d, vec2(line.x, line.y + 1.0), text, color, "mark");
         }
     };
     // Not the name of one who stands beside them.

@@ -8,7 +8,7 @@
 
 use engine::prelude::*;
 
-use crate::hud::{AMBER, BAR, DIM, FADED, GREEN, INK, PAPER, PRINT, RED, ROOM, STAMP, both, say_big, say_mid, sheet};
+use crate::hud::{AMBER, BAR, DIM, FADED, GREEN, INK, PAPER, PRINT, RED, ROOM, STAMP, both, free, say_big, say_mid, sheet};
 use crate::letters::{DIM_KEYS, HUGE, Hand, PRINTED, SAID, TITLE, foot};
 use crate::pages::DRILL;
 use crate::people::steps;
@@ -166,17 +166,29 @@ fn about(course: &Course, d: &mut DrawList) {
     }
 }
 
+/// Between what to do on the card and what is good to know.
+const GAP: f32 = 5.0;
+
+/// What the card says to do, line by line, and what is good to know.
+fn said(text: &str) -> (Vec<String>, Vec<String>) {
+    let (does, tip) = text.split_once(APART).unwrap_or((text, ""));
+    (SAID.wrap(does, WIDE), if tip.is_empty() { Vec::new() } else { SAID.wrap(tip, WIDE) })
+}
+
+/// Where the card lies, in a training room.
+pub fn card_on(world: &World) -> Option<Rect> {
+    let (does, tip) = said(world.training.as_ref()?.told().0.text);
+    let gap = if tip.is_empty() { 0.0 } else { GAP };
+    Some(Rect::new(6.0, 6.0, WIDE + 18.0, 27.0 + (does.len() + tip.len()) as f32 * SAID.pitch + gap))
+}
+
 /// What to do now, at the top left, and what went well or did not.
 pub fn card(world: &World, d: &mut DrawList) {
-    let Some(run) = &world.training else {
+    let (Some(run), Some(on)) = (&world.training, card_on(world)) else {
         return;
     };
     let (step, at, count) = run.told();
-    let (does, tip) = step.text.split_once(APART).unwrap_or((step.text, ""));
-    let (does, tip) = (SAID.wrap(does, WIDE), if tip.is_empty() { Vec::new() } else { SAID.wrap(tip, WIDE) });
-    let gap = if tip.is_empty() { 0.0 } else { 5.0 };
-    let tall = 27.0 + (does.len() + tip.len()) as f32 * SAID.pitch + gap;
-    let on = Rect::new(6.0, 6.0, WIDE + 18.0, tall);
+    let (does, tip) = said(step.text);
     d.rect(on, Color::rgba(10, 12, 18, 225)).tag("hud", 0);
     d.rect(Rect::new(on.x, on.y, 3.0, on.h), AMBER).tag("hud", 0);
     SAID.print(d, vec2(16.0, 11.0), run.course().page.name, AMBER, "hud");
@@ -188,7 +200,7 @@ pub fn card(world: &World, d: &mut DrawList) {
         SAID.print(d, vec2(16.0, y), line, Color::hex(0xff_ff_ff), "hud");
         y += SAID.pitch;
     }
-    y += gap;
+    y += GAP;
     for line in &tip {
         SAID.draw(d, vec2(16.0, y), line, Color::hex(0xb4_b0_a4), DIM_KEYS, "hud");
         y += SAID.pitch;
@@ -250,28 +262,38 @@ pub fn arrow(world: &World, player: &Player, camera: &Camera3, written: &[Rect],
         let aside = toward.perpendicular() * (size * 0.75);
         d.triangle(tip, tip - toward * size + aside, tip - toward * size - aside, color).tag("mark", 0);
     };
-    let (mut tip, toward, text) = match seen {
-        Some(on) => (on + vec2(0.0, -4.0 + bob * 3.0), vec2(0.0, 1.0), format!("HERE {far}")),
-        None => {
-            let round = bearing(player, at.ground());
-            let out = Vec2::from_angle(round - std::f32::consts::FRAC_PI_2);
-            let turn = if round < 0.0 { "< TURN LEFT" } else { "TURN RIGHT >" };
-            // Under the card, wherever it lies.
-            (vec2(320.0 + out.x * (250.0 + bob * 3.0), (200.0 + out.y * 90.0).max(150.0)), out, turn.to_string())
+    let edge = |x: f32, wide: f32| x.clamp(4.0, 636.0 - wide).round();
+    let (tip, toward, text, y) = if let Some(on) = seen {
+        let text = format!("HERE {far}");
+        let wide = SAID.wide(&text);
+        // Over the place, or beside what is written there and not on it.
+        let x = edge(on.x - wide / 2.0, wide).min(on.x - 14.0);
+        // The arrow bobs, and has room for it.
+        let block = Rect::new(x, on.y - 36.0, wide.max(28.0), 38.0);
+        let to = free(block, written);
+        let moved = to.y - block.y;
+        if moved > 14.0 {
+            // From under it the arrow points up.
+            (vec2(on.x, to.y + 5.0 + bob * 3.0), vec2(0.0, -1.0), text, to.y + 22.0 + bob * 3.0)
+        } else {
+            let tip = vec2(on.x, to.bottom() - 6.0 + bob * 3.0);
+            (tip, vec2(0.0, 1.0), text, tip.y - 28.0)
         }
+    } else {
+        let round = bearing(player, at.ground());
+        let out = Vec2::from_angle(round - std::f32::consts::FRAC_PI_2);
+        let text = if round < 0.0 { "< TURN LEFT" } else { "TURN RIGHT >" }.to_string();
+        let wide = SAID.wide(&text);
+        // Under the card, wherever it lies.
+        let on = vec2(320.0 + out.x * 250.0, (200.0 + out.y * 90.0).max(150.0));
+        let to = free(Rect::new(on.x - wide / 2.0, on.y - 18.0, wide, 45.0), written);
+        let tip = vec2(on.x + out.x * bob * 3.0, to.y + 18.0);
+        (tip, out, text, tip.y + 14.0)
     };
     let wide = SAID.wide(&text);
-    // Over a name that is written there, and not on it.
-    while let Some(other) = written.iter().find(|other| {
-        seen.is_some() && (tip.x - other.center().x).abs() < (wide + other.w) / 2.0 && tip.y > other.y - 1.0 && tip.y - 28.0 < other.bottom()
-    }) {
-        tip.y = other.y - 2.0;
-    }
     point(d, tip + toward * 2.0, toward, 17.0, Color::hex(0x10_20_18));
     point(d, tip, toward, 13.0, GREEN);
-    let x = (tip.x - wide / 2.0).clamp(4.0, 636.0 - wide).round();
-    let y = if seen.is_some() { tip.y - 28.0 } else { tip.y + 14.0 };
-    SAID.say(d, vec2(x, y), &text, GREEN, "mark");
+    SAID.say(d, vec2(edge(tip.x - wide / 2.0, wide), y), &text, GREEN, "mark");
 }
 
 /// The sheet once a room is gone through.

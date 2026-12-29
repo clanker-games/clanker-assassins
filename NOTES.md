@@ -56,6 +56,8 @@ v0.3, dated today, and commits nothing. -->
 
 ## Fixes
 
+- The green arrow in a training room no longer covers what a button does, such as "hold E climb over" at the first wall of Up and Over. In contracts, names and what people say keep clear of the buttons and tips too.
+
 # v0.3 · 2026-12-25
 
 ## Interface
