@@ -4,7 +4,7 @@
 
 use engine::prelude::*;
 
-use crate::place::{DOOR, Ground, Place, Room, Solid, Stuff, WALL};
+use crate::place::{DOOR, FLOOR, Ground, Place, Room, Solid, Stuff, WALL};
 
 /// Which sides of a slab are to be seen, as `examples/props/shape.rs` numbers them.
 const TOP: u8 = 1;
@@ -22,12 +22,12 @@ pub struct Slab {
     pub log: Option<Vec2>,
 }
 
-/// The skin of a room, from the corner `at`. Its number is its room's in the place, and
+/// The skin of a room, from the corner `at` on its floor. Its number is its room's in the place, and
 /// the frames of the doors and windows come after them all.
 #[derive(Clone, Debug)]
 pub struct Shell {
     pub number: usize,
-    pub at: Vec2,
+    pub at: Vec3,
     pub slabs: Vec<Slab>,
 }
 
@@ -37,6 +37,7 @@ impl Shell {
             Ground::Halden => "halden",
             Ground::Pier => "pier",
             Ground::Lodge => "lodge",
+            Ground::Opera => "opera",
             Ground::Room(_) => "room",
         };
         format!("shell_{place}_r{}", self.number)
@@ -56,9 +57,22 @@ impl Shell {
 
 /// Whether a solid is part of a wall: as thick as one, to the ceiling or under a window.
 pub fn is_wall(solid: &Solid) -> bool {
-    let size = solid.high - solid.low;
+    let (size, base) = (solid.high - solid.low, base_of(solid));
     let thin = (size.x.min(size.y) - 0.3).abs() < 0.01;
-    thin && ((solid.high.z - WALL).abs() < 0.01 || solid.low.z == 0.0 && (solid.high.z - 0.8).abs() < 0.01)
+    thin && ((solid.high.z - base - WALL).abs() < 0.01 || solid.low.z == base && (solid.high.z - base - 0.8).abs() < 0.01)
+}
+
+/// How high the floor is of the storey a solid is on.
+fn base_of(solid: &Solid) -> f32 {
+    ((solid.low.z + 0.01) / FLOOR).floor() * FLOOR
+}
+
+/// The parts of `on` that a floor or a roof of the place covers whose top, or whose
+/// underside, is `up`.
+fn under(place: &Place, [x0, y0, x1, y1]: [f32; 4], up: impl Fn(&Solid) -> bool) -> Vec<[f32; 4]> {
+    let slabs = place.solids.iter().filter(|solid| matches!(solid.stuff, Stuff::Slab | Stuff::Roof | Stuff::Wood) && solid.high.x - solid.low.x > 0.9 && up(solid));
+    let cut = slabs.map(|solid| [solid.low.x.max(x0), solid.low.y.max(y0), solid.high.x.min(x1), solid.high.y.min(y1)]);
+    cut.filter(|[x0, y0, x1, y1]| x1 - x0 > 0.05 && y1 - y0 > 0.05).collect()
 }
 
 /// A number that looks like none in particular.
@@ -133,6 +147,9 @@ const BRICK: Wear = Wear {
     color: 0x7c_46_3c, field: Field::Bricks(0x92_58_48, 0x64_38_31), foot: (0.4, 0x5c_4c_48), rail: None, crown: (0.2, 0xa0_90_7c),
 };
 
+/// The stone the opera house is built of.
+const HOUSE: u32 = 0xc0_a8_88;
+
 /// What the walls of a room wear, which are of `stuff`.
 fn wear(ground: Ground, room: Room, stuff: Stuff) -> Wear {
     let teal = Wear {
@@ -142,7 +159,8 @@ fn wear(ground: Ground, room: Room, stuff: Stuff) -> Wear {
         color: 0xa8_a4_9e, field: Field::Plain, foot: (0.14, 0x4c_54_58), rail: Some((1.1, 0x6c_84_84, 0x4c_54_58)), crown: (0.08, 0xd0_c8_b4),
     };
     match (ground, room) {
-        _ if stuff == Stuff::Brick => BRICK,
+        // Behind the stage the bricks show, and nowhere else in the opera house.
+        _ if stuff == Stuff::Brick && !(ground == Ground::Opera && room.is_inside() && !matches!(room, Room::Backstage | Room::Gallery | Room::Catwalk | Room::Workshop)) => BRICK,
         (Ground::Halden, Room::Hall) => teal,
         (Ground::Halden, Room::Foyer) => Wear { color: 0xa8_54_44, field: Field::Stripes(0xb4_60_4c), rail: Some((0.95, 0xd8_cc_b0, 0xb8_90_48)), foot: (0.2, 0x6c_40_30), ..teal },
         (Ground::Halden, Room::West) => Wear { color: 0x54_6c_94, rail: Some((0.6, 0xc8_c0_b0, 0xe0_d8_c4)), ..teal },
@@ -166,6 +184,26 @@ fn wear(ground: Ground, room: Room, stuff: Stuff) -> Wear {
         }
         (Ground::Pier, _) => Wear {
             color: 0xd4_c4_a0, field: Field::Boards(0xdc_ce_ac, 0xc8_b6_92), foot: (0.7, 0x3c_74_7c), rail: Some((0.7, 0, 0xf0_e8_d4)), crown: (0.3, 0xd8_78_38),
+        },
+
+        // Red and gold where guests are, green where the manager is, and bare walls behind.
+        (Ground::Opera, Room::Lobby | Room::CrushBar) => Wear {
+            color: 0x9c_3c_40, field: Field::Stripes(0xa8_48_48), foot: (0.2, 0xd8_c4_90), rail: Some((0.95, 0xe0_d4_b8, 0xc8_98_40)), crown: (0.3, 0xc8_98_40),
+        },
+        (Ground::Opera, Room::Stalls | Room::Circle | Room::RoyalBox) => Wear {
+            color: 0x7c_2c_38, field: Field::Plain, foot: (0.2, 0xc8_98_40), rail: Some((1.1, 0xd8_c4_90, 0xc8_98_40)), crown: (0.34, 0xc8_98_40),
+        },
+        (Ground::Opera, Room::Manager | Room::Smoking) => Wear {
+            color: 0x34_58_4c, field: Field::Stripes(0x3c_64_54), foot: (0.2, 0x4c_30_20), rail: Some((1.15, 0x74_4a_30, 0x4c_30_20)), crown: (0.24, 0x74_4a_30),
+        },
+        (Ground::Opera, Room::Dressing | Room::GreenRoom) => Wear {
+            color: 0xc8_90_90, field: Field::Stripes(0xd0_9c_98), foot: (0.18, 0xe8_dc_c4), rail: Some((0.8, 0xe8_dc_c4, 0xd0_b0_80)), crown: (0.18, 0xe8_dc_c4),
+        },
+        (Ground::Opera, room) if room.is_inside() => Wear {
+            color: 0x98_9c_94, field: Field::Plain, foot: (0.14, 0x40_4c_50), rail: Some((1.2, 0x58_74_70, 0x40_4c_50)), crown: (0.08, 0xc4_c0_b0),
+        },
+        (Ground::Opera, _) => Wear {
+            color: HOUSE, field: Field::Stones(0xcc_b8_98, 0xb0_98_78), foot: (0.55, 0x84_74_68), rail: None, crown: (0.3, 0xdc_cc_ac),
         },
 
         (Ground::Lodge, Room::Kitchen) => Wear {
@@ -204,6 +242,20 @@ fn floor(ground: Ground, room: Room) -> Floor {
         (Ground::Pier, Room::Road) => Floor::Patches(0x56_54_5a, 0x42_40_48, 12),
         (Ground::Pier, Room::Boxes | Room::Service) => Floor::Patches(0x66_6a_70, 0x50_54_5c, 14),
 
+        (Ground::Opera, Room::Lobby) => Floor::Squares(1.6, [0xd0_c4_b0, 0x6c_38_3c, 0xa8_88_50]),
+        (Ground::Opera, Room::CrushBar | Room::Circle | Room::RoyalBox) => Floor::Carpet(0x78_2c_34, 0x78_2c_34),
+        (Ground::Opera, Room::Stalls) => Floor::Carpet(0x702832, 0xa8803c),
+        (Ground::Opera, Room::Manager | Room::Smoking) => Floor::Boards(true, [0x6c_44_2c, 0x78_4e_31, 0x60_3c_28]),
+        (Ground::Opera, Room::Dressing | Room::GreenRoom) => Floor::Boards(false, [0x90_68_48, 0x9c_74_50, 0x84_5e_40]),
+        (Ground::Opera, Room::Boards) => Floor::Boards(false, [0x84_5c_3c, 0x90_66_44, 0x78_52_34]),
+        (Ground::Opera, Room::Wardrobe | Room::Rehearsal | Room::Costumes | Room::BoxOffice) => Floor::Boards(true, [0x88_64_48, 0x94_6e_50, 0x7c_5a_40]),
+        (Ground::Opera, Room::Under) => Floor::None,
+        (Ground::Opera, Room::Square) => Floor::Paved(0.03, 0x90_88_84, 0x6c_64_66),
+        (Ground::Opera, Room::Alley | Room::Dock) => Floor::Patches(0x5c_58_5c, 0x44_42_4a, 14),
+        (Ground::Opera, Room::StageCourt) => Floor::Paved(0.0, 0x68_64_66, 0x50_4e_54),
+        (Ground::Opera, Room::Balcony) => Floor::Poured(0xb0_a4_90, 0x9c_90_80),
+        (Ground::Opera, room) if room.is_inside() => Floor::Poured(0x70_6e_6c, 0x60_5e_60),
+
         (Ground::Lodge, Room::Kitchen) => Floor::Squares(0.6, [0xc8_c4_b8, 0x6c_78_7c, 0x4c_54_58]),
         (Ground::Lodge, Room::Reception) => Floor::Squares(1.0, [0x94_84_74, 0x84_74_66, 0x60_54_4c]),
         (Ground::Lodge, Room::LiftHouse) => Floor::Poured(0x70_72_76, 0x60_62_68),
@@ -219,6 +271,10 @@ fn over(ground: Ground, room: Room) -> Over {
         (Ground::Halden, Room::Hall | Room::Foyer) => Over::Coffers(2.0, 0xc8_bc_a4, 0xe0_d6_c0),
         (Ground::Halden, Room::West | Room::East) => Over::Coffers(3.0, 0xbc_b8_ac, 0xd4_ce_c0),
         (Ground::Halden, Room::Office) => Over::Coffers(1.5, 0x7c_54_38, 0x5c_3a_28),
+        (Ground::Opera, Room::Lobby | Room::CrushBar) => Over::Coffers(4.67, 0xe0_d4_b8, 0xc8_98_40),
+        (Ground::Opera, Room::Stalls | Room::Circle | Room::RoyalBox) => Over::Plain(0xc8_b0_80),
+        (Ground::Opera, Room::Manager | Room::Smoking) => Over::Beams(1.6, 0x9c_70_4c, 0x5c_3a_28),
+        (Ground::Opera, Room::Backstage | Room::Gallery | Room::Catwalk | Room::Under) => Over::Plain(0x4c_46_44),
         (Ground::Pier, Room::Tickets | Room::Waiting) => Over::Beams(2.2, 0xd8_d0_bc, 0xd8_78_38),
         (Ground::Pier, Room::Shed) | (Ground::Lodge, Room::LiftHouse) => Over::Beams(2.4, 0x64_6c_70, 0x44_4c_54),
         (Ground::Pier, Room::Harbormaster) => Over::Beams(1.4, 0x9c_70_4c, 0x68_44_2e),
@@ -310,10 +366,12 @@ fn dress(shell: &mut Shell, side: Side, wear: Wear) {
             }
         }
         Field::Stones(one, two) => {
+            // A larger house shows fewer of them.
+            let rare = if wear.color == HOUSE { 11 } else { 6 };
             for row in 0..8 {
                 for (k, x) in steps(0.95) {
                     let x = x + if row % 2 == 0 { 0.0 } else { 0.475 };
-                    let color = match odd(k, row, salt as u32) % 6 {
+                    let color = match odd(k, row, salt as u32) % rare {
                         0 | 1 => one,
                         2 => two,
                         _ => continue,
@@ -507,7 +565,7 @@ fn cover(shell: &mut Shell, [x0, y0, x1, y1]: [f32; 4], over: Over) {
 }
 
 /// The frame round a way through a wall, which shows on both of its sides.
-fn frame(shell: &mut Shell, place: &Place, lintel: &Solid) {
+fn frame(shell: &mut Shell, place: &Place, lintel: &Solid, base: f32) {
     let across = lintel.high.x - lintel.low.x > lintel.high.y - lintel.low.y;
     let (from, to, at) = if across {
         (lintel.low.x, lintel.high.x, (lintel.low.y + lintel.high.y) / 2.0)
@@ -520,11 +578,14 @@ fn frame(shell: &mut Shell, place: &Place, lintel: &Solid) {
     };
     let ground = place.spots.ground;
     let middle = (lintel.low + lintel.high) * 0.5;
-    let window = place.panes.iter().any(|(low, high)| low.x < middle.x && high.x > middle.x && low.y < middle.y && high.y > middle.y);
+    let window = place.panes.iter().any(|(low, high)| low.x < middle.x && high.x > middle.x && low.y < middle.y && high.y > middle.y && low.z > base && low.z < base + DOOR);
     let color = match (ground, lintel.stuff) {
         (Ground::Halden, Stuff::Brick) => 0x5c_4c_48,
         (Ground::Halden, Stuff::Stone) => 0xdc_cc_a8,
         (Ground::Halden, _) => 0xd4_c8_b0,
+        (Ground::Opera, Stuff::Brick) => 0x5c_4c_48,
+        (Ground::Opera, Stuff::Stone) => 0xe0_d0_b0,
+        (Ground::Opera, _) => 0xc8_98_40,
         (_, Stuff::Rust) => 0x44_4c_54,
         (Ground::Pier, Stuff::Panel) => 0xf0_e8_d4,
         (Ground::Pier, _) => 0xd8_78_38,
@@ -552,11 +613,51 @@ pub fn shells(place: &Place) -> Vec<Shell> {
     if matches!(ground, Ground::Room(_)) {
         return Vec::new();
     }
-    let rooms: Vec<(Room, [f32; 4])> = place.spots.rooms.to_vec();
+    let mut shells = storey(place, 0.0, place.spots.rooms.to_vec(), 0);
+    let mut base = FLOOR;
+    while !place.spots.over.is_empty() && place.solids.iter().any(|solid| is_wall(solid) && base_of(solid) == base) {
+        // The rooms up there, and what is outside and on the roofs by them.
+        let up = place.spots.over.iter().filter(|(_, _, [from, to])| *from < base + 0.1 && *to > base + 0.1).map(|(room, on, _)| (*room, *on));
+        let out = place.spots.rooms.iter().filter(|(room, _)| !room.is_inside()).copied();
+        let rooms = up.chain(out).chain([(Room::Roof, [0.0, 0.0, place.spots.wide, place.spots.deep])]).collect();
+        let number = shells.len();
+        shells.extend(storey(place, base, rooms, number));
+        base += FLOOR;
+    }
+    for (room, [x0, y0, x1, y1], [from, _]) in place.spots.over.iter().filter(|(_, _, [from, _])| *from < FLOOR) {
+        // A floor between floors: the boards of a stage.
+        let mut shell = Shell { number: shells.len(), at: vec3(*x0, *y0, *from), slabs: Vec::new() };
+        for on in under(place, [*x0, *y0, *x1, *y1], |solid| (solid.high.z - from).abs() < 0.01) {
+            lay(&mut shell, on, floor(ground, *room), 77);
+        }
+        put_off(&mut shell);
+        shells.push(shell);
+    }
+    shells.retain(|shell| !shell.slabs.is_empty());
+    shells
+}
+
+/// Counts what is in a skin from its own corner.
+fn put_off(shell: &mut Shell) {
+    let at = shell.at.ground().at_height(0.0);
+    for slab in &mut shell.slabs {
+        (slab.low, slab.high) = (slab.low - at, slab.high - at);
+    }
+}
+
+/// The skins of the rooms of one storey, and of the frames in its walls, all as if its
+/// floor were the ground's.
+fn storey(place: &Place, base: f32, rooms: Vec<(Room, [f32; 4])>, first: usize) -> Vec<Shell> {
+    let ground = place.spots.ground;
     let mut shells: Vec<Shell> = (rooms.iter().enumerate())
-        .map(|(number, (_, [x0, y0, ..]))| Shell { number, at: vec2(*x0, *y0), slabs: Vec::new() })
+        .map(|(number, (_, [x0, y0, ..]))| Shell { number: first + number, at: vec3(*x0, *y0, base), slabs: Vec::new() })
         .collect();
-    for solid in place.solids.iter().filter(|solid| is_wall(solid)) {
+    let down = vec3(0.0, 0.0, base);
+    let walls: Vec<Solid> = (place.solids.iter())
+        .filter(|solid| is_wall(solid) && base_of(solid) == base)
+        .map(|solid| Solid { low: solid.low - down, high: solid.high - down, stuff: solid.stuff })
+        .collect();
+    for solid in &walls {
         let across = solid.high.x - solid.low.x > solid.high.y - solid.low.y;
         let (from, to) = if across { (solid.low.x, solid.high.x) } else { (solid.low.y, solid.high.y) };
         for out in [-1.0f32, 1.0] {
@@ -585,20 +686,27 @@ pub fn shells(place: &Place) -> Vec<Shell> {
     }
     for (shell, (room, [x0, y0, x1, y1])) in shells.iter_mut().zip(&rooms) {
         let within = if room.is_inside() { [x0 + 0.15, y0 + 0.15, x1 - 0.15, y1 - 0.15] } else { [*x0, *y0, *x1, *y1] };
-        lay(shell, within, floor(ground, *room), shell.number as u32);
-        cover(shell, within, over(ground, *room));
-    }
-    let mut frames = Shell { number: rooms.len(), at: vec2(place.spots.wide / 2.0, place.spots.deep / 2.0), slabs: Vec::new() };
-    for solid in place.solids.iter().filter(|solid| is_wall(solid) && solid.low.z >= DOOR) {
-        frame(&mut frames, place, solid);
-    }
-    shells.push(frames);
-    for shell in &mut shells {
-        for slab in &mut shell.slabs {
-            slab.low = slab.low - shell.at.at_height(0.0);
-            slab.high = slab.high - shell.at.at_height(0.0);
+        let salt = (shell.number - first) as u32 + base as u32 * 7;
+        if base == 0.0 {
+            lay(shell, within, floor(ground, *room), salt);
+        } else if room.is_inside() || matches!(room, Room::Balcony) {
+            for on in under(place, within, |solid| (solid.high.z - base).abs() < 0.01) {
+                lay(shell, on, floor(ground, *room), salt);
+            }
+        }
+        if place.is_roofed(vec2((x0 + x1) / 2.0, (y0 + y1) / 2.0)) {
+            for on in under(place, within, |solid| (0.0..0.3).contains(&(solid.low.z - base - WALL))) {
+                cover(shell, on, over(ground, *room));
+            }
+        } else {
+            cover(shell, within, over(ground, *room));
         }
     }
-    shells.retain(|shell| !shell.slabs.is_empty());
+    let mut frames = Shell { number: first + rooms.len(), at: vec3(place.spots.wide / 2.0, place.spots.deep / 2.0, base), slabs: Vec::new() };
+    for solid in walls.iter().filter(|solid| solid.low.z >= DOOR) {
+        frame(&mut frames, place, solid, base);
+    }
+    shells.push(frames);
+    shells.iter_mut().for_each(put_off);
     shells
 }

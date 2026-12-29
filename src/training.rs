@@ -11,12 +11,12 @@ use crate::pages::Page;
 use crate::people::{Kind, Mind, Person, steps, struck};
 use crate::place::{Building, Gap, M, Spots, Stuff, Trim, Hung, WALL};
 use crate::player::{Felt, Player};
-use crate::{Event, Phase, RELOAD, SEATS, USE, World, bot};
+use crate::{Event, FIRE, Phase, RELOAD, SEATS, USE, World, bot};
 
 pub use crate::rooms::COURSES;
 
 /// How many rooms there are.
-pub const COUNT: usize = 19;
+pub const COUNT: usize = 20;
 
 /// A training room: a page of its own with nothing to pay, a place of its own, and what
 /// is done there.
@@ -93,7 +93,7 @@ const READ: u32 = steps(0.7);
 impl Course {
     /// The room with its walls round it.
     pub fn raise(&self) -> Building {
-        let mut b = Building { solids: Vec::new(), doors: Vec::new(), hung: Vec::new() };
+        let mut b = Building::default();
         let (wide, deep) = (self.spots.wide, self.spots.deep);
         // To the north a place may be open, over an edge.
         let top = if self.spots.edge.is_some() { 2.95 } else { 0.15 };
@@ -177,13 +177,28 @@ impl Run {
     }
 }
 
+/// What rooms were called until v0.3, and are now: a save has them by their names.
+const CALLED: [(&str, &str); 10] = [
+    ("HANDS", "TAKING OUT GUARDS"),
+    ("A ROCK", "DISTRACTIONS"),
+    ("BORROWED CLOTHES", "DISGUISES"),
+    ("CAMERAS AND LAMPS", "CAMERAS AND LIGHTS"),
+    ("BAD LUCK", "ACCIDENTS"),
+    ("UNDER THE GUNS", "COVERING NOISE"),
+    ("TWO NAMES", "TWO TARGETS"),
+    ("ALIVE", "TAKEN ALIVE"),
+    ("THOSE WHO COME", "TOUGH GUARDS"),
+    ("POINT IT OUT", "MARKING TARGETS"),
+];
+
 /// The names of the rooms in `learnt`, for the save, and back.
 pub fn names(learnt: u32) -> Vec<String> {
     COURSES.iter().enumerate().filter(|(k, _)| learnt >> k & 1 == 1).map(|(_, course)| course.page.name.to_string()).collect()
 }
 
 pub fn learnt(names: &[String]) -> u32 {
-    COURSES.iter().enumerate().filter(|(_, course)| names.iter().any(|name| name == course.page.name)).fold(0, |all, (k, _)| all | 1 << k)
+    let names: Vec<&str> = names.iter().map(|name| CALLED.iter().find(|(was, _)| was == name).map_or(name.as_str(), |(_, is)| is)).collect();
+    COURSES.iter().enumerate().filter(|(_, course)| names.contains(&course.page.name)).fold(0, |all, (k, _)| all | 1 << k)
 }
 
 /// Each step of every room is something a run may come to.
@@ -197,7 +212,49 @@ pub fn goals(world: &World, goals: &mut Goals) {
     }
 }
 
+/// What begins a room, and whatever else one says yes to: a click as well, since that is
+/// what a hand on a mouse tries first.
+fn begins(pressed: &Input) -> bool {
+    pressed.a || pressed.start || pressed.held(FIRE)
+}
+
 impl World {
+    /// The first screen: into the first training room, or to the contracts. True while
+    /// it is up, and the book under it has nothing to do.
+    pub(crate) fn step_welcome(&mut self, pressed: &[Input; SEATS], ready: &mut [bool; SEATS], events: &mut Vec<Event>) -> bool {
+        let Some(at) = self.greets else {
+            return false;
+        };
+        let hands = if self.mate.is_some() { 1 } else { SEATS };
+        for seat in (0..hands).filter(|&seat| self.players[seat].is_some()) {
+            let pressed = &pressed[seat];
+            if pressed.up || pressed.down || pressed.wheel != 0 {
+                self.greets = Some(1 - at.min(1));
+                events.push(Event::Picks { by: seat as u8 });
+                break;
+            }
+            // The button that opens training in the book does so here.
+            let trains = pressed.held(USE);
+            if trains || begins(pressed) {
+                self.greets = None;
+                if trains || at == 0 {
+                    self.training = Some(Run::at(0));
+                    self.turn_leaf();
+                    // With a friend, once they have said so too.
+                    *ready = [false; SEATS];
+                    ready[seat] = true;
+                    self.phase = Phase::Book { ready: *ready };
+                    if self.all_ready(*ready) {
+                        self.open_page();
+                    }
+                }
+                events.push(Event::Opened { page: self.page });
+                break;
+            }
+        }
+        true
+    }
+
     /// The list of rooms, while the book is open: `use` turns to it and back. True if the
     /// book is at it, and its pages have nothing to do.
     pub(crate) fn step_list(&mut self, pressed: &[Input; SEATS], ready: &mut [bool; SEATS], events: &mut Vec<Event>) -> bool {
@@ -232,7 +289,7 @@ impl World {
         }
         for seat in 0..SEATS {
             if self.players[seat].is_some() {
-                ready[seat] ^= pressed[seat].a || pressed[seat].start;
+                ready[seat] ^= begins(&pressed[seat]);
             }
         }
         self.phase = Phase::Book { ready: *ready };
@@ -384,11 +441,11 @@ impl World {
         if self.players.iter().flatten().any(|player| player.lost) || self.left().all(|(_, player)| !player.is_up()) {
             Some("You went down.")
         } else if quiet && self.alarm.is_some() {
-            Some("He has called it in.")
+            Some("A guard called for help.")
         } else if escaped {
-            Some("The name got away.")
+            Some("The target got away.")
         } else if self.page().alive && self.people.first().is_some_and(|name| name.kind == Kind::Mark && name.is_dead()) {
-            Some("Dead, and worth nothing.")
+            Some("She has to stay alive.")
         } else {
             None
         }
@@ -406,10 +463,10 @@ impl World {
         let any = |test: &dyn Fn(&Input) -> bool| pressed.iter().any(test);
         if any(&|pressed| pressed.held(RELOAD)) {
             self.open_room();
-        } else if any(&|pressed| pressed.a || pressed.start) && usize::from(room) + 1 < COUNT {
+        } else if any(&begins) && usize::from(room) + 1 < COUNT {
             self.training = Some(Run::at(room + 1));
             self.open_room();
-        } else if any(&|pressed| pressed.held(USE) || pressed.a || pressed.start) {
+        } else if any(&|pressed| pressed.held(USE) || begins(pressed)) {
             return self.leave_room();
         } else {
             return;
@@ -466,7 +523,7 @@ pub(crate) fn surest(world: &World) -> f32 {
 /// Someone who should have seen nothing has.
 pub(crate) fn seen(world: &World) -> Option<&'static str> {
     let sure = |person: &Person| person.is_up() && (person.kind.is_armed() && matches!(person.mind, Mind::Fight { .. }) || person.kind == Kind::Mark && matches!(person.mind, Mind::Flee { .. } | Mind::Cower));
-    world.people.iter().any(sure).then_some("They made you out.")
+    world.people.iter().any(sure).then_some("They caught you.")
 }
 
 /// The boards of a room: a flat shape of a person on a foot, upright or down.

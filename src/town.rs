@@ -102,7 +102,7 @@ pub struct Upper {
 }
 
 pub const UPPER_HALDEN: Upper = Upper {
-    paint: 0, on: [7.85, 7.85, 52.15, 32.15], from: 3.6, high: 7.6, colors: [0xb0_96_74, 0xcc_b8_94, 0x3c_40_4c], lit: 5, clear: 5.0,
+    paint: 0, on: [7.85, 15.15, 52.15, 32.15], from: 3.6, high: 7.6, colors: [0xb0_96_74, 0xcc_b8_94, 0x3c_40_4c], lit: 5, clear: 5.0,
 };
 pub const UPPER_PIER: Upper = Upper {
     paint: 1, on: [3.85, 12.85, 32.15, 29.15], from: 3.6, high: 5.4, colors: [0xd4_c4_a0, 0xd8_78_38, 0x58_5c_68], lit: 2, clear: 0.0,
@@ -150,8 +150,13 @@ impl Upper {
 /// Words in lit letters `tall` meters high with their foot at `at`, to be read from
 /// the south, or from the north when `back`.
 fn sign(d: &mut DrawList, words: &str, at: Vec3, tall: f32, back: bool) {
-    let step = tall * 6.0 / 7.0;
-    for (k, letter) in words.chars().enumerate() {
+    // Each as wide as it is, in shares of its height.
+    let wide = |letter: char| if matches!(letter, 'I' | ' ') { 0.4 } else { 0.76 };
+    let long: f32 = words.chars().map(wide).sum();
+    let mut from = -long / 2.0;
+    for letter in words.chars() {
+        let aside = (from + wide(letter) / 2.0) * tall;
+        from += wide(letter);
         let name = match letter {
             'H' => "letter_h",
             'A' => "letter_a",
@@ -159,6 +164,7 @@ fn sign(d: &mut DrawList, words: &str, at: Vec3, tall: f32, back: bool) {
             'D' => "letter_d",
             'E' => "letter_e",
             'N' => "letter_n",
+            'M' => "letter_m",
             'P' => "letter_p",
             'I' => "letter_i",
             'R' => "letter_r",
@@ -167,7 +173,6 @@ fn sign(d: &mut DrawList, words: &str, at: Vec3, tall: f32, back: bool) {
             'T' => "letter_t",
             _ => continue,
         };
-        let aside = (k as f32 - (words.len() as f32 - 1.0) / 2.0) * step;
         let (aside, turn) = if back { (-aside, std::f32::consts::PI) } else { (aside, 0.0) };
         d.solid(name, (at + vec3(aside, 0.0, 0.0)) * M).scale(tall).turn(turn).no_shadow().shine(0.85);
     }
@@ -258,8 +263,16 @@ fn heights(d: &mut DrawList, eye: Vec3, tick: u32, over: Sky) {
     let mut block = |low: Vec3, high: Vec3, color: u32| {
         d.block((low + high) * (0.5 * M), (high - low) * M, Color::hex(color)).no_shadow();
     };
-    block(vec3(49.4, 11.4, 3.8), vec3(60.6, 22.6, 4.1), 0x5a_44_3a);
-    block(vec3(49.6, 11.6, 4.1), vec3(60.4, 22.4, 4.6), under(0xe0_e8_f4));
+    // The lift house: its eaves, open where the ladder comes up, and snow on the flat roof
+    // that no one has cleared but round the window.
+    let eaves = [[49.4, 11.4, 60.6, 11.85], [49.4, 22.15, 60.6, 22.6], [60.15, 11.85, 60.6, 22.15], [49.4, 11.85, 49.85, 18.8], [49.4, 20.0, 49.85, 22.15]];
+    for [x0, y0, x1, y1] in eaves {
+        block(vec3(x0, y0, 3.78), vec3(x1, y1, 4.04), 0x5a_44_3a);
+        block(vec3(x0 + 0.06, y0 + 0.06, 4.04), vec3(x1 - 0.06, y1 - 0.06, 4.18), under(0xe0_e8_f4));
+    }
+    for [x0, y0, x1, y1] in [[49.85, 11.85, 60.15, 15.7], [49.85, 17.7, 60.15, 22.15], [49.85, 15.7, 56.7, 17.7], [58.9, 15.7, 60.15, 17.7]] {
+        block(vec3(x0, y0, 4.0), vec3(x1, y1, 4.03), under(0xe0_e8_f4));
+    }
     // The cable: its tower over the drop, two ropes, and a cabin on its way.
     for (x, y) in [(52.6, 1.4), (55.2, 1.4)] {
         block(vec3(x - 0.15, y - 0.15, -26.0), vec3(x + 0.15, y + 0.15, 9.0), 0x50_58_66);
@@ -338,6 +351,14 @@ pub fn draw(d: &mut DrawList, ground: &Place, eye: Vec3, tick: u32, over: Sky) {
         // Nothing is to be seen from a training room but the night.
         Ground::Room(_) => {}
         Ground::Lodge => heights(d, eye, tick, over),
+        Ground::Opera => {
+            sky(d, eye, false);
+            row(d, vec2(-6.0, -1.2), east, 96.0, south, 9, 5);
+            row(d, vec2(-6.0, 63.2), east, 96.0, -south, 10, 6);
+            row(d, vec2(-1.2, -4.0), south, 68.0, east, 11, 5);
+            row(d, vec2(85.2, -4.0), south, 68.0, -east, 12, 5);
+            sign(d, "MERIDIAN", vec3(42.0, 48.3, 8.9), 1.6, false);
+        }
         Ground::Pier => {
             sky(d, eye, over != Sky::Night);
             let lit = if over == Sky::Own { 2 } else { 5 };

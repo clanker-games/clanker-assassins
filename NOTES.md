@@ -11,15 +11,52 @@ v0.3, dated today, and commits nothing. -->
 
 ## Look
 
+- A foot stays where it comes down as people walk, turn and stop, and no longer slides under them.
+- People crumple and tumble when they go down, no two alike, against the walls and the furniture around them.
+- A body you drag hangs from your hands, its feet trailing over the floor.
+- Guns come up, hands go to work and people duck in one movement, with no jump from one to the next.
+
 ## Training
 
+- The game asks new players into training on its first screen, and one press starts it. In the contract book TRAINING is now big and clear, still on E, and a failed contract offers it too.
+- The list of rooms is sorted: start here, quiet contracts, loud contracts, with a partner. A click starts a room as well.
+- Every room says what to do in one plain sentence, with the button on a bright key, and a tip under it. A green arrow stands over where to go, and tells you which way to turn when it is behind you.
+- A twentieth room, Up and Over: walls, a ladder and a pipe, an edge to hang from, a rope, and what to do about someone who stands under one or at one.
+
 ## Gameplay
+
+- You can climb. Hold E to get over a wall, a fence or a car, up on a crate, up a ladder or a drainpipe, and down over an edge. Yellow rungs, brackets and edges are for hands.
+- Hang from a ledge and go along it sideways, round a corner or past what bars the way. C lets go.
+- A pipe makes less noise than a ladder, but no one takes a heavy bag up it. A rope is the fastest way down, and everyone near hears it.
+- Run off an edge and you leap. A fall of three meters hurts no one, a longer one does, and is heard.
+- Drop on someone from above, push whoever stands at a long way down, or hang there and pull them over.
+- Guards keep to the stairs, and hardly look up. One who is after you waits as near under you as he can walk.
+- A fourth and much bigger place, the Meridian Opera: three floors and the roofs over them, with stalls and a stage, a bar and a balcony, offices, dressing rooms, two stairs, ways over the stage, drainpipes, ledges, a scaffold, windows in the roof and a rope to the square.
+- Three contracts there. Curtain Call is quiet and its man goes all over the house, Full House is loud with a safe and a rope down to the van, and Ghost Light is a locked house at night that is best entered from the roofs.
+- The gallery, the pier and the lodge have ways up too: a drainpipe to the gallery's back roof, ladders to the customs shed and the cable house, and a window in each of those roofs to drop through.
+- At the lodge you can hang under the wall of the terrace, over the valley. Whoever leans on that wall can be pulled over it.
+- The plan has a sheet for each floor. Look up or down while you hold it to turn to the next one, and small teal marks show where you can climb.
 
 ## Alone
 
 ## Interface
 
+- Everything is written in smooth letters now, larger and easier to read: narrow and bold like a film poster, in place of the pixel ones. The lit signs on the buildings match. The names on the keys, such as E and Shift, are written the same.
+- The pause menu is a sheet of the contract book.
+- Every button is named on a yellow key, and the pay for a contract lies in one column.
+- Lines, numbers and icons are sharp at your window's own size during a contract, and no longer only in the book.
+- A sign at the bottom of the screen shows whether you may be where you are, for the clothes you wear: PUBLIC is a green circle, STAFF ONLY a yellow sign with an exclamation mark, PRIVATE a red one with a bar. Where you may not be, a yellow or red line goes round the screen too.
+- Doors and gates carry the same signs, so you see it before you walk in. The map shows all three kinds of room.
+- Each gun and piece of gear shows its own button above it, with a little mouse beside the gun in hand. A gamepad shows its own buttons there.
+- The bar of keys at the bottom is gone during a contract. Hold up the plan to see the other buttons: aim, reload, crouch, run, draw and what helps.
+
+## Sound
+
+- Footsteps are much quieter: yours, your partner's and the guards'. Guards' boots get louder as they come closer.
+
 ## Fixes
+
+- The green arrow in a training room no longer covers what a button does, such as "hold E climb over" at the first wall of Up and Over. In contracts, names and what people say keep clear of the buttons and tips too.
 
 # v0.3 · 2026-12-25
 

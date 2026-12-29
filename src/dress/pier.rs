@@ -180,7 +180,7 @@ pub fn dress(on: &mut Dresser) {
     on.hang("wall_lamp", 0, [0.28, 0.28, 0.48], vec2(58.0, 14.0), 2.6, South);
     on.hang("vent_box", 0, [0.9, 0.4, 0.62], vec2(61.6, 14.0), 2.4, South);
     on.hang("sign_board", 1, [2.2, 0.05, 0.5], vec2(58.0, 14.0), 2.95, South);
-    for y in [6.0, 12.6] {
+    for y in [6.6, 12.6] {
         on.hang("downpipe", 0, [0.11, 0.13, 3.4], vec2(50.0, y), 0.0, West);
     }
 

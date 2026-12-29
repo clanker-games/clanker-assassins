@@ -159,7 +159,7 @@ pub fn dress(on: &mut Dresser) {
     for x in [27.6, 34.2, 46.2] {
         on.hang("vent_box", 0, [0.9, 0.4, 0.62], vec2(x, 8.0), 2.5, North);
     }
-    for x in [9.4, 22.6, 41.4, 50.6] {
+    for x in [9.4, 41.4, 50.6] {
         on.hang("downpipe", 0, [0.11, 0.13, 3.5], vec2(x, 8.0), 0.0, North);
     }
     for x in [15.6, 36.3, 48.4] {
@@ -186,7 +186,10 @@ pub fn dress(on: &mut Dresser) {
     on.set("drain", 0, [0.9, 0.5, 0.012], [54.4, 18.2, 0.0], South);
 
     // The front, on the street, and the floors over it.
-    on.upper(&UPPER_HALDEN);
+    let [x0, y0, x1, y1] = UPPER_HALDEN.on;
+    on.on_floor(WALL);
+    on.over([x0, y0, x1, y1], "upper", UPPER_HALDEN.paint, South);
+    on.floor = None;
     for (x, y) in [(7.94, 7.94), (52.06, 7.94), (7.94, 32.06), (52.06, 32.06)] {
         on.set("quoins", 0, [0.42, 0.42, 3.6], [x, y, 0.0], South);
     }

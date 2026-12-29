@@ -3,6 +3,8 @@
 
 use engine::prelude::*;
 
+use crate::areas::Area;
+use crate::place::Stand;
 use crate::gear::Gear;
 use crate::pages::Way;
 use crate::people::{Kind, Mind, Person, steps, wrapped};
@@ -51,7 +53,7 @@ impl<const S: usize> Of<S> {
             }),
         ]),
         Lesson::new("trespass", |w| quiet(w) && trespasses::<S>(w), &[
-            Step::new("trespass_over", "No guests in here: whoever sees you knows it. In the right clothes you pass", |w| {
+            Step::new("trespass_over", "Guards who see you in here get suspicious. Leave, or take the right clothes", |w| {
                 !quiet(w) || !trespasses::<S>(w)
             }),
         ]),
@@ -73,7 +75,7 @@ impl<const S: usize> Of<S> {
             Step::new("belt_used", "takes out what would help here: the place on your belt that is lit", |w| !loud(w) || !lit::<S>(w)).key("{a}"),
         ]),
         Lesson::new("start_quiet", |w| quiet(w) && me::<S>(w).is_some(), &[
-            Step::new("start_quiet_seen", "Keep to where guests may be, and wait until the name is alone", |w| !quiet(w) || w.tally.steps > steps(9.0)),
+            Step::new("start_quiet_seen", "Stay where the sign says PUBLIC, and wait until the target is alone", |w| !quiet(w) || w.tally.steps > steps(9.0)),
         ]),
         Lesson::new("start_loud", |w| loud(w) && me::<S>(w).is_some(), &[
             Step::new("start_loud_seen", "Once the bell goes more come, and keep coming. Stay by each other", |w| !loud(w) || w.tally.steps > steps(9.0)),
@@ -85,7 +87,7 @@ impl<const S: usize> Of<S> {
             Step::new("two_names_asked", "at one of the two: Sable waits where that one is alone, and goes with you", |w| !quiet(w) || !to_share(w)).key("{point}"),
         ]),
         Lesson::new("plan", |w| w.phase == Phase::On && w.tally.steps > steps(10.0) && me::<S>(w).is_some(), &[
-            Step::new("plan_held", "for the plan of the place", |w| w.plans[S] >= crate::plan::HELD || w.phase != Phase::On || w.tally.steps > steps(18.0)).key("hold {plan}"),
+            Step::new("plan_held", "for the plan of the place, and more buttons", |w| w.plans[S] >= crate::plan::HELD || w.phase != Phase::On || w.tally.steps > steps(18.0)).key("hold {plan|reload}"),
         ]),
         Lesson::new("point", |w| w.phase == Phase::On && w.mate.is_none() && w.left().count() == 2 && w.tally.steps > steps(18.0) && me::<S>(w).is_some(), &[
             Step::new("point_out", "shows the other what you look at", |w| w.pings[S].is_some() || w.phase != Phase::On || w.tally.steps > steps(28.0)).key("{point}"),
@@ -138,7 +140,7 @@ fn friend_down<const S: usize>(world: &World) -> bool {
 }
 
 fn near<const S: usize>(world: &World, reach: f32, test: fn(&Person) -> bool) -> bool {
-    me::<S>(world).is_some_and(|player| world.people.iter().any(|person| test(person) && person.pos.distance(player.pos) < reach))
+    me::<S>(world).is_some_and(|player| world.people.iter().any(|person| test(person) && person.at().far(player.at()) < reach))
 }
 
 /// How sure of a seat the surest of those is who are not after them yet.
@@ -152,7 +154,7 @@ fn filmed<const S: usize>(world: &World) -> f32 {
 }
 
 fn trespasses<const S: usize>(world: &World) -> bool {
-    me::<S>(world).is_some_and(|player| player.trespasses(world.page(), world.ground().room(player.pos)))
+    me::<S>(world).is_some() && world.area(S).is_some_and(|area| area != Area::Open)
 }
 
 fn lies_open(person: &Person) -> bool {
@@ -169,7 +171,7 @@ fn guard_ahead<const S: usize>(world: &World) -> bool {
     me::<S>(world).is_some_and(|player| {
         player.belt.iter().any(|pouch| pouch.gear == Gear::Rock && pouch.left > 0)
             && world.people.iter().any(|person| {
-                person.kind == Kind::Guard && person.mind == Mind::Calm && person.pos.distance(player.pos) < ROCK_HEARD
+                person.kind == Kind::Guard && person.mind == Mind::Calm && person.at().far(player.at()) < ROCK_HEARD
                     && wrapped((person.pos - player.pos).angle() - player.heading).abs() < 0.8
             })
     })

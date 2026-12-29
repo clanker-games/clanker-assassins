@@ -4,13 +4,13 @@
 use engine::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use crate::figure::{Hold, Stance, stride_length};
+use crate::figure::{Body, Hold, Stance, stride_length};
 use crate::gear::{Arm, Gear, Kit, Pouch, runs};
 use crate::look::Outfit;
 use crate::pages::Page;
 use crate::people::{STEP, steps, wrapped};
-use crate::place::{Leaf, Met, Place, Room};
-use crate::windows::Climb;
+use crate::place::{LOW, Leaf, Met, Place, Room, TALL};
+use crate::climbs::{Grasp, Climb, Grip, Move};
 
 /// Meters a second: walking, running, crouched, aiming, and with a body.
 pub const WALK: f32 = 2.3;
@@ -101,6 +101,16 @@ pub enum Task {
     /// A window's latch, and the way through one that is open.
     Force { pane: u8 },
     Climb { pane: u8 },
+    /// Past what is before them, as `climbs` has it: over it, up on to it, or down where
+    /// the floor ends.
+    Vault,
+    Mount,
+    Lower,
+    /// A hold: a ladder, a pipe, a ledge or a rope, by its number.
+    Grasp { line: u8 },
+    /// Down on to someone, and over the edge with one who stands there.
+    Leap { person: u8 },
+    Pull { person: u8 },
 }
 
 impl Task {
@@ -129,13 +139,20 @@ impl Task {
             Task::Fuses => 0.8,
             Task::Push { .. } => 0.4,
             Task::Force { .. } => 2.4,
-            Task::Climb { .. } => 0.12,
+            Task::Climb { .. } | Task::Vault | Task::Mount | Task::Lower | Task::Grasp { .. } => 0.12,
+            Task::Leap { .. } => 0.15,
+            Task::Pull { .. } => 0.35,
         })
     }
 
     /// Whether one who sees it knows it for what it is.
     pub fn is_foul(self) -> bool {
         !matches!(self, Task::Revive { .. } | Task::Lift | Task::Fill { .. })
+    }
+
+    /// Whether it gets one from here to there and no more: up, down or over.
+    pub fn is_climb(self) -> bool {
+        matches!(self, Task::Climb { .. } | Task::Vault | Task::Mount | Task::Lower | Task::Grasp { .. } | Task::Leap { .. })
     }
 }
 
@@ -159,6 +176,9 @@ pub enum Felt {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Player {
     pub pos: Vec2,
+    /// How high their feet are, and how fast they go up while nothing bears them.
+    pub z: f32,
+    pub rise: f32,
     pub vel: Vec2,
     /// The way the view faces and tilts, up over 0, and the way the body faces.
     pub heading: f32,
@@ -189,8 +209,9 @@ pub struct Player {
     /// Whether they have got up alone once.
     pub second: bool,
     pub doing: Option<Doing>,
-    /// The window they are on their way through.
+    /// What they are on their way over or through, and what they hold on to.
     pub climb: Option<Climb>,
+    pub grip: Option<Grip>,
     /// `use` has done something and is not let go of yet.
     pub spent: bool,
     pub dragging: Option<u8>,
@@ -217,6 +238,8 @@ pub struct Player {
     /// A tin of rat poison in a pocket.
     pub poison: bool,
     pub fall: f32,
+    /// How they are seen, which no rule reads.
+    pub body: Body,
 }
 
 impl Player {
@@ -231,6 +254,8 @@ impl Player {
     pub fn new(pos: Vec2, heading: f32, kit: Kit) -> Player {
         Player {
             pos,
+            z: 0.0,
+            rise: 0.0,
             vel: Vec2::ZERO,
             heading,
             tilt: -0.05,
@@ -255,6 +280,7 @@ impl Player {
             second: false,
             doing: None,
             climb: None,
+            grip: None,
             spent: false,
             dragging: None,
             kit,
@@ -271,6 +297,7 @@ impl Player {
             wears: None,
             poison: false,
             fall: 0.0,
+            body: Body::new(pos.at_height(0.0), heading, 0),
         }
     }
 
@@ -286,8 +313,7 @@ impl Player {
     /// Someone who went down: flat for a moment, and then on their knees if they have
     /// a sidearm with a round in it. `still` while they are being seen to.
     pub(crate) fn step_down(&mut self, input: &Input, turns: Vec2, still: bool) {
-        let short = self.arms.iter().position(|arm| !arm.gun().is_long() && arm.clip + arm.spare > 0);
-        let Some(short) = short.filter(|_| self.hurt > KNEELS) else {
+        let Some(short) = self.kneels_with() else {
             self.fall = (self.fall + 0.03).min(1.0);
             self.crouch = 1.0;
             self.vel = Vec2::ZERO;
@@ -303,6 +329,12 @@ impl Player {
         self.step_moves(input, false, input.held(crate::AIM), turns, false);
         let most = if still || self.fall > 0.0 { 0.0 } else { CRAWL };
         self.vel = self.vel.normalized() * self.speed().min(most);
+    }
+
+    /// The sidearm one who is down gets up on their knees with, once they do.
+    fn kneels_with(&self) -> Option<usize> {
+        let short = self.arms.iter().position(|arm| !arm.gun().is_long() && arm.clip + arm.spare > 0);
+        short.filter(|_| self.hurt > KNEELS)
     }
 
     pub fn held(&self) -> &Arm {
@@ -357,12 +389,32 @@ impl Player {
     /// Where a thing leaves the hand.
     pub fn throws_from(&self) -> Vec3 {
         let right = Vec2::from_angle(self.heading).perpendicular();
-        self.pos.at_height(1.62 - 0.55 * self.crouch) + (right * 0.2).at_height(0.0) + self.looks() * 0.3
+        self.over(1.62 - 0.55 * self.crouch) + (right * 0.2).at_height(0.0) + self.looks() * 0.3
     }
 
-    /// How high their feet are: over nothing, but on a window's sill.
+    /// How far their feet are off a sill's floor while they are on it, for the picture.
     pub fn lift(&self) -> f32 {
         self.climb.map_or(0.0, |climb| climb.lift())
+    }
+
+    /// Where their feet are.
+    pub fn at(&self) -> Vec3 {
+        self.pos.at_height(self.z)
+    }
+
+    /// So high over the floor they are on.
+    pub fn over(&self, up: f32) -> Vec3 {
+        self.pos.at_height(self.z + up)
+    }
+
+    /// Whether both hands are taken by a wall, a rope or a sill.
+    pub fn is_climbing(&self) -> bool {
+        self.climb.is_some() || self.grip.is_some()
+    }
+
+    /// The room they need over their feet.
+    pub fn needs(&self) -> f32 {
+        if self.crouched && self.dragging.is_none() && self.down.is_none() { LOW } else { TALL }
     }
 
     pub fn speed(&self) -> f32 {
@@ -375,7 +427,7 @@ impl Player {
     }
 
     pub fn eye(&self) -> Vec3 {
-        self.pos.at_height(self.tall() - 0.13 + self.lift())
+        self.over(self.tall() - 0.13)
     }
 
     /// The way the view looks, of length 1.
@@ -389,12 +441,13 @@ impl Player {
     pub fn camera(&self, place: &Place, leaves: &[Leaf]) -> (Vec3, Vec3) {
         let looks = self.looks();
         let right = Vec2::from_angle(self.heading).perpendicular();
-        let head = self.pos.at_height(1.62 - 0.5 * self.crouch - 0.9 * self.fall + 0.6 * self.lift());
+        let head = self.over(1.62 - 0.5 * self.crouch - 0.9 * self.fall);
         let aside = 0.44 + 0.14 * self.aim;
         let shoulder = head + (right * aside).at_height(0.06);
         let clear = |a: Vec3, b: Vec3| place.ray(a, b, leaves).map_or(1.0, |met: Met| (met.share - 0.12).max(0.0));
         let shoulder = head + (shoulder - head) * clear(head, head + (shoulder - head) * 1.5).min(1.0);
-        let back = 2.35 - 0.8 * self.aim;
+        // Farther off from one on a wall, to see where it goes.
+        let back = 2.35 - 0.8 * self.aim + if self.grip.is_some() { 0.9 } else { 0.0 };
         let wanted = shoulder - looks * back + vec3(0.0, 0.0, 0.12);
         let share = clear(shoulder, shoulder + (wanted - shoulder) * 1.1);
         let mut from = shoulder + (wanted - shoulder) * share.min(1.0);
@@ -405,7 +458,7 @@ impl Player {
     /// The muzzle of what they hold.
     pub fn muzzle(&self) -> Vec3 {
         let right = Vec2::from_angle(self.heading).perpendicular();
-        self.pos.at_height(1.5 - 0.5 * self.crouch) + (right * 0.12).at_height(0.0) + self.looks() * 0.35
+        self.over(1.5 - 0.5 * self.crouch) + (right * 0.12).at_height(0.0) + self.looks() * 0.35
     }
 
     /// Moves them as `input` says; the walls are the caller's.
@@ -460,28 +513,27 @@ impl Player {
         self.tilt = (self.tilt - f32::from(input.look.1) * turns.y).clamp(-1.1, 0.9);
     }
 
-    pub fn stance(&self, clock: f32) -> Stance {
+    pub fn stance(&self) -> Stance {
         let gun = self.held().gun();
         let throws = self.wind > 0 || self.threw < 22;
-        let ready = self.drawn && self.dragging.is_none() && self.climb.is_none() && self.fall == 0.0 && !throws;
-        let along = if self.speed() > 0.1 { wrapped(self.vel.angle() - self.facing) } else { 0.0 };
+        let down = self.lost || self.down.is_some() && self.kneels_with().is_none();
+        let ready = self.drawn && self.dragging.is_none() && !self.is_climbing() && self.fall == 0.0 && !down && !throws;
         let raised = if self.fired < 30 { self.aim.max(1.0 - self.fired as f32 / 30.0) } else { self.aim };
         Stance {
             heading: self.facing,
             stride: self.stride,
             speed: self.speed(),
-            along: if self.dragging.is_some() { std::f32::consts::PI } else { along },
             crouch: if self.dragging.is_some() { 0.55 } else { self.crouch.max(self.lift() * 1.5) },
             aim: if ready { raised } else { 0.0 },
             pitch: self.tilt,
             hold: if ready { gun.hold } else { Hold::Nothing },
-            fall: self.fall,
-            onto: 1.0,
-            reach: if self.doing.is_some() || self.climb.is_some() || self.winded > WINDED - 14 || self.dragging.is_some() || self.mend > 0 { 1.0 } else { 0.0 },
+            down,
+            reach: if self.doing.is_some() || self.climb.is_some_and(|climb| climb.way != Move::Mount) || self.winded > WINDED - 14 || self.dragging.is_some() || self.mend > 0 { 1.0 } else { 0.0 },
             toss: if self.wind > 0 { (self.wind as f32 / 10.0).min(1.0) } else { 1.0 - (self.threw as f32 / 22.0).min(1.0) },
             flung: if self.wind > 0 { 0.0 } else { (self.threw as f32 / 6.0).min(1.0) },
             look: wrapped(self.heading - self.facing).clamp(-1.0, 1.0) * (1.0 - self.aim),
-            clock,
+            climbs: self.is_climbing() || self.rise != 0.0,
+            grips: self.grip.map(|grip| (grip.kind, grip.gone)).or_else(|| self.climb.filter(|climb| climb.by_hands(self.z)).map(|_| (Grasp::Ledge, 0.0))),
             ..Stance::STILL
         }
     }

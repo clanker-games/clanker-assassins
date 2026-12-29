@@ -3,14 +3,17 @@
 
 use engine::prelude::*;
 
+use crate::areas::Area;
 use crate::minds::{GOES, TURNS};
 use crate::pages::{DRILL, Odds, PAGES, Way, pay_on, total};
 use crate::people::{Kind, Mind, steps};
+use crate::climbs::Grasp;
+use crate::place::Stand;
 use crate::place::Ground;
 use crate::player::{Felt, Player, Task};
-use crate::view::{bearing, camera, on_canvas, trespasses};
+use crate::view::{bearing, camera, on_canvas};
 use crate::gear::{Armor, Gear, Row};
-use crate::look::Outfit;
+use crate::letters::{HUGE, Hand, PRINTED, SAID, TITLE, foot, read};
 use crate::{Case, NAMES, Phase, World};
 
 pub const INK: Color = Color::hex(0xf0_e8_d8);
@@ -21,14 +24,13 @@ pub const GREEN: Color = Color::hex(0x7a_c8_88);
 pub const BLUE: Color = Color::hex(0x80_b8_e0);
 pub const BACK: Color = Color::rgba(10, 12, 18, 190);
 const SHADE: Color = Color::rgba(0, 0, 0, 170);
-const EDGE: Color = Color::rgba(8, 10, 16, 185);
 pub const PAPER: Color = Color::hex(0xd8_cc_b0);
 pub const PRINT: Color = Color::hex(0x2a_22_1c);
 pub const FADED: Color = Color::hex(0x7a_6c_58);
 pub const STAMP: Color = Color::hex(0x9a_2a_24);
 
-pub const BAR: HintBar =
-    HintBar { actions: World::ACTIONS, ..HintBar::new(Rect::new(0.0, 349.0, 640.0, 11.0)) };
+/// Where the bar of buttons is.
+pub const BAR: Rect = Rect::new(0.0, 346.0, 640.0, 14.0);
 
 /// Names the buttons of a frame as the window does for whoever plays: a picture made
 /// without `sim` or `play` calls it before it is drawn.
@@ -38,21 +40,16 @@ pub fn name_buttons(d: &mut DrawList, device: Device) {
 
 /// Text with a shade under it, to read over anything.
 pub fn say(d: &mut DrawList, at: Vec2, text: &str, color: Color) {
-    // Dark on every side, to be read on snow and under a lamp alike.
-    for (x, y) in [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0), (1.0, 1.0)] {
-        d.text(at + vec2(x, y), text, EDGE).tag("hud", 0);
-    }
-    d.text(at, text, color).tag("hud", 0);
+    SAID.say(d, at, text, color, "hud");
 }
 
 pub fn say_mid(d: &mut DrawList, x: f32, y: f32, text: &str, color: Color) {
-    say(d, vec2((x - text.len() as f32 * 4.0).round(), y), text, color);
+    say(d, vec2(x - SAID.wide(text) / 2.0, y), text, color);
 }
 
-pub fn say_big(d: &mut DrawList, x: f32, y: f32, text: &str, scale: u32, color: Color) {
-    let at = vec2((x - text.len() as f32 * 4.0 * scale as f32).round(), y);
-    d.text_scaled(at + vec2(scale as f32, scale as f32), text, scale, SHADE).tag("hud", 0);
-    d.text_scaled(at, text, scale, color).tag("hud", 0);
+/// A title in the middle, over the scene.
+pub fn say_big(d: &mut DrawList, x: f32, y: f32, text: &str, hand: &Hand, color: Color) {
+    hand.say(d, vec2(x - hand.wide(text) / 2.0, y), text, color, "hud");
 }
 
 /// Dollars, with commas.
@@ -70,6 +67,7 @@ pub fn dollars(much: i32) -> String {
 
 pub fn draw(world: &World, seat: usize, d: &mut DrawList) {
     match &world.phase {
+        Phase::Book { .. } if world.greets.is_some() => crate::school::welcome(world.greets.unwrap_or_default(), world.tick, d),
         Phase::Book { ready } if world.training.is_some() => crate::school::list(world, seat, *ready, d),
         Phase::Book { ready } => book(world, seat, *ready, d),
         Phase::On => {
@@ -88,8 +86,14 @@ pub fn draw(world: &World, seat: usize, d: &mut DrawList) {
     }
     if world.plans[seat] >= crate::plan::HELD && !matches!(world.phase, Phase::Over { .. }) {
         crate::plan::draw(world, seat, d);
+        if let Some(player) = world.player(seat).filter(|player| world.phase == Phase::On && player.is_up()) {
+            foot(d, BAR, &other_buttons(player));
+        }
     }
 }
+
+/// How wide a line on the sheet at the left may be.
+pub const ROOM: f32 = 222.0;
 
 /// A sheet of the book, at the left of the picture.
 pub fn sheet(d: &mut DrawList, tall: f32) {
@@ -103,22 +107,22 @@ fn book(world: &World, seat: usize, ready: [bool; 2], d: &mut DrawList) {
     sheet(d, 281.0);
     let mut y = 32.0;
     let mut line = |d: &mut DrawList, x: f32, text: &str, color: Color, more: f32| {
-        d.text(vec2(x, y), text, color).tag("hud", 0);
+        PRINTED.print(d, vec2(x, y), text, color, "hud");
         y += more;
     };
     line(d, 28.0, "THE LEDGER", FADED, 14.0);
     let number = format!("PAGE {} OF {}", usize::from(world.page) % PAGES.len() + 1, PAGES.len());
     let at_page = world.rows[seat] == Row::Page;
-    let from = 252.0 - number.len() as f32 * 8.0;
+    let from = 243.0 - PRINTED.wide(&number);
     if at_page {
-        d.rect(Rect::new(from - 13.0, 29.0, number.len() as f32 * 8.0 + 21.0, 13.0), Color::hex(0xc0_b0_8c)).tag("hud", 0);
-        d.text(vec2(from - 11.0, 32.0), "<", STAMP).tag("hud", 0);
-        d.text(vec2(251.0, 32.0), ">", STAMP).tag("hud", 0);
+        d.rect(Rect::new(from - 13.0, 29.0, PRINTED.wide(&number) + 26.0, 13.0), Color::hex(0xc0_b0_8c)).tag("hud", 0);
+        PRINTED.print(d, vec2(from - 11.0, 32.0), "<", STAMP, "hud");
+        PRINTED.print(d, vec2(247.0, 32.0), ">", STAMP, "hud");
     }
-    d.text(vec2(from, 32.0), number, if at_page { STAMP } else { FADED }).tag("hud", 0);
-    d.text_scaled(vec2(28.0, 46.0), page.name, 2, PRINT).tag("hud", 0);
+    PRINTED.print(d, vec2(from, 32.0), number, if at_page { STAMP } else { FADED }, "hud");
+    TITLE.print(d, vec2(28.0, 46.0), page.name, PRINT, "hud");
     let line = |d: &mut DrawList, at: f32, text: &str, color: Color| {
-        d.text(vec2(28.0, at), text, color).tag("hud", 0);
+        PRINTED.print(d, vec2(28.0, at), text, color, "hud");
     };
     let kind = match page.way {
         Way::Quiet => "QUIET",
@@ -126,43 +130,47 @@ fn book(world: &World, seat: usize, ready: [bool; 2], d: &mut DrawList) {
     };
     line(d, 70.0, &format!("{kind}   {}", page.mark), STAMP);
     // The words of the page, broken where they fit.
-    let mut at = 86.0;
-    for text in wrap(page.hour, 27).into_iter().chain([String::new()]).chain(wrap(&page.asks.join(" "), 27)) {
-        line(d, at, &text, PRINT);
-        at += 10.0;
+    let mut at = 87.0;
+    for (words, color, more) in [(page.hour.to_string(), PRINT, 5.0), (page.asks.join(" "), PRINT, 7.0)] {
+        for text in PRINTED.wrap(&words, ROOM) {
+            line(d, at, &text, color);
+            at += PRINTED.pitch;
+        }
+        at += more;
     }
-    line(d, at + 6.0, "WORD IS", FADED);
-    at += 17.0;
-    for text in wrap(page.word, 27) {
+    line(d, at, "WORD IS", FADED);
+    at += 14.0;
+    for text in PRINTED.wrap(page.word, ROOM) {
         line(d, at, &text, FADED);
-        at += 10.0;
+        at += PRINTED.pitch;
     }
     let best = crate::pages::Tally::best(page);
     let at_odds = world.rows[seat] == Row::Odds;
     if at_odds {
         d.rect(Rect::new(25.0, 273.0, 64.0, 13.0), Color::hex(0xc0_b0_8c)).tag("hud", 0);
-        d.text(vec2(27.0, 276.0), "<", STAMP).tag("hud", 0);
-        d.text(vec2(80.0, 276.0), ">", STAMP).tag("hud", 0);
+        PRINTED.print(d, vec2(27.0, 276.0), "<", STAMP, "hud");
+        PRINTED.print(d, vec2(80.0, 276.0), ">", STAMP, "hud");
     }
-    d.text(vec2(41.0, 276.0), world.odds.name(), if at_odds { STAMP } else { PRINT }).tag("hud", 0);
-    d.text(vec2(96.0, 276.0), format!("odds, to {}", dollars(total(&pay_on(page, &best, world.odds)))), PRINT).tag("hud", 0);
+    PRINTED.print(d, vec2(41.0, 276.0), world.odds.name(), if at_odds { STAMP } else { PRINT }, "hud");
+    PRINTED.print(d, vec2(96.0, 276.0), format!("odds, to {}", dollars(total(&pay_on(page, &best, world.odds)))), PRINT, "hud");
     let paid = world.best[usize::from(world.page) % PAGES.len()];
     if paid > 0 {
-        d.text(vec2(41.0, 289.0), format!("Your best: {}", dollars(paid)), STAMP).tag("hud", 0);
+        PRINTED.print(d, vec2(41.0, 289.0), format!("Your best: {}", dollars(paid)), STAMP, "hud");
     }
     crate::school::pointer(world, d);
     both(world, seat, ready, d);
     crate::panel::kit(world, seat, d);
     let theirs = world.rows[seat] == Row::Mate && world.mate.is_some();
     let hints = vec![
+        Hint::key("{use}", "training"),
         Hint::key("^v", "choose"),
         Hint::key("<>", if at_page { "turn the page" } else { "change it" }),
         Hint::key("{swap}", if theirs { "Sable's kit" } else { "outfit" }),
         Hint::key("{reload}", if theirs { "Sable's color" } else if world.rows[seat] == Row::Mouse { "up is down" } else { "color" }),
-        Hint::key("{plan}", "the plan"),
+        Hint::key("hold {plan|reload}", "the plan"),
         Hint::key(buttons::A, if ready[seat] { "wait" } else { "ready" }),
     ];
-    BAR.draw(&BAR.fit(hints), d);
+    foot(d, BAR, &hints);
 }
 
 /// Who is there, under their feet, and whether they are ready.
@@ -193,33 +201,6 @@ pub fn both(world: &World, seat: usize, ready: [bool; 2], d: &mut DrawList) {
             say_mid(d, x, 328.0, what, color);
         }
     }
-}
-
-/// `text` in lines of at most `wide` letters.
-pub fn wrap(text: &str, wide: usize) -> Vec<String> {
-    wrap_by(text, wide, &|line| line.len())
-}
-
-/// `text` in lines of at most `wide` letters, its marks as long as the names they show.
-pub fn wrap_marks(text: &str, wide: usize) -> Vec<String> {
-    let names = buttons::Names::begin(World::ACTIONS, Device::Keyboard);
-    wrap_by(text, wide, &|line| names.shown_len(line))
-}
-
-fn wrap_by(text: &str, wide: usize, long: &dyn Fn(&str) -> usize) -> Vec<String> {
-    let mut lines = vec![String::new()];
-    for word in text.split_whitespace() {
-        let last = lines.last_mut().expect("there is always a line");
-        if !last.is_empty() && long(last) + 1 + long(word) > wide {
-            lines.push(word.to_string());
-        } else {
-            if !last.is_empty() {
-                last.push(' ');
-            }
-            last.push_str(word);
-        }
-    }
-    lines
 }
 
 /// What would have helped, for a page that came to nothing: what fits most, and at most
@@ -269,46 +250,58 @@ pub fn next_time(world: &World, why: &str) -> Vec<&'static str> {
 fn over(world: &World, why: Option<&str>, paid: i32, d: &mut DrawList) {
     let page = world.page();
     sheet(d, 226.0);
-    d.text(vec2(28.0, 32.0), page.name, FADED).tag("hud", 0);
+    PRINTED.print(d, vec2(28.0, 32.0), page.name, FADED, "hud");
     let title = if why.is_some() { "VOID" } else { "FILLED" };
-    d.text_scaled(vec2(28.0, 46.0), title, 3, if why.is_some() { STAMP } else { PRINT }).tag("hud", 0);
+    HUGE.print(d, vec2(28.0, 46.0), title, if why.is_some() { STAMP } else { PRINT }, "hud");
     let mut y = 80.0;
     if let Some(why) = why {
-        for text in wrap(why, 27) {
-            d.text(vec2(28.0, y), text, PRINT).tag("hud", 0);
-            y += 10.0;
+        for text in PRINTED.wrap(why, ROOM) {
+            PRINTED.print(d, vec2(28.0, y), text, PRINT, "hud");
+            y += PRINTED.pitch;
         }
-        y += 8.0;
+        y += 7.0;
         let told = next_time(world, why);
         if !told.is_empty() {
-            d.text(vec2(28.0, y), "NEXT TIME", FADED).tag("hud", 0);
+            PRINTED.print(d, vec2(28.0, y), "NEXT TIME", FADED, "hud");
         }
+        y += 14.0;
         for told in told {
-            for text in wrap(told, 27) {
-                y += 11.0;
-                d.text(vec2(28.0, y), text, PRINT).tag("hud", 0);
+            for text in PRINTED.wrap(told, ROOM) {
+                PRINTED.print(d, vec2(28.0, y), text, PRINT, "hud");
+                y += PRINTED.pitch;
             }
             y += 5.0;
         }
     } else {
         for (what, much) in pay_on(page, &world.tally, world.odds) {
-            d.text(vec2(28.0, y), what, if much == 0 { FADED } else { PRINT }).tag("hud", 0);
-            d.text(vec2(28.0, y + 10.0), dollars(much), STAMP).tag("hud", 0);
-            y += 22.0;
+            PRINTED.print(d, vec2(28.0, y), what, if much == 0 { FADED } else { PRINT }, "hud");
+            let much = dollars(much);
+            PRINTED.print(d, vec2(28.0 + ROOM - PRINTED.wide(&much), y), much, STAMP, "hud");
+            y += 15.0;
         }
     }
     let seconds = world.tally.steps / 60;
-    d.text(vec2(28.0, 214.0), format!("In {}:{:02}", seconds / 60, seconds % 60), FADED).tag("hud", 0);
-    d.text_scaled(vec2(28.0, 226.0), dollars(paid), 2, PRINT).tag("hud", 0);
-    BAR.draw(&BAR.fit(vec![Hint::key(buttons::A, "back to the book"), Hint::key("{reload}", "the same page again")]), d);
+    PRINTED.print(d, vec2(28.0, 211.0), format!("In {}:{:02}", seconds / 60, seconds % 60), FADED, "hud");
+    TITLE.print(d, vec2(28.0, 226.0), dollars(paid), PRINT, "hud");
+    foot(d, BAR, &[Hint::key(buttons::A, "back to the book"), Hint::key("{reload}", "the same page again"), Hint::key("{use}", "training")]);
 }
 
 fn on(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
     let camera = camera(world, seat);
     hurt(player, d);
-    marks(world, seat, player, &camera, d);
+    // The names in the scene keep off what is written over it, so that is looked at first.
+    let mut over = DrawList::new();
+    told(world, seat, player, &camera, &mut over);
+    let mut taken: Vec<Rect> = ["hud", "area", "mark"].into_iter().flat_map(|tag| read(&over, tag)).map(|line| Rect::new(line.on.x - 1.0, line.on.y - 0.5, line.on.w + 2.0, line.on.h + 1.0)).collect();
+    taken.extend(crate::school::card_on(world));
+    marks(world, seat, player, &camera, taken, d);
+    told(world, seat, player, &camera, d);
+}
+
+/// All that is written over the scene and is not the name of anything in it.
+fn told(world: &World, seat: usize, player: &Player, camera: &Camera3, d: &mut DrawList) {
     if player.lost {
-        say_big(d, 320.0, 64.0, "OUT OF IT", 2, RED);
+        say_big(d, 320.0, 64.0, "OUT OF IT", &TITLE, RED);
         if let Some((other, _)) = world.left().next() {
             say_mid(d, 320.0, 86.0, &format!("You see what {} sees", NAMES[other]), INK);
         }
@@ -318,7 +311,7 @@ fn on(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
     if let Some(left) = player.down {
         // Out of the way of what they still shoot at.
         let high = if !player.fights_on() { 120.0 } else if world.training.is_some() { 92.0 } else { 64.0 };
-        say_big(d, 320.0, high, "DOWN", 3, RED);
+        say_big(d, 320.0, high, "DOWN", &HUGE, RED);
         let alone = world.left().count() == 1;
         let what = if alone { "getting up".to_string() } else { format!("{} can bring you back", NAMES[1 - seat]) };
         say_mid(d, 320.0, high + 28.0, &format!("{what}: {}", left / 60 + 1), INK);
@@ -326,7 +319,7 @@ fn on(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
             sights(player, d);
             let arm = player.held();
             say_mid(d, 320.0, 226.0, &format!("You can still crawl and shoot: {} {}/{}", arm.gun().name, arm.clip, arm.spare), INK);
-            BAR.draw(&BAR.fit(vec![Hint::key("{aim}", "aim"), Hint::key("{fire}", "fire"), Hint::key("{reload}", "reload")]), d);
+            foot(d, BAR, &[Hint::key("{aim}", "aim"), Hint::key("{fire}", "fire"), Hint::key("{reload}", "reload")]);
         }
         asked(world, player, d);
         return;
@@ -336,18 +329,23 @@ fn on(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
     if let Some(sure) = world.lined(seat) {
         // The line is on them.
         let color = if sure > 0.35 && (world.tick / 6).is_multiple_of(2) { INK } else { RED };
-        say_mid(d, 320.0, 96.0, "MOVE: a marksman has you", color);
+        say_mid(d, 320.0, 96.0, "MOVE: a sniper has you", color);
         bar(d, Rect::new(280.0, 107.0, 80.0, 3.0), sure, RED);
     }
     eyes(world, seat, player, d);
     asked(world, player, d);
-    gauges(world, player, d);
-    crate::panel::belt(world, seat, player, d);
-    crate::panel::marks(world, &camera, d);
-    crate::panel::throw(world, seat, player, &camera, d);
+    gauges(world, seat, player, d);
+    // The plan is over most of it, and its foot is written where the belt and the sign are.
+    let clear = world.plans[seat] < crate::plan::HELD;
+    if clear {
+        crate::areas::draw(world, seat, player, d);
+        crate::panel::belt(world, seat, player, d);
+    }
+    crate::panel::marks(world, camera, d);
+    crate::panel::throw(world, seat, player, camera, d);
     hand(world, seat, player, d);
-    if let Some(line) = crate::lessons::line(world, seat).filter(|_| world.training.is_none()) {
-        let wide = buttons::Names::begin(World::ACTIONS, Device::Keyboard).shown_len(&line) as f32 * 8.0;
+    if let Some(line) = crate::lessons::line(world, seat).filter(|_| world.training.is_none() && clear) {
+        let wide = SAID.wide(&line);
         d.rect(Rect::new((316.0 - wide / 2.0).round(), 263.0, wide + 8.0, 13.0), BACK).tag("hud", 0);
         say(d, vec2((320.0 - wide / 2.0).round(), 266.0), &line, GREEN);
     }
@@ -359,29 +357,32 @@ fn on(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
         say_mid(d, 320.0, 150.0, if world.training.is_some() { "Back to the list" } else { "Letting it go" }, INK);
         bar(d, Rect::new(280.0, 162.0, 80.0, 3.0), f32::from(world.quits) / f32::from(crate::QUITS), RED);
     }
+    // The bar is for what holds a moment alone. The guns and the gear have their
+    // buttons beside them, and the others are under the plan.
     let mut hints = Vec::new();
     if world.training.is_some() {
-        hints.push(Hint::key("{start}", "hold: leave"));
+        hints.push(Hint::key("hold {start}", "to leave"));
     }
     if player.dragging.is_some() {
         hints.push(Hint::key("{use}", "let go"));
     } else if player.wind > 0 {
         hints.push(Hint::key("{gear}", "let go to throw"));
         hints.push(Hint::key("{aim}", "put it back"));
-    } else {
-        let gear = player.belt[usize::from(player.pick) % 3].gear;
-        hints.push(Hint::key("{aim}", "aim"));
-        hints.push(Hint::key("{fire}", "fire"));
-        hints.push(Hint::key("{gear}", if gear.is_thrown() { "throw" } else { "use" }));
-        hints.push(Hint::key(buttons::A, "what helps"));
-        hints.push(Hint::key("{draw}", if player.drawn { "put it away" } else { "draw" }));
-        hints.push(Hint::key("{crouch}", "crouch"));
-        hints.push(Hint::key("{run}", "run"));
-        if player.arms.len() > 1 {
-            hints.push(Hint::key("{swap}", "other gun"));
-        }
     }
-    BAR.draw(&BAR.fit(hints), d);
+    foot(d, BAR, &hints);
+}
+
+/// The buttons that have no place of their own on the screen, under the plan while one
+/// holds it up.
+fn other_buttons(player: &Player) -> Vec<Hint> {
+    vec![
+        Hint::key("{aim}", "aim"),
+        Hint::key("{reload}", "reload"),
+        Hint::key("{crouch}", "crouch"),
+        Hint::key("{run}", "run"),
+        Hint::key(buttons::A, "what helps"),
+        Hint::key("{draw}", if player.drawn { "put it away" } else { "draw" }),
+    ]
 }
 
 /// White, for one who faced a flash.
@@ -520,23 +521,46 @@ fn eyes(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
     }
 }
 
+/// How high a line of names is, its shade and its tails with it.
+pub const NAME: f32 = 12.8;
+
+/// Where `on` goes to cover nothing of `taken`: as little over it or under it as will do,
+/// over it where that is much the same. Where it is if there is no room at all.
+pub fn free(on: Rect, taken: &[Rect]) -> Rect {
+    let go = |up: bool| {
+        let mut to = on;
+        while let Some(other) = taken.iter().find(|other| other.overlaps(to)) {
+            to.y = if up { other.y - to.h - 0.1 } else { other.bottom() + 0.1 };
+            if to.y < 2.0 || to.bottom() > BAR.y {
+                return None;
+            }
+        }
+        Some(to)
+    };
+    match (go(true), go(false)) {
+        (Some(up), Some(down)) if on.y - up.y <= down.y - on.y + 8.0 => up,
+        (_, Some(down)) => down,
+        (up, None) => up.unwrap_or(on),
+    }
+}
+
 /// Marks that show through walls: the other of the two, whom both know of, the way
-/// out and what is asked.
-fn marks(world: &World, seat: usize, player: &Player, camera: &Camera3, d: &mut DrawList) {
+/// out and what is asked. `written` is what is there already, which none of them covers.
+fn marks(world: &World, seat: usize, player: &Player, camera: &Camera3, mut written: Vec<Rect>, d: &mut DrawList) {
     let far = |at: Vec2| format!("{}m", at.distance(player.pos).round());
-    // What is written so far, so that no name is written over another.
-    let mut written: Vec<Rect> = Vec::new();
     // What people say, over their heads.
     for (k, words, color) in world.heard(seat) {
         let person = &world.people[k];
-        let Some(on) = on_canvas(camera, person.pos.at_height(person.tall() + 0.32)).filter(|on| (0.0..640.0).contains(&on.x) && on.y > 60.0) else {
+        let Some(on) = on_canvas(camera, person.over(person.tall() + 0.32)).filter(|on| (0.0..640.0).contains(&on.x) && on.y > 60.0) else {
             continue;
         };
-        let wide = words.len() as f32 * 8.0;
-        let line = Rect::new((on.x - wide / 2.0).min(636.0 - wide).max(4.0).round(), (on.y - 9.0).min(300.0).round(), wide, 8.0);
-        if !written.iter().any(|other| other.overlaps(line)) {
-            written.push(line);
-            say(d, vec2(line.x, line.y), words, color);
+        let wide = SAID.wide(words);
+        let line = Rect::new((on.x - wide / 2.0).min(636.0 - wide).max(4.0).round(), (on.y - 10.0).min(300.0).round(), wide, NAME);
+        let to = free(line, &written);
+        // Too far from their mouth it is no one's.
+        if (to.y - line.y).abs() < 2.0 * NAME && !written.iter().any(|other| other.overlaps(to)) {
+            written.push(to);
+            SAID.say(d, vec2(to.x, to.y + 1.0), words, color, "mark");
         }
     }
     let mut pin = |at: Vec3, text: &str, color: Color, small: bool| {
@@ -548,32 +572,29 @@ fn marks(world: &World, seat: usize, player: &Player, camera: &Camera3, d: &mut 
             vec2(320.0 + out.x * 270.0, 180.0 + out.y * 130.0)
         });
         let s = if small { 2.0 } else { 3.5 };
+        // One with a name is seen beside what is written, not under it.
+        let on = if text.is_empty() { on } else { free(Rect::new(on.x - s, on.y - s, s * 2.0, s * 2.0), &written).center() };
         d.triangle(on + vec2(-s, 0.0), on + vec2(0.0, -s), on + vec2(s, 0.0), color).tag("mark", 0);
         d.triangle(on + vec2(-s, 0.0), on + vec2(s, 0.0), on + vec2(0.0, s), color).tag("mark", 0);
         if !text.is_empty() {
-            let wide = text.len() as f32 * 8.0;
+            let wide = SAID.wide(text);
             // A long name near a side stays on the screen.
             let x = (on.x - wide / 2.0).min(638.0 - wide).max(2.0);
-            let mut line = Rect::new(x, on.y - 13.0, wide, 8.0);
-            while let Some(other) = written.iter().find(|other| {
-                line.x < other.right() && other.x < line.right() && line.y < other.bottom() + 1.0 && other.y < line.bottom() + 1.0
-            }) {
-                line.y = other.y - 10.0;
-            }
+            let line = free(Rect::new(x, on.y - 14.0, wide, NAME), &written);
             written.push(line);
-            say(d, vec2(line.x, line.y), text, color);
+            SAID.say(d, vec2(line.x, line.y + 1.0), text, color, "mark");
         }
     };
     // Not the name of one who stands beside them.
     let says = world.mate_says();
-    let apart = |them: &Player| them.down.is_some() || says.is_some() || them.pos.distance(player.pos) > 2.5;
+    let apart = |them: &Player| them.down.is_some() || says.is_some() || them.at().far(player.at()) > 2.5;
     for (other, them) in world.left().filter(|(other, them)| *other != seat && apart(them)) {
         let (text, color) = match them.down {
             Some(left) => (format!("{} DOWN {}", NAMES[other], left / 60 + 1), RED),
             None if says.is_some() => (format!("{}: {}", NAMES[other], says.unwrap_or_default()), world.looks[other].paint.color()),
             None => (format!("{} {}", NAMES[other], far(them.pos)), world.looks[other].paint.color()),
         };
-        pin(them.pos.at_height(them.tall() + 0.35), &text, color, false);
+        pin(them.over(them.tall() + 0.35), &text, color, false);
     }
     for (by, ping) in world.pings.iter().enumerate().filter_map(|(by, ping)| ping.as_ref().map(|ping| (by, ping))) {
         // Loud for a moment, then only there.
@@ -584,26 +605,26 @@ fn marks(world: &World, seat: usize, player: &Player, camera: &Camera3, d: &mut 
     let pointed = |k: usize| world.pings.iter().flatten().any(|ping| ping.person == Some(k as u8));
     for (k, person) in world.people.iter().enumerate().filter(|(k, person)| person.is_up() && person.marked > 0 && !pointed(*k)) {
         if person.kind == Kind::Mark {
-            pin(person.pos.at_height(2.1), &format!("{} {}", world.mark_name(k), far(person.pos)), RED, false);
+            pin(person.over(2.1), &format!("{} {}", world.mark_name(k), far(person.pos)), RED, false);
         } else {
             let color = if person.kind.is_armed() { AMBER } else { INK };
-            pin(person.pos.at_height(2.0), "", color, true);
+            pin(person.over(2.0), "", color, true);
         }
     }
     for trap in crate::traps::Trap::ALL.into_iter().filter(|trap| world.training.is_none() && world.knows_of(seat, *trap)) {
-        if let Some(at) = trap.at(&world.ground().spots) {
-            pin(at.at_height(1.5), trap.name(), DIM, true);
+        if let Some(at) = trap.on(&world.ground().spots) {
+            pin(at + vec3(0.0, 0.0, 1.5), trap.name(), DIM, true);
         }
     }
     if let Some(man) = world.marksman.as_ref().filter(|man| man.is_up() && man.seat.is_some()) {
         let nest = world.ground().spots.nests[usize::from(man.nest)];
-        pin(nest + vec3(0.0, 0.0, 2.1), &format!("marksman {}", far(nest.ground())), RED, false);
+        pin(nest + vec3(0.0, 0.0, 2.1), &format!("sniper {}", far(nest.ground())), RED, false);
     }
     let page = world.page();
     let sleeps = page.alive && world.training.is_none() && world.people.first().is_some_and(|mark| mark.sleeps());
     if sleeps && !world.tally.mark && player.dragging != Some(0) {
-        let at = world.people[0].pos;
-        pin(at.at_height(0.8), &format!("{} {}", page.mark, far(at)), GREEN, false);
+        let lies = &world.people[0];
+        pin(lies.over(0.8), &format!("{} {}", page.mark, far(lies.pos)), GREEN, false);
     }
     for (_, papers, fire) in world.papers().filter(|(_, _, fire)| !fire.is_ash()) {
         // How far one that burns has got, and how far off one is that does not.
@@ -612,28 +633,26 @@ fn marks(world: &World, seat: usize, player: &Player, camera: &Camera3, d: &mut 
         pin(papers.at + vec3(0.0, 0.0, 0.9), &text, color, false);
     }
     if world.training.is_some() {
-        // What the card asks for, and nothing beside it.
-        if let Some(at) = world.points() {
-            pin(at, &far(at.ground()), GREEN, false);
-        }
+        // What the card asks for, over all that is written here, and nothing beside it.
+        crate::school::arrow(world, player, camera, &written, d);
     } else if world.done() || sleeps {
         let out = page.exit.center();
-        if !page.exit.contains(player.pos) {
-            pin(out.at_height(1.2), &format!("{} {}", page.exit_name, far(out)), GREEN, false);
+        if !world.is_out(player) {
+            pin(out.at_height(page.exit_up + 1.2), &format!("{} {}", page.exit_name, far(out)), GREEN, false);
         }
     } else if page.way == Way::Loud {
-        let safe = world.ground().spots.safe;
+        let safe = world.safe();
         if world.cases.contains(&Case::InSafe) {
-            pin(safe.at_height(1.7), &format!("safe {}", far(safe)), GREEN, false);
+            pin(safe + vec3(0.0, 0.0, 1.7), &format!("safe {}", far(safe.ground())), GREEN, false);
         }
         for case in &world.cases {
             if let Case::Floor { at } = case {
-                pin(at.at_height(0.6), &format!("{} {}", page.loot.name, far(*at)), GREEN, false);
+                pin(*at + vec3(0.0, 0.0, 0.6), &format!("{} {}", page.loot.name, far(at.ground())), GREEN, false);
             }
         }
         if page.loot.count > 1 && world.carries(seat).is_some() {
             let out = page.exit.center();
-            pin(out.at_height(1.2), &format!("{} {}", page.exit_name, far(out)), GREEN, false);
+            pin(out.at_height(page.exit_up + 1.2), &format!("{} {}", page.exit_name, far(out)), GREEN, false);
         }
     }
 }
@@ -744,31 +763,16 @@ fn asked(world: &World, player: &Player, d: &mut DrawList) {
     }
     if world.leaving > 0 {
         say_mid(d, 320.0, 60.0, "GOING", GREEN);
-    } else if world.done() && player.is_up() && crate::within(page.exit, player.pos) {
+    } else if world.done() && player.is_up() && world.is_out(player) {
         let what = if world.rides_in().is_some_and(|left| left > 0) { "Hold here until it is down" } else { "Waiting for the other" };
         say_mid(d, 320.0, 60.0, what, INK);
     }
 }
 
-fn gauges(world: &World, player: &Player, d: &mut DrawList) {
-    // Where they are, and whether they may be.
-    let here = world.ground().room(player.pos).name();
-    let shut = trespasses(world, player);
-    say(d, vec2(10.0, 312.0), here, if shut { AMBER } else { DIM });
-    let after = 10.0 + here.len() as f32 * 8.0 + 8.0;
-    let passes = match player.wears {
-        Some(Outfit::Guard) => "you pass for a guard",
-        Some(Outfit::Staff) => "you pass for staff",
-        Some(Outfit::Docker) => "you pass for a docker",
-        _ => "",
-    };
-    if !passes.is_empty() && !player.wanted && !shut {
-        say(d, vec2(after, 312.0), passes, GREEN);
-    } else if shut && !player.wanted {
-        say(d, vec2(10.0 + here.len() as f32 * 8.0 + 8.0, 312.0), if player.wears.is_some() { "- not for staff" } else { "- no guests" }, AMBER);
-    } else if player.wanted {
-        say(d, vec2(10.0 + here.len() as f32 * 8.0 + 8.0, 312.0), "- they know you", RED);
-    }
+fn gauges(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
+    // Where they are. Whether they may be is on the sign at the top.
+    let area = world.area(seat).unwrap_or_default();
+    say(d, vec2(10.0, 312.0), world.ground().room(player.at()).name(), if area == Area::Open { DIM } else { INK });
     bar(d, Rect::new(10.0, 326.0, 110.0, 5.0), player.health / 100.0, if player.health < 35.0 { RED } else { INK });
     let armor = player.kit.armor.holds();
     if armor > 0.0 {
@@ -787,10 +791,18 @@ fn hand(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
     {
         let whose = if world.people[person as usize].kind == Kind::Clerk { "staff" } else { "the guard's" };
         let text = format!("hold {{swap}}  put on {whose} clothes");
-        let shown = buttons::Names::begin(World::ACTIONS, Device::Keyboard).shown_len(&text);
-        say(d, vec2((320.0 - shown as f32 * 4.0).round(), 238.0), &text, INK);
+        say_mid(d, 320.0, 240.0, &text, INK);
     }
     let Some(task) = task else {
+        if let Some(grip) = player.grip.filter(|_| player.doing.is_none()) {
+            let text = match grip.kind {
+                Grasp::Rope => "",
+                _ if world.ground().is_void(player.pos) => "",
+                _ => "{crouch}  let go",
+            };
+            let shown = buttons::Names::begin(World::ACTIONS, Device::Keyboard).shown_len(text);
+            say(d, vec2((320.0 - shown as f32 * 4.0).round(), 226.0), text, DIM);
+        }
         return;
     };
     let person = |id: u8| {
@@ -822,6 +834,21 @@ fn hand(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
         Task::Pour => "pour it in the glass".to_string(),
         Task::Winch => "let it down".to_string(),
         Task::Fuses => "put out the lights".to_string(),
+        Task::Vault => "climb over".to_string(),
+        Task::Mount => "climb up".to_string(),
+        Task::Lower => "climb down".to_string(),
+        Task::Grasp { line } => {
+            let line = &world.ground().lines[usize::from(line)];
+            let down = line.kind != Grasp::Rope && line.head.is_some_and(|head| head.z < player.z + 0.5) || line.is_ledge() && line.from.z < player.z + 0.9;
+            match line.kind {
+                Grasp::Rope => "slide down the rope".to_string(),
+                kind if down => format!("climb down {} {}", if line.is_ledge() { "to the" } else { "the" }, kind.name()),
+                Grasp::Ledge => "hang on the ledge".to_string(),
+                kind => format!("climb the {}", kind.name()),
+            }
+        }
+        Task::Leap { person: id } => format!("drop on {}", person(id)),
+        Task::Pull { person: id } => format!("pull {} over", person(id)),
         Task::Push { person: id } if !matches!(world.page().ground, Ground::Pier) => format!("push {} over the edge", person(id)),
         Task::Push { person: id } => format!("push {} in the sea", person(id)),
         Task::Finish { person: id } => format!("kill {}", person(id)),
@@ -830,8 +857,7 @@ fn hand(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
     };
     let hold = if matches!(task, Task::Dress { .. }) { "{swap}" } else { "{use}" };
     let text = format!("hold {hold}  {what}");
-    let shown = buttons::Names::begin(World::ACTIONS, Device::Keyboard).shown_len(&text);
-    say(d, vec2((320.0 - shown as f32 * 4.0).round(), 226.0), &text, INK);
+    say_mid(d, 320.0, 226.0, &text, INK);
     if let Some(doing) = player.doing {
         bar(d, Rect::new(280.0, 240.0, 80.0, 4.0), doing.held as f32 / world.takes(seat, doing.task) as f32, AMBER);
     }

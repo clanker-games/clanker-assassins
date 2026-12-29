@@ -6,7 +6,7 @@ use assassins::look::Outfit;
 use assassins::pages::{PAGES, Way};
 use assassins::people::{Kind, Mind, steps};
 use assassins::pier::{BOAT, CRANE, GANGWAY, LOAD_AT, RAIL, SAFE};
-use assassins::place::{Ground, Room, place};
+use assassins::place::{Ground, Room, Stand, place};
 use assassins::player::Task;
 use assassins::traps::Lamp;
 use assassins::{AIM, CROUCH, Case, DRAW, Event, FIRE, GEAR, Phase, RELOAD, RUN, SLOTS, SWAP, Tuning, USE, World};
@@ -20,7 +20,7 @@ const NORTH: f32 = -SOUTH;
 /// A page begun with the first of the two at `at` and the other where they came
 /// in, and no one there but the mark.
 fn alone(page: u8, at: Vec2, heading: f32) -> World {
-    let mut world = World::new(3, Tuning { page, begin: true, ..Tuning::default() });
+    let mut world = World::new(3, Tuning { page, begin: true, ..Tuning::at_the_book() });
     // The second is there once a hand is on their side of it.
     world.step_players(&[Input::NONE, Input { look: (1, 0), ..Input::NONE }], &mut Vec::new());
     world.people.truncate(1);
@@ -44,14 +44,16 @@ fn everyone_on_every_page_has_room_to_stand_and_ways_to_go() {
     for page in &PAGES {
         let ground = place(page.ground);
         let start = page.starts[0].0;
-        let reach = |to: Vec2, who: &str| {
+        let reach_up = |to: Vec3, who: &str| {
             assert!(ground.fits(to, 0.12), "{}: {who} stands in something at {to:?}", page.name);
-            let way = ground.way(start, to, None);
-            assert!(way.last().is_some_and(|end| end.distance(to) < 0.6), "{}: no way to {who} at {to:?}", page.name);
+            assert!((ground.floor(to) - to.z).abs() < 0.3, "{}: {who} stands on nothing at {to:?}", page.name);
+            let way = ground.way_up(start.at_height(0.0), to, None, &[]);
+            assert!(way.last().is_some_and(|end| end.far(to) < 0.6), "{}: no way to {who} at {to:?}", page.name);
         };
+        let reach = |to: Vec2, who: &str| reach_up(to.at_height(0.0), who);
         for role in page.roles.iter().chain([&page.extra]) {
             for stop in role.round {
-                reach(stop.at, &format!("{:?}", role.look));
+                reach_up(stop.on(), &format!("{:?} {}", role.kind, role.look));
             }
         }
         let exit = page.exit;
@@ -116,7 +118,7 @@ fn a_load_comes_down_on_a_loud_page_too_and_one_in_a_dockers_clothes_may_let_it(
 
     // At the quiet page a suit has no business by the crane, and a docker has.
     let notice = |wears: Option<Outfit>| {
-        let mut world = World::new(3, Tuning { page: FERRY, begin: true, ..Tuning::default() });
+        let mut world = World::new(3, Tuning { page: FERRY, begin: true, ..Tuning::at_the_book() });
         world.people.retain(|person| person.kind == Kind::Guard && person.minds.is_none() || person.kind == Kind::Mark);
         world.people.truncate(2);
         world.people[0].pos = vec2(10.0, 32.0);
@@ -185,7 +187,7 @@ fn a_rock_that_falls_in_the_sea_is_gone_and_is_heard() {
 /// The book turns through pages at two places, and what stands behind it turns too.
 #[test]
 fn the_book_shows_the_place_of_the_page_it_is_open_at() {
-    let mut world = World::new(1, Tuning::default());
+    let mut world = World::new(1, Tuning::at_the_book());
     for _ in 0..PAGES.len() + 1 {
         let ground = world.ground();
         assert_eq!((world.leaves.len(), world.panes.len()), (ground.leaves().len(), ground.panes.len()));
@@ -204,7 +206,7 @@ fn the_book_shows_the_place_of_the_page_it_is_open_at() {
 #[test]
 fn an_undisturbed_morning_goes_by_and_the_ferry_sails() {
     for seed in 1..=4 {
-        let mut world = World::new(seed, Tuning { page: FERRY, begin: true, ..Tuning::default() });
+        let mut world = World::new(seed, Tuning { page: FERRY, begin: true, ..Tuning::at_the_book() });
         for player in world.players.iter_mut().flatten() {
             player.pos = vec2(3.0, 1.6);
             player.arms = vec![Arm::new(0)];
@@ -244,7 +246,7 @@ fn nothing_that_two_can_press_breaks_a_page() {
             scope.spawn(move || {
                 for seed in 1..=24u64 {
                     let mut rng = Rng::new(seed * 77);
-                    let mut world = World::new(seed, Tuning { page, begin: true, ..Tuning::default() });
+                    let mut world = World::new(seed, Tuning { page, begin: true, ..Tuning::at_the_book() });
                     let mut held = [Input::NONE; 2];
                     for step in 0..1500 {
                         for input in &mut held {
@@ -274,7 +276,7 @@ fn nothing_that_two_can_press_breaks_a_page() {
 #[test]
 fn who_is_left_of_two_hears_of_it_and_runs() {
     let begin = || {
-        let mut world = World::new(3, Tuning { page: 4, begin: true, ..Tuning::default() });
+        let mut world = World::new(3, Tuning { page: 4, begin: true, ..Tuning::at_the_book() });
         world.step_players(&[Input::NONE, Input { look: (1, 0), ..Input::NONE }], &mut Vec::new());
         world.people.truncate(2);
         for person in &mut world.people {
@@ -375,7 +377,7 @@ fn nothing_is_done_or_dragged_through_a_wall() {
 fn who_is_wanted_alive_is_caught_as_they_run() {
     let mut world = alone(7, vec2(9.0, 31.0), 0.0);
     world.people[0].pos = vec2(10.0, 31.0);
-    world.people[0].mind = Mind::Flee { to: GANGWAY };
+    world.people[0].mind = Mind::Flee { to: GANGWAY.at_height(0.0) };
     run(&mut world, [Input::NONE.holding(USE), Input::NONE], 3);
     assert_eq!(world.people[0].mind, Mind::Held { by: 0 });
 }

@@ -1,6 +1,7 @@
 //! The third place: the wall over the valley, the guns on the ridge over which no one
 //! hears a thing, and a helicopter that has to come.
 
+use assassins::letters::read;
 use assassins::fires::BURNS;
 use assassins::gear::{Arm, PISTOL, RIFLE};
 use assassins::lodge::{CAR, LEDGE, PAD, PAPERS};
@@ -16,7 +17,7 @@ const STORM: u8 = 6;
 const NORTH: f32 = -std::f32::consts::FRAC_PI_2;
 
 fn begin(page: u8, at: Vec2, heading: f32) -> World {
-    let mut world = World::new(3, Tuning { page, begin: true, ..Tuning::default() });
+    let mut world = World::new(3, Tuning { page, begin: true, ..Tuning::at_the_book() });
     world.step_players(&[Input::NONE; 2], &mut Vec::new());
     let player = world.players[0].as_mut().expect("one plays");
     (player.pos, player.heading, player.facing, player.tilt) = (at, heading, heading, 0.0);
@@ -78,7 +79,7 @@ fn while_the_snow_rolls_no_one_hears_a_shot() {
 fn the_pad_is_held_until_the_helicopter_is_down() {
     let mut world = begin(STORM, PAD.center(), NORTH);
     world.people.clear();
-    let mut mark = World::new(3, Tuning { page: STORM, begin: true, ..Tuning::default() }).people[0].clone();
+    let mut mark = World::new(3, Tuning { page: STORM, begin: true, ..Tuning::at_the_book() }).people[0].clone();
     mark.mind = Mind::Down { dead: true };
     world.people.push(mark);
     (world.tally.mark, world.drill.on, world.drill.open) = (true, true, true);
@@ -109,7 +110,7 @@ fn heavy(at: Vec2) -> Person {
     let role = Role { kind: Kind::Heavy, look: 0, round: PAGES[FIRE_PAGE as usize].roles[0].round, from: 0, minds: None };
     let mut heavy = Person::new(&role, u8::MAX);
     heavy.pos = at;
-    heavy.mind = Mind::Fight { seen: at, ago: 400 };
+    heavy.mind = Mind::Fight { seen: at.at_height(0.0), ago: 400 };
     heavy
 }
 
@@ -164,7 +165,7 @@ fn a_charge_beside_a_box_lights_it() {
 
 #[test]
 fn who_comes_along_lights_the_box_they_are_shown() {
-    let mut world = World::new(3, Tuning { page: FIRE_PAGE, begin: true, ..Tuning::default() });
+    let mut world = World::new(3, Tuning { page: FIRE_PAGE, begin: true, ..Tuning::at_the_book() });
     world.step_players(&[Input::NONE; 2], &mut Vec::new());
     world.people.truncate(1);
     world.people[0].mind = Mind::Down { dead: true };
@@ -252,7 +253,7 @@ fn who_comes_is_not_held_up_by_one_who_is_down() {
     (player.pos, player.down, player.health, player.hurt) = (vec2(17.4, 28.4), Some(BLEED), 0.0, 0);
     for (x, y) in [(26.0, 28.0), (25.0, 27.0)] {
         let mut heavy = heavy(vec2(x, y));
-        heavy.mind = Mind::Fight { seen: vec2(17.4, 28.4), ago: 400 };
+        heavy.mind = Mind::Fight { seen: vec2(17.4, 28.4).at_height(0.0), ago: 400 };
         world.people.push(heavy);
     }
     world.step_players(&[Input::NONE, Input { look: (1, 0), ..Input::NONE }], &mut Vec::new());
@@ -284,7 +285,7 @@ fn a_charge_at_a_box_harms_no_one_who_works_there() {
 /// across the room.
 #[test]
 fn a_box_is_pointed_at_from_afar_and_not_lit_unasked() {
-    let mut world = World::new(3, Tuning { page: FIRE_PAGE, begin: true, ..Tuning::default() });
+    let mut world = World::new(3, Tuning { page: FIRE_PAGE, begin: true, ..Tuning::at_the_book() });
     world.step_players(&[Input::NONE; 2], &mut Vec::new());
     world.people.truncate(1);
     world.people[0].mind = Mind::Down { dead: true };
@@ -361,7 +362,7 @@ fn one_is_told_what_the_name_wears_and_where_they_were_last() {
         let mut list = DrawList::new();
         world.draw(&mut list);
         list.check_scenes().expect("it can be drawn");
-        format!("{list:?}")
+        read(&list, "hud").into_iter().map(|line| line.text).collect::<Vec<_>>().join("\n")
     };
     assert!(texts(&world).contains("lilac coat, in the dining room?"));
     let mark = &mut world.people[0];

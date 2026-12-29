@@ -23,7 +23,7 @@ fn the_assets_folder_is_the_asset_list_and_it_loads() {
 fn a_player_dresses_while_the_book_is_open_and_wears_it_on_the_page() {
     let (none, ready) = (Input::NONE, Input { a: true, ..Input::NONE });
     let (swap, reload) = (none.holding(SWAP), none.holding(RELOAD));
-    let mut world = World::new(1, Tuning::default());
+    let mut world = World::new(1, Tuning::at_the_book());
     // The second has moved, so both are waited for.
     world.step_players(&[none, reload], &mut Vec::new());
     world.step_players(&[none, none], &mut Vec::new());
@@ -40,7 +40,7 @@ fn a_player_dresses_while_the_book_is_open_and_wears_it_on_the_page() {
 #[test]
 fn one_who_plays_alone_begins_a_page_and_the_other_may_come_later() {
     let script = Script::parse_inline("wait:10 a:4 wait:20").expect("a valid script");
-    let run = Run::<World>::new(1, Tuning::default(), script);
+    let run = Run::<World>::new(1, Tuning::at_the_book(), script);
     let mut runner = run.runner();
     runner.run_to(run.end());
     let mut world = runner.into_state();
@@ -61,7 +61,7 @@ fn one_who_plays_alone_begins_a_page_and_the_other_may_come_later() {
 #[test]
 fn every_frame_with_a_scene_is_drawn_on_the_gpu() {
     let script = Script::parse_inline("wait:10 right:4 wait:10 a:4 up:40 a:30").expect("a valid script");
-    let run = Run::<World>::new(1, Tuning::default(), script);
+    let run = Run::<World>::new(1, Tuning::at_the_book(), script);
     let mut runner = run.runner();
     for frame in 0..=run.end() {
         runner.run_to(frame);
@@ -107,7 +107,7 @@ fn a_first_player_is_told_what_matters_when_it_does() {
         }
     }
     for line in &lines {
-        assert!(engine::buttons::Names::begin(World::ACTIONS, engine::buttons::Device::Keyboard).shown_len(line) <= 78, "{line}");
+        assert!(assassins::letters::SAID.wide(line) <= 600.0, "{line}");
     }
     assert!(lines.len() >= 7, "{lines:?}");
     println!("{lines:#?}");
@@ -117,7 +117,7 @@ fn a_first_player_is_told_what_matters_when_it_does() {
 /// end without the book.
 #[test]
 fn a_page_can_be_let_go_and_begun_again() {
-    let mut world = World::new(1, Tuning { begin: true, page: 2, ..Tuning::default() });
+    let mut world = World::new(1, Tuning { begin: true, page: 2, ..Tuning::at_the_book() });
     let step = |world: &mut World, input: Input, count: u32| {
         for _ in 0..count {
             world.step_players(&[input, Input::NONE], &mut Vec::new());
@@ -147,7 +147,7 @@ fn a_player_sets_how_fast_their_view_turns() {
         let now = world.players[0].clone().expect("one plays");
         (now.heading - was.heading, now.tilt - was.tilt)
     };
-    let mut world = World::new(1, Tuning { begin: true, ..Tuning::default() });
+    let mut world = World::new(1, Tuning { begin: true, ..Tuning::at_the_book() });
     let (as_made, down) = turned(&mut world);
     for _ in 0..3 {
         world.step(&Input::NONE.holding(FASTER), &mut Vec::new());
@@ -169,16 +169,18 @@ fn a_player_sets_how_fast_their_view_turns() {
 /// A page that came to nothing says what would have helped, and never runs off its sheet.
 #[test]
 fn a_void_page_says_what_would_have_helped() {
-    use assassins::hud::{next_time, wrap};
+    use assassins::hud::{ROOM, next_time};
+    use assassins::letters::PRINTED;
     let whys = ["BOTH ARE DOWN", "YOU BLED OUT", "THE NAME ON THE PAGE GOT AWAY", "DEAD, AND WORTH NOTHING", "THREE DEAD WHO WERE NOT ON THE PAGE", "TWO OF THE STAFF ARE DEAD"];
     for page in 0..PAGES.len() as u8 {
         for odds in 0..3 {
-            let world = World::new(3, Tuning { page, odds, begin: true, ..Tuning::default() });
+            let world = World::new(3, Tuning { page, odds, begin: true, ..Tuning::at_the_book() });
             for (k, why) in whys.into_iter().enumerate() {
                 let told = next_time(&world, why);
                 assert!((1..=2).contains(&told.len()), "page {page}: {told:?}");
-                let tall: usize = told.iter().map(|told| wrap(told, 27).len() * 11 + 5).sum();
-                assert!(80 + wrap(why, 27).len() * 10 + 8 + tall <= 206, "page {page} {why}: {tall} tall");
+                let lines = |text: &str| PRINTED.wrap(text, ROOM).len() as f32 * PRINTED.pitch;
+                let tall: f32 = told.iter().map(|told| lines(told) + 5.0).sum();
+                assert!(80.0 + lines(why) + 21.0 + tall <= 212.0, "page {page} {why}: {tall} tall");
                 assert_eq!(told.iter().any(|told| told.contains("EASY")), odds != 0 && k < 2);
             }
             assert!(next_time(&world, "LET GO").is_empty());

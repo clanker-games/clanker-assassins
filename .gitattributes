@@ -1,0 +1,3 @@
+# Text files are LF in the working tree whatever core.autocrlf says: a test that
+# compares a file with what the code writes reads its bytes as they are on disk.
+* text=auto eol=lf

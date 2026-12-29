@@ -5,7 +5,8 @@
 use engine::prelude::*;
 
 use crate::cameras::Mount;
-use crate::place::{Alone, Building, Gap, Ground, Hung, Mood, Room, Spot, Spots, Stage, Stuff, Trim, WALL};
+use crate::climbs::Grasp;
+use crate::place::{Alone, Building, FLOOR, Gap, Ground, High, Hung, Mood, Room, SLAB, Spot, Spots, Stage, Stuff, Trim, WALL};
 
 /// Each room's box on the floor, those inside before those round them.
 const ROOMS: [(Room, [f32; 4]); 12] = [
@@ -27,11 +28,11 @@ const ROOMS: [(Room, [f32; 4]); 12] = [
 pub const SAFE: Vec2 = vec2(50.4, 9.7);
 /// Bins and hampers a body goes into.
 pub const BINS: [Spot; 5] = [
-    Spot { at: vec2(21.7, 9.6), name: "hamper" },
-    Spot { at: vec2(25.2, 2.2), name: "dumpster" },
-    Spot { at: vec2(1.9, 21.0), name: "compost bin" },
-    Spot { at: vec2(47.0, 9.5), name: "packing crate" },
-    Spot { at: vec2(58.5, 27.3), name: "skip" },
+    Spot { at: vec2(21.7, 9.6), z: 0.0, name: "hamper" },
+    Spot { at: vec2(25.2, 2.2), z: 0.0, name: "dumpster" },
+    Spot { at: vec2(1.9, 21.0), z: 0.0, name: "compost bin" },
+    Spot { at: vec2(47.0, 9.5), z: 0.0, name: "packing crate" },
+    Spot { at: vec2(58.5, 27.3), z: 0.0, name: "skip" },
 ];
 /// Heaps of stones, where a pocket is filled with rocks.
 pub const STONES: [Vec2; 5] = [vec2(4.4, 11.4), vec2(4.4, 25.2), vec2(21.0, 5.6), vec2(56.0, 9.6), vec2(24.6, 34.4)];
@@ -74,6 +75,8 @@ pub const SPOTS: Spots = Spots {
     ],
     // Over the street, over the yard and over the lane.
     nests: &[vec3(40.0, 46.6, 5.6), vec3(60.7, 15.0, 5.6), vec3(46.0, -0.6, 5.6)],
+    over: &[],
+    high: High::NONE,
     guns: None,
     tin: Some(TIN),
     glass: Some(GLASS_AT),
@@ -94,7 +97,7 @@ pub const POTS: [Vec2; 5] = [vec2(39.2, 23.2), vec2(20.2, 23.2), vec2(19.2, 31.2
 pub fn build() -> Building {
     use Gap::{Leaf, Open, Window};
     use Stuff::{Brick, Bronze, Cloth, Crate, DarkWood, Hedge, Marble, Metal, Plaster, Rubber, Safe, Stone, Van, Wood};
-    let mut b = Building { solids: Vec::new(), doors: Vec::new(), hung: Vec::new() };
+    let mut b = Building::default();
 
     // The house's outside.
     b.wall(true, 32.0, 8.0, 52.0, Stone, &[
@@ -109,6 +112,20 @@ pub fn build() -> Building {
     b.wall(false, 52.0, 8.15, 31.85, Stone, &[
         (10.4, 13.4, Leaf("dock", true)), (19.0, 21.0, Window), (26.0, 28.0, Window),
     ]);
+
+    // The rear is one floor high under a flat roof, with a window in it over the office and
+    // one over the store. The house goes on up over the galleries.
+    let lights = [[16.4, 12.6, 18.0, 13.8], [47.4, 9.2, 48.8, 10.4]];
+    b.base = FLOOR;
+    b.slab([7.85, 7.85, 52.15, 15.15], SLAB, Stuff::Roof, &lights);
+    for [x0, y0, x1, y1] in lights {
+        b.solid(vec3(x0, y0, -0.1), vec3(x1, y1, 0.0), Stuff::Glass);
+    }
+    b.base = 0.0;
+    b.solid(vec3(7.85, 15.15, WALL), vec3(52.15, 32.15, 7.6), Stone);
+    // Up to it: a drainpipe in the lane and one in the garden.
+    b.upright(Grasp::Pipe, vec2(22.6, 7.85), vec2(0.0, -1.0), 0.0, FLOOR);
+    b.upright(Grasp::Pipe, vec2(7.85, 11.0), vec2(-1.0, 0.0), 0.0, FLOOR);
 
     // Its rooms.
     b.wall(true, 24.0, 20.15, 39.85, Plaster, &[(26.0, 34.0, Open)]);

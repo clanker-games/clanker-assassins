@@ -3,12 +3,12 @@
 
 mod pupil;
 
-use assassins::hud::{wrap, wrap_marks};
+use assassins::letters::{PRINTED, SAID, TITLE, read};
 use assassins::place::{Ground, place};
 use assassins::pages::PAGES;
-use assassins::school::{LINES, NARROW, WIDE};
+use assassins::school::{APART, LINES, NARROW, WIDE};
 use assassins::training::{COUNT, COURSES};
-use assassins::{Event, Phase, RELOAD, Tuning, USE, World};
+use assassins::{Event, FIRE, Phase, RELOAD, Tuning, USE, World};
 use engine::prelude::*;
 use pupil::Pupil;
 
@@ -17,7 +17,7 @@ const LONG: u32 = 60 * 150;
 
 /// Goes through room `k`: what it came to, and what it wrote down on the way.
 fn goes(k: usize, seats: &[usize], idle: Input) -> (World, Vec<String>) {
-    let mut world = World::new(7, Tuning { room: k as u8 + 1, begin: true, ..Tuning::default() });
+    let mut world = World::new(7, Tuning { room: k as u8 + 1, begin: true, ..Tuning::at_the_book() });
     let mut pupils: Vec<Pupil> = seats.iter().map(|seat| Pupil::new(*seat)).collect();
     let mut events = Vec::new();
     let mut log = Vec::new();
@@ -106,7 +106,7 @@ fn no_room_holds_one_who_is_all_alone() {
 }
 
 fn begun(k: usize) -> World {
-    World::new(3, Tuning { room: k as u8 + 1, begin: true, ..Tuning::default() })
+    World::new(3, Tuning { room: k as u8 + 1, begin: true, ..Tuning::at_the_book() })
 }
 
 /// Holds `input` for a step, and lets go for one.
@@ -127,7 +127,7 @@ fn room(world: &World) -> Option<u8> {
 
 #[test]
 fn the_book_opens_the_list_and_closes_it() {
-    let mut world = World::new(3, Tuning::default());
+    let mut world = World::new(3, Tuning::at_the_book());
     press(&mut world, Input::NONE);
     assert_eq!((room(&world), world.page), (None, 0));
     press(&mut world, Input::NONE.holding(USE));
@@ -148,7 +148,7 @@ fn the_book_opens_the_list_and_closes_it() {
 
 #[test]
 fn the_list_opens_at_the_first_room_not_gone_through() {
-    let mut world = World::new(3, Tuning::default());
+    let mut world = World::new(3, Tuning::at_the_book());
     world.learnt = 0b1011;
     press(&mut world, Input::NONE.holding(USE));
     assert_eq!(room(&world), Some(2));
@@ -173,15 +173,15 @@ fn a_room_leads_to_the_next_again_or_back() {
     assert_eq!(after(A), (Some(1), true, 1));
     assert_eq!(after(Input::NONE.holding(RELOAD)), (Some(0), true, 1));
     assert_eq!(after(Input::NONE.holding(USE)), (Some(0), false, 1));
-    assert_eq!(done.best, World::new(1, Tuning::default()).best, "it is worth nothing");
-    assert_eq!(done.stamps, World::new(1, Tuning::default()).stamps);
+    assert_eq!(done.best, World::new(1, Tuning::at_the_book()).best, "it is worth nothing");
+    assert_eq!(done.stamps, World::new(1, Tuning::at_the_book()).stamps);
 }
 
 #[test]
 fn what_was_gone_through_is_kept() {
     let (done, _) = goes(1, &[0], Input::AWAY);
     let save = done.save().expect("it can be saved at any time");
-    let again = World::load(9, Tuning::default(), &save).expect("it loads");
+    let again = World::load(9, Tuning::at_the_book(), &save).expect("it loads");
     assert_eq!((again.learnt, again.training.is_none()), (0b10, true));
     assert!(World::saves(&Event::Learnt { room: 1 }));
 }
@@ -205,19 +205,18 @@ fn the_card_and_the_list_have_room_for_what_they_say() {
     let mut names = Vec::new();
     for course in &COURSES {
         let name = course.page.name;
-        assert!(name.len() <= 18, "{name}");
-        for text in wrap(course.teaches, NARROW) {
-            assert!(text.len() <= NARROW, "{name}: {text}");
-        }
-        assert!(wrap(course.teaches, NARROW).len() <= 7, "{name}: {}", course.teaches);
+        assert!(TITLE.wide(name) <= 230.0, "{name}");
+        assert!(PRINTED.wrap(course.teaches, NARROW).len() <= 6, "{name}: {}", course.teaches);
         names.push(name);
         for scene in course.scenes {
             names.push(scene.lesson.name);
             assert!(scene.points.len() <= scene.lesson.steps.len(), "{name}");
             for step in scene.lesson.steps {
                 names.push(step.name);
-                let lines = wrap_marks(step.text, WIDE);
-                assert!(lines.len() <= LINES, "{}: {} lines", step.name, lines.len());
+                // What to do first, and in few words; then what is good to know.
+                let (does, tip) = step.text.split_once(APART).unwrap_or((step.text, ""));
+                let (does, tip) = (SAID.wrap(does, WIDE), SAID.wrap(tip, WIDE));
+                assert!(does.len() <= 3 && does.len() + tip.len() <= LINES, "{}: {} and {} lines", step.name, does.len(), tip.len());
             }
         }
     }
@@ -231,10 +230,10 @@ fn the_card_and_the_list_have_room_for_what_they_say() {
 fn everyone_and_everything_in_a_room_stands_where_it_can() {
     for (k, course) in COURSES.iter().enumerate() {
         let place = place(Ground::Room(k as u8));
-        let fits = |at: Vec2, what: &str| assert!(place.holds(at) && place.fits(at, 0.3), "{}: {what} at {at:?}", course.page.name);
+        let fits = |at: Vec2, what: &str| assert!(place.holds(at) && place.fits(at.at_height(place.floor(at.at_height(20.0))), 0.3), "{}: {what} at {at:?}", course.page.name);
         for role in course.page.roles {
             for stop in role.round {
-                fits(stop.at, "someone");
+                assert!(place.fits(stop.on(), 0.3) && (place.floor(stop.on()) - stop.z).abs() < 0.01, "{}: someone at {:?}", course.page.name, stop.on());
             }
         }
         for (scene, heading) in course.scenes.iter().filter_map(|scene| scene.at) {
@@ -243,4 +242,91 @@ fn everyone_and_everything_in_a_room_stands_where_it_can() {
         }
         assert!(course.scenes[0].at.is_some(), "a room begins at a place of its own");
     }
+}
+
+/// The world as it is when the game is opened for the first time.
+fn opened() -> World {
+    let mut world = World::new(3, Tuning::default());
+    press(&mut world, Input::NONE);
+    world
+}
+
+const CLICK: Input = Input::NONE.holding(FIRE);
+
+#[test]
+fn a_new_player_is_asked_into_training_and_one_press_begins_it() {
+    for yes in [A, CLICK, Input { start: true, ..Input::NONE }, Input::NONE.holding(USE)] {
+        let mut world = opened();
+        assert_eq!(world.greets, Some(0), "training is the first of the two");
+        press(&mut world, yes);
+        assert_eq!((room(&world), world.phase.clone(), world.greets), (Some(0), Phase::On, None), "{yes:?}");
+    }
+    // The other choice is the book, as ever, and nothing has begun.
+    let mut world = opened();
+    press(&mut world, DOWN);
+    press(&mut world, A);
+    assert_eq!((room(&world), world.greets), (None, None));
+    assert!(matches!(world.phase, Phase::Book { ready: [false, false] }));
+    press(&mut world, A);
+    assert!(world.phase == Phase::On && world.training.is_none());
+}
+
+#[test]
+fn a_friend_is_waited_for_and_told_so() {
+    let mut world = World::new(3, Tuning::default());
+    let both = |world: &mut World, inputs: [Input; 2]| {
+        world.step_players(&inputs, &mut Vec::new());
+        world.step_players(&[Input::NONE; 2], &mut Vec::new());
+    };
+    both(&mut world, [Input::NONE, Input { look: (3, 0), ..Input::NONE }]);
+    assert!(world.mate.is_none() && world.players[1].is_some());
+    both(&mut world, [A, Input::NONE]);
+    assert_eq!((room(&world), world.phase.clone()), (Some(0), Phase::Book { ready: [true, false] }));
+    let says = |world: &World, seat: u32, words: &str| {
+        let mut d = DrawList::new();
+        world.draw_seat(seat, &mut d);
+        read(&d, "hud").iter().any(|line| line.text.contains(words))
+    };
+    assert!(says(&world, 0, "Waiting for Sable") && says(&world, 1, "Wren is ready"));
+    both(&mut world, [Input::NONE, A]);
+    assert_eq!(world.phase, Phase::On);
+}
+
+#[test]
+fn the_first_screen_comes_once_and_never_to_one_who_has_trained() {
+    let load = |world: &World| World::load(9, Tuning::default(), &world.save().expect("it can be saved")).expect("it loads");
+    let mut world = opened();
+    assert_eq!(load(&world).greets, Some(0), "it was not answered");
+    press(&mut world, DOWN);
+    press(&mut world, A);
+    assert_eq!(load(&world).greets, None);
+    // A save from before there was one: once for who has not trained yet.
+    let old = |learnt: &str| {
+        let kept = assassins::kept::Kept::of(&World::new(1, Tuning::default()));
+        let learnt = if learnt.is_empty() { Vec::new() } else { vec![learnt.to_string()] };
+        let kept = assassins::kept::Kept { greeted: false, learnt, ..kept };
+        let mut world = World::new(1, Tuning::default());
+        kept.put(&mut world);
+        (world.greets, world.learnt)
+    };
+    assert_eq!(old(""), (Some(0), 0));
+    // By the name the room had then.
+    assert_eq!(old("HANDS"), (None, 1 << 4));
+}
+
+#[test]
+fn the_book_and_a_page_gone_wrong_say_where_training_is() {
+    let mut world = World::new(3, Tuning::at_the_book());
+    press(&mut world, Input::NONE);
+    let mut d = DrawList::new();
+    world.draw(&mut d);
+    assert!(read(&d, "hud").iter().any(|line| line.text == "TRAINING" && line.on.h > 14.0));
+    press(&mut world, A);
+    for _ in 0..200 {
+        world.step_players(&[Input { start: true, ..Input::NONE }, Input::AWAY], &mut Vec::new());
+    }
+    assert!(matches!(world.phase, Phase::Over { why: Some(_), .. }));
+    press(&mut world, Input::NONE);
+    press(&mut world, Input::NONE.holding(USE));
+    assert_eq!(room(&world), Some(0), "one press from there to the list");
 }

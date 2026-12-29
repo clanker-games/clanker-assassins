@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::gear::{Arm, Gear, MOST_ROCKS, PISTOL, REVOLVER, RIFLE, Rounds, thrown};
 use crate::minds::{Noise, unit};
 use crate::people::{Kind, Mind, STEP, steps, struck, wrapped};
-use crate::place::{DOOR, Leaf, Place, Room};
+use crate::place::{DOOR, Leaf, Place, Room, Stand};
 use crate::windows::Pane;
 use crate::{Event, World};
 
@@ -70,7 +70,7 @@ impl Thing {
 /// Smoke.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Cloud {
-    pub at: Vec2,
+    pub at: Vec3,
     pub age: u32,
 }
 
@@ -85,21 +85,23 @@ impl Cloud {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Drop {
     pub arm: Arm,
-    pub at: Vec2,
+    pub at: Vec3,
     pub turn: f32,
 }
 
 /// Whether smoke stands between two places. Two who stand face to face in it see
 /// each other.
-pub fn clouded(clouds: &[Cloud], a: Vec2, b: Vec2) -> bool {
+pub fn clouded(clouds: &[Cloud], from: Vec3, to: Vec3) -> bool {
+    let (a, b) = (from.ground(), to.ground());
     let way = b - a;
     let long = way.length();
     if long < 1.6 {
         return false;
     }
     clouds.iter().any(|cloud| {
-        let along = ((cloud.at - a).dot(way) / (long * long)).clamp(0.0, 1.0);
-        (a + way * along).distance(cloud.at) < cloud.wide() * 0.85
+        let along = ((cloud.at.ground() - a).dot(way) / (long * long)).clamp(0.0, 1.0);
+        let up = from.z + (to.z - from.z) * along - cloud.at.z;
+        (-1.5..2.2).contains(&up) && (a + way * along).distance(cloud.at.ground()) < cloud.wide() * 0.85
     })
 }
 
@@ -164,7 +166,7 @@ impl World {
         for _ in 1..150 {
             let flown = fly(self.ground(), &self.leaves, at, vel);
             let up = self.people.iter().enumerate().filter(|(_, person)| person.is_up());
-            let met = up.filter_map(|(k, person)| struck(at, flown.at, person.pos, person.tall()).map(|(_, head)| (k, head))).next();
+            let met = up.filter_map(|(k, person)| struck(at, flown.at, person.at(), person.tall()).map(|(_, head)| (k, head))).next();
             if met.is_some() || flown.knocks || flown.vel == Vec3::ZERO {
                 return met;
             }
@@ -175,7 +177,7 @@ impl World {
 
     /// The guard who would go to see what made a noise at `at`: the nearest who
     /// hears it and is not taken up with something.
-    pub fn drawn_by(&self, at: Vec2, reach: f32) -> Option<usize> {
+    pub fn drawn_by(&self, at: Vec3, reach: f32) -> Option<usize> {
         crate::minds::nearest_to(&self.people, at, reach)
     }
 
@@ -200,27 +202,29 @@ impl World {
         };
         let arm = Arm { gun, clip: Arm::new(gun).clip / 2 + self.rng.range_i32(0, 6) as u16, spare: 0 };
         let turn = self.rng.range_f32(-3.0, 3.0);
-        let at = person.pos + Vec2::from_angle(person.heading + 1.1) * 0.75;
+        let at = person.at() + (Vec2::from_angle(person.heading + 1.1) * 0.75).at_height(0.0);
         self.lay_gun(arm, at, turn);
     }
 
     /// One of those who come throws a flash to where they last saw one of the two.
-    pub fn toss(&mut self, k: usize, to: Vec2, events: &mut Vec<Event>) {
-        let from = self.people[k].pos.at_height(1.8);
-        let way = to - from.ground();
+    pub fn toss(&mut self, k: usize, to: Vec3, events: &mut Vec<Event>) {
+        let from = self.people[k].over(1.8);
+        let way = (to - from).ground();
         // So long in the air that it comes down there.
         let time = 1.15;
-        let vel = (way * (1.0 / time)).at_height(5.5 * time - 1.6 / time);
+        let vel = (way * (1.0 / time)).at_height(5.5 * time + (to.z + 0.2 - from.z) / time);
         let at = from.ground();
         self.put_thing(Thing { gear: Gear::Flash, by: THEIRS, at: from, vel, age: 0, still: None, left: 1 });
         events.push(Event::Tossed { x: at.x, y: at.y });
     }
 
-    pub fn lay_gun(&mut self, arm: Arm, at: Vec2, turn: f32) {
+    pub fn lay_gun(&mut self, arm: Arm, at: Vec3, turn: f32) {
         if self.drops.len() >= MOST_DROPS {
             self.drops.remove(0);
         }
-        let at = self.ground().pushed(at, 0.15, &self.leaves, true);
+        let ground = self.ground();
+        let at = ground.pushed(at, 0.15, &self.leaves, true).at_height(at.z);
+        let at = at.ground().at_height(ground.floor(at));
         self.drops.push(Drop { arm, at, turn });
     }
 
@@ -235,7 +239,7 @@ impl World {
             if let Some(met) = crate::place::enter(from, to - from, *low, *high) {
                 self.panes[k] = Pane::Broken;
                 let at = from + (to - from) * met.share;
-                noises.push(Noise { at: at.ground(), reach: GLASS_HEARD, alarming: false, lure: true });
+                noises.push(Noise { at, reach: GLASS_HEARD, alarming: false, lure: true });
                 events.push(Event::Glass { x: at.x, y: at.y });
                 if first.is_none_or(|(share, _)| met.share < share) {
                     first = Some((met.share, at));
@@ -293,7 +297,7 @@ impl World {
             if thing.at.z < 0.6 && matches!(ground.room(at), Room::Sea | Room::Drop) {
                 // Gone, with a splash that is heard, or down where no one hears.
                 if ground.room(at) == Room::Sea {
-                    noises.push(Noise { at, reach: ROCK_HEARD, alarming: false, lure: true });
+                    noises.push(Noise { at: thing.at, reach: ROCK_HEARD, alarming: false, lure: true });
                     events.push(Event::Splash { x: at.x, y: at.y });
                 }
                 return false;
@@ -302,7 +306,7 @@ impl World {
                 // It is heard once: where it first comes down.
                 thing.left -= 1;
                 let reach = if thing.gear == Gear::Rock { ROCK_HEARD } else { 7.0 };
-                noises.push(Noise { at, reach, alarming: false, lure: true });
+                noises.push(Noise { at: thing.at, reach, alarming: false, lure: true });
                 events.push(Event::Landed { gear: thing.gear, x: at.x, y: at.y });
             }
             if thing.vel == Vec3::ZERO {
@@ -313,7 +317,7 @@ impl World {
         self.things[k] = thing;
         match thing.gear {
             Gear::Smoke if thing.age >= SMOKES => {
-                self.clouds.push(Cloud { at, age: 0 });
+                self.clouds.push(Cloud { at: thing.at, age: 0 });
                 events.push(Event::Smoked { x: at.x, y: at.y });
                 false
             }
@@ -324,12 +328,12 @@ impl World {
             Gear::Ringer => {
                 let since = thing.still.unwrap_or(0);
                 if since >= RINGS && (since - RINGS).is_multiple_of(100) {
-                    noises.push(Noise { at, reach: RING_HEARD, alarming: false, lure: true });
+                    noises.push(Noise { at: thing.at, reach: RING_HEARD, alarming: false, lure: true });
                     events.push(Event::Rang { x: at.x, y: at.y });
                 }
                 // Whoever came to see answers it, and listens to no one there.
                 let answers = self.people.iter_mut().find(|person| {
-                    person.kind.is_armed() && matches!(person.mind, Mind::Check { .. }) && person.pos.distance(at) < 1.7
+                    person.kind.is_armed() && matches!(person.mind, Mind::Check { .. }) && person.at().far(thing.at) < 1.7
                 });
                 if since >= RINGS
                     && let Some(person) = answers
@@ -350,11 +354,11 @@ impl World {
     fn strike(&mut self, rock: &Thing, to: Vec3, events: &mut Vec<Event>) -> bool {
         let hit = (self.people.iter().enumerate())
             .filter(|(_, person)| person.is_up())
-            .find_map(|(k, person)| struck(rock.at, to, person.pos, person.tall()).map(|(_, head)| (k, head)));
+            .find_map(|(k, person)| struck(rock.at, to, person.at(), person.tall()).map(|(_, head)| (k, head)));
         let Some((k, head)) = hit else {
             return false;
         };
-        let from = rock.at.ground() - rock.vel.ground().normalized() * 4.0;
+        let from = (rock.at.ground() - rock.vel.ground().normalized() * 4.0).at_height(self.people[k].z);
         let person = &mut self.people[k];
         if person.shielded(from) {
             events.push(Event::Blocked { x: person.pos.x, y: person.pos.y });
@@ -379,20 +383,20 @@ impl World {
         let ground = self.ground();
         let here = at.ground();
         for person in self.people.iter_mut().filter(|person| person.is_up() && !theirs) {
-            let far = person.pos.distance(here);
+            let far = person.at().far(at);
             let aside = wrapped((here - person.pos).angle() - person.heading).abs();
             if far < FLASH && (aside < 1.9 || far < 3.0) && ground.sees(person.eye(), at, &self.leaves) {
-                person.daze(steps(if person.kind == Kind::Plated { 2.4 } else if person.kind.is_heavy() { 3.5 } else { 5.0 }), here);
+                person.daze(steps(if person.kind == Kind::Plated { 2.4 } else if person.kind.is_heavy() { 3.5 } else { 5.0 }), at.ground().at_height(person.z));
             }
         }
         for player in self.players.iter_mut().flatten().filter(|player| player.is_up()) {
-            let far = player.pos.distance(here);
+            let far = player.at().far(at);
             let aside = wrapped((here - player.pos).angle() - player.heading).abs();
             if far < FLASH && aside < 0.9 && ground.sees(player.eye(), at, &self.leaves) {
                 player.blind = steps(1.4);
             }
         }
-        noises.push(Noise { at: here, reach: 26.0, alarming: true, lure: false });
+        noises.push(Noise { at, reach: 26.0, alarming: true, lure: false });
         events.push(Event::Flashed { x: here.x, y: here.y });
     }
 
@@ -403,12 +407,12 @@ impl World {
         // First the doors, so what is behind one is not spared by it.
         for (door, leaf) in ground.doors.iter().zip(&mut self.leaves) {
             let near = vec2(here.x.clamp(door.low.x, door.high.x), here.y.clamp(door.low.y, door.high.y));
-            if near.distance(here) < 1.9 && at.z < DOOR + 0.5 {
+            if near.distance(here) < 1.9 && (door.z - 0.5..door.z + DOOR + 0.5).contains(&at.z) {
                 *leaf = Leaf { open: 1.0, locked: false, gone: true };
             }
         }
-        self.blow_papers(here, noises, events);
-        if here.distance(ground.spots.safe) < 1.9 && !self.drill.blown && !self.drill.open {
+        self.blow_papers(at, noises, events);
+        if (at.z - ground.spots.high.safe).abs() < 2.5 && here.distance(ground.spots.safe) < 1.9 && !self.drill.blown && !self.drill.open {
             self.drill.blown = true;
             self.drill.turned += BLOWS;
         }
@@ -428,23 +432,24 @@ impl World {
                 continue;
             }
             if far < BLAST {
-                self.hit(k, by, false, 330.0 * (1.0 - far / (BLAST + 0.5)), here, events);
+                self.hit(k, by, false, 330.0 * (1.0 - far / (BLAST + 0.5)), at, events);
             }
             if self.people[k].is_up() {
-                self.people[k].daze(steps(2.5), here);
+                let up = self.people[k].z;
+                self.people[k].daze(steps(2.5), here.at_height(up));
             }
         }
         for seat in 0..self.players.len() {
             let hurt = self.player(seat).filter(|player| player.is_up()).map(|player| {
-                let far = (player.pos.at_height(1.0) - at).length();
-                if far < 4.5 && open(player.pos.at_height(1.0), &self.leaves) { 105.0 * (1.0 - far / 5.0) } else { 0.0 }
+                let far = (player.over(1.0) - at).length();
+                if far < 4.5 && open(player.over(1.0), &self.leaves) { 105.0 * (1.0 - far / 5.0) } else { 0.0 }
             });
             if let Some(hurt) = hurt.filter(|hurt| *hurt > 0.0) {
                 self.hurt(seat, hurt, here, events);
             }
         }
         self.blasts.push(Blast { at, age: 0 });
-        noises.push(Noise { at: here, reach: BLAST_HEARD, alarming: true, lure: false });
+        noises.push(Noise { at, reach: BLAST_HEARD, alarming: true, lure: false });
         events.push(Event::Blasted { x: here.x, y: here.y });
     }
 
@@ -455,22 +460,22 @@ impl World {
             let Some(player) = self.players[seat].as_mut().filter(|player| player.is_up()) else {
                 continue;
             };
-            let at = player.pos;
+            let (at, feet) = (player.pos, player.at());
             player.stoops = player.stoops.saturating_sub(1);
             if player.belt[0].left < MOST_ROCKS && player.stoops == 0 {
                 let lies = self.things.iter().position(|thing| {
-                    thing.gear == Gear::Rock && thing.still.is_some_and(|since| since > 40) && thing.at.ground().distance(at) < 0.9
+                    thing.gear == Gear::Rock && thing.still.is_some_and(|since| since > 40) && thing.at.far(feet) < 0.9
                 });
                 if let Some(k) = lies {
                     self.things.remove(k);
                 }
-                if lies.is_some() || ground.spots.stones.iter().any(|heap| heap.distance(at) < 1.2) {
+                if lies.is_some() || ground.spots.stones.iter().any(|heap| heap.far(feet) < 1.2) {
                     player.belt[0].left += 1;
                     player.stoops = steps(0.5);
                     events.push(Event::Took { by: seat as u8, x: at.x, y: at.y });
                 }
             }
-            for lies in self.drops.iter_mut().filter(|lies| lies.arm.clip > 0 && lies.at.distance(at) < 1.0) {
+            for lies in self.drops.iter_mut().filter(|lies| lies.arm.clip > 0 && lies.at.far(feet) < 1.0) {
                 let kind = lies.arm.gun().rounds;
                 let before = lies.arm.clip;
                 for arm in player.arms.iter_mut().filter(|arm| arm.gun().rounds == kind && kind != Rounds::Darts) {

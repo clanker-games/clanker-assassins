@@ -58,7 +58,7 @@ impl Pupil {
         let Some(person) = world.people.get(k) else {
             return Input::NONE;
         };
-        let back = person.pos - Vec2::from_angle(person.heading) * 0.8;
+        let back = person.at() - (Vec2::from_angle(person.heading) * 0.8).at_height(0.0);
         self.bot.work(world, player, back, person.pos, task)
     }
 
@@ -127,14 +127,14 @@ impl Pupil {
             "range_swapped" if !player.held().gun().is_long() => self.bot.tap(world, Input::NONE, SWAP),
             "range_swapped" => self.board(world, player, 1.05),
             "range_took" => {
-                let at = world.drops[0].at;
+                let at = world.drops[0].at.ground();
                 self.beside(world, player, at, |task| matches!(task, Task::Arm { .. }))
             }
             "locks_picked" => self.bot.work(world, player, vec2(6.0, 25.9), vec2(6.0, 25.0), |task| matches!(task, Task::Pick { .. })),
             "locks_quick" => self.bot.work(world, player, vec2(6.0, 19.9), vec2(6.0, 19.0), |task| matches!(task, Task::Pick { .. })),
             "locks_forced" => self.bot.work(world, player, vec2(6.0, 13.6), vec2(6.0, 13.0), |task| matches!(task, Task::Force { .. })),
             "locks_climbed" => self.bot.work(world, player, vec2(6.0, 13.6), vec2(6.0, 13.0), |task| matches!(task, Task::Climb { .. })),
-            "locks_broken" => self.bot.use_gear(world, player, 0, Some(vec2(6.0, 4.0))),
+            "locks_broken" => self.bot.use_gear(world, player, 0, Some(vec3(6.0, 4.0, 0.0))),
             "locks_out" => self.bot.work(world, player, vec2(6.0, 6.6), vec2(6.0, 6.0), |task| matches!(task, Task::Climb { .. })),
             "sight_seen" => self.go(world, player, vec2(7.0, 25.4), false),
             "sight_hid" => self.go(world, player, vec2(7.0, 33.0), false),
@@ -154,7 +154,7 @@ impl Pupil {
                 self.beside(world, player, at, |task| matches!(task, Task::Grab { .. }))
             }
             "hands_hidden" => self.bot.work(world, player, vec2(11.3, 14.0), vec2(12.4, 14.0), |task| matches!(task, Task::Hide { .. })),
-            "rock_thrown" => self.bot.use_gear(world, player, 0, Some(vec2(1.6, 17.4))),
+            "rock_thrown" => self.bot.use_gear(world, player, 0, Some(vec3(1.6, 17.4, 0.0))),
             "rock_past" => {
                 let gone = first.is_some_and(|guard| guard.pos.distance(vec2(7.0, 12.0)) > 3.5);
                 if gone || player.pos.y < 18.0 { self.go(world, player, vec2(7.0, 5.0), false) } else { Input::NONE }
@@ -258,7 +258,7 @@ impl Pupil {
             "fire_lit" => self.bot.work(world, player, vec2(9.0, 9.1), vec2(9.0, 8.0), |task| matches!(task, Task::Light { .. })),
             "fire_bags_out" if carries => self.go(world, player, vec2(9.0, 24.5), false),
             "fire_bag" | "fire_bags_out" => {
-                let lies = world.cases.iter().find_map(|case| if let Case::Floor { at } = case { Some(*at) } else { None });
+                let lies = world.cases.iter().find_map(|case| if let Case::Floor { at } = case { Some(at.ground()) } else { None });
                 lies.map_or(Input::NONE, |at| self.beside(world, player, at, |task| matches!(task, Task::Lift)))
             }
             "comers_shield_down" => self.flanks(world, player, if self.seat == 0 { vec2(5.0, 13.0) } else { vec2(19.0, 13.0) }),
@@ -289,6 +289,21 @@ impl Pupil {
                 let friend = world.player(1 - self.seat).expect("a friend");
                 self.points_at(world, player, friend.pos.at_height(1.1))
             }
+            "climb_vaulted" => self.bot.work(world, player, vec2(10.0, 36.7), vec2(10.0, 30.0), |task| task == Task::Vault),
+            "climb_mounted" => self.bot.work(world, player, vec2(10.0, 32.5), vec2(10.0, 30.0), |task| task == Task::Mount),
+            "climb_laddered" => self.bot.walk(world, player, vec3(4.0, 20.0, 4.0), false),
+            "climb_past" if player.grip.is_some() => {
+                // Along the edge until the wire is behind, looking at the wall.
+                let input = Bot::turn(world, player, std::f32::consts::FRAC_PI_2, 0.0);
+                if player.pos.x < 11.0 { Input { left: true, ..input } } else { self.bot.tap(world, input, USE).holding(USE) }
+            }
+            "climb_past" => self.bot.work(world, player, vec3(9.0, 14.4, 4.0), vec2(9.0, 10.0), |task| matches!(task, Task::Grasp { .. })),
+            "climb_dropped" if player.grip.is_some() => self.bot.tap(world, Input::NONE, CROUCH),
+            "climb_dropped" => self.bot.work(world, player, vec3(13.0, 14.4, 4.0), vec2(13.0, 10.0), |task| matches!(task, Task::Grasp { .. })),
+            "climb_slid" if player.grip.is_some() => Input::NONE,
+            "climb_slid" => self.bot.work(world, player, vec3(17.5, 14.9, 4.0), vec2(17.5, 10.0), |task| matches!(task, Task::Grasp { .. })),
+            "climb_landed" => self.bot.work(world, player, vec3(4.6, 14.2, 4.0), vec2(4.6, 12.0), |task| matches!(task, Task::Leap { .. })),
+            "climb_pulled" => self.behind(world, player, 0, |task| matches!(task, Task::Push { .. })),
             step => panic!("no one knows how to do {step}"),
         }
     }
@@ -309,6 +324,6 @@ impl Pupil {
         if player.belt[k].left < gear.facts().count && self.since % steps(15.0) > steps(2.0) {
             return Input::NONE;
         }
-        self.bot.use_gear(world, player, k, Some(at))
+        self.bot.use_gear(world, player, k, Some(at.at_height(0.0)))
     }
 }

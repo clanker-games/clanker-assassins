@@ -623,21 +623,67 @@ fn gear(out: &mut String) {
     });
 }
 
-/// The letters of the signs, five dots wide and seven high.
-const LETTERS: [(char, [&str; 7]); 12] = [
-    ('K', ["#...#", "#..#.", "#.#..", "##...", "#.#..", "#..#.", "#...#"]),
-    ('S', [".####", "#....", "#....", ".###.", "....#", "....#", "####."]),
-    ('T', ["#####", "..#..", "..#..", "..#..", "..#..", "..#..", "..#.."]),
-    ('H', ["#...#", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"]),
-    ('A', [".###.", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"]),
-    ('L', ["#....", "#....", "#....", "#....", "#....", "#....", "#####"]),
-    ('D', ["####.", "#...#", "#...#", "#...#", "#...#", "#...#", "####."]),
-    ('E', ["#####", "#....", "#....", "####.", "#....", "#....", "#####"]),
-    ('N', ["#...#", "##..#", "##..#", "#.#.#", "#..##", "#..##", "#...#"]),
-    ('P', ["####.", "#...#", "#...#", "####.", "#....", "#....", "#...."]),
-    ('I', ["#####", "..#..", "..#..", "..#..", "..#..", "..#..", "#####"]),
-    ('R', ["####.", "#...#", "#...#", "####.", "#.#..", "#..#.", "#...#"]),
+/// The points a stroke goes through.
+type Stroke = [(f32, f32)];
+
+/// The letters of the signs as strokes, in sevenths of their height: across from the
+/// middle and up from the foot. They are cut like the game's own, narrow and square.
+const LETTERS: [(char, &[&Stroke]); 13] = [
+    ('M', &[&[(-1.9, 0.0), (-1.9, 7.0)], &[(1.9, 0.0), (1.9, 7.0)], &[(-1.8, 6.6), (0.0, 2.4), (1.8, 6.6)]]),
+    ('K', &[&[(-1.5, 0.0), (-1.5, 7.0)], &[(1.5, 7.0), (-1.0, 3.2)], &[(-0.4, 4.0), (1.6, 0.0)]]),
+    ('S', &[&[
+        (1.5, 5.1), (1.5, 5.7), (0.8, 6.45), (-0.8, 6.45), (-1.5, 5.7), (-1.5, 4.6), (-0.9, 3.9),
+        (0.9, 3.1), (1.5, 2.4), (1.5, 1.3), (0.8, 0.55), (-0.8, 0.55), (-1.5, 1.3), (-1.5, 1.9),
+    ]]),
+    ('T', &[&[(-1.8, 6.45), (1.8, 6.45)], &[(0.0, 0.0), (0.0, 6.0)]]),
+    ('H', &[&[(-1.5, 0.0), (-1.5, 7.0)], &[(1.5, 0.0), (1.5, 7.0)], &[(-1.2, 3.5), (1.2, 3.5)]]),
+    ('A', &[&[(-1.8, 0.0), (-0.3, 6.45), (0.3, 6.45), (1.8, 0.0)], &[(-1.1, 1.9), (1.1, 1.9)]]),
+    ('L', &[&[(-1.4, 7.0), (-1.4, 0.55), (1.6, 0.55)]]),
+    ('D', &[&[(-1.4, 0.0), (-1.4, 7.0)], &[(-1.2, 0.55), (0.7, 0.55), (1.5, 1.4), (1.5, 5.6), (0.7, 6.45), (-1.2, 6.45)]]),
+    ('E', &[&[(1.5, 0.55), (-1.4, 0.55), (-1.4, 6.45), (1.5, 6.45)], &[(-1.2, 3.5), (1.2, 3.5)]]),
+    ('N', &[&[(-1.5, 0.0), (-1.5, 7.0)], &[(1.5, 0.0), (1.5, 7.0)], &[(-1.45, 6.6), (1.45, 0.4)]]),
+    ('P', &[&[(-1.4, 0.0), (-1.4, 7.0)], &[(-1.2, 6.45), (0.8, 6.45), (1.5, 5.7), (1.5, 3.8), (0.8, 3.05), (-1.2, 3.05)]]),
+    ('I', &[&[(0.0, 0.0), (0.0, 7.0)]]),
+    ('R', &[
+        &[(-1.4, 0.0), (-1.4, 7.0)],
+        &[(-1.2, 6.45), (0.8, 6.45), (1.5, 5.7), (1.5, 3.9), (0.8, 3.15), (-1.2, 3.15)],
+        &[(0.3, 3.15), (1.5, 0.0)],
+    ]),
 ];
+
+/// How thick a stroke of a letter is, in the same parts.
+const STROKE: f32 = 1.0;
+
+/// A stroke through `line`, cut square at its ends and mitred at its corners.
+fn stroke(p: &mut Part, line: &Stroke, ink: Ink) {
+    let unit = 100.0 / 7.0;
+    let aside = |a: (f32, f32), b: (f32, f32)| {
+        let (x, z) = (b.0 - a.0, b.1 - a.1);
+        let long = (x * x + z * z).sqrt();
+        (-z / long, x / long)
+    };
+    let edge: Vec<[(f32, f32); 2]> = (0..line.len())
+        .map(|k| {
+            let before = aside(line[k.max(1) - 1], line[k.max(1)]);
+            let after = aside(line[k.min(line.len() - 2)], line[k.min(line.len() - 2) + 1]);
+            let (x, z) = (before.0 + after.0, before.1 + after.1);
+            let by = STROKE / (x * x + z * z);
+            [1.0, -1.0].map(|side| (line[k].0 + x * by * side, line[k].1 + z * by * side))
+        })
+        .collect();
+    for ends in edge.windows(2) {
+        let around = [ends[0][0], ends[1][0], ends[1][1], ends[0][1]];
+        let at = |(x, z): (f32, f32), y: f32| vec3(x * unit, y, z * unit);
+        let inside = around.iter().fold(vec3(0.0, 0.0, 0.0), |sum, &corner| sum + at(corner, 4.5) * 0.25);
+        for y in [0.0, 9.0] {
+            p.side(&around.map(|corner| at(corner, y)), inside, ink);
+        }
+        for k in 0..4 {
+            let (a, b) = (around[k], around[(k + 1) % 4]);
+            p.side(&[at(a, 0.0), at(b, 0.0), at(b, 9.0), at(a, 9.0)], inside, ink);
+        }
+    }
+}
 
 /// What stands outside the walls: the houses, the trees, the moon and the signs.
 fn town(out: &mut String) {
@@ -799,24 +845,10 @@ fn town(out: &mut String) {
         p.loft(vec3(0.0, 0.0, 1.0), &[[-500.0, -40.0, 40.0, 200.0, 1.0], [-200.0, -40.0, 40.0, 500.0, 1.0], [200.0, -40.0, 40.0, 500.0, 1.0], [500.0, -40.0, 40.0, 200.0, 1.0]], ('h', 10));
     });
     // The letters of the signs, one meter high, each read from the south.
-    for (letter, rows) in LETTERS {
+    for (letter, strokes) in LETTERS {
         write(&format!("letter_{}", letter.to_ascii_lowercase()), &|p| {
-            let dot = 100.0 / 7.0;
-            for (down, dots) in rows.iter().enumerate() {
-                let z = (6 - down) as f32 * dot;
-                // Dots side by side are one bar.
-                let mut from = None;
-                for (x, on) in dots.chars().chain(['.']).enumerate() {
-                    match (from, on) {
-                        (None, '#') => from = Some(x),
-                        (Some(first), '.') => {
-                            let at = |x: usize| (x as f32 - 2.5) * dot;
-                            p.brick(vec3(at(first), 0.0, z), vec3(at(x), 9.0, z + dot), ('h', 6));
-                            from = None;
-                        }
-                        _ => {}
-                    }
-                }
+            for line in strokes {
+                stroke(p, line, ('h', 6));
             }
         });
     }

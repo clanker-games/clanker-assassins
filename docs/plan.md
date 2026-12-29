@@ -197,19 +197,75 @@ A third page came last here too:
 
 - **Open Fire**, loud, on a clear night, and the one loud page with no safe (`Page::papers`, `src/fires.rs`). Aurel Tallow writes down what he hears and sells it by the page. Four boxes of it lie in the kitchen, the dining room, the library and the suite; three burnt will do, and four pay best. A box burns for 26 seconds by itself, so where a drill keeps the two in one room this page sends them to two. Every second one of those who come goes for a fire and has it out in a moment and a half; what has burnt stays burnt. A charge beside a box lights it and does twelve seconds of its work. The smoke rings the bell, so no one burns the house in silence, and one fewer comes in each wave where two people play, since each of them stands alone more.
 
+## The fourth place
+
+**The Meridian**, an opera house on a square of the same city: about twice the ground of the others, and three floors with roofs over them. It was made round climbing, after the owner's words under "Height". This plan made it up with its names and pages. In the middle stands one tall room, stalls and stage. Round it lie the foyer with the bar over it and a balcony to the square, the wardrobe, strongroom, box office and manager's office to the west, the workshop, green room, costumes and dressing room to the east, and the dock behind. Two stairs join all that. What else does, and what each way costs:
+
+- **The alley's pipe** goes past every window of the west side to the wing's roof: slow and in the dark, and no bag comes along.
+- **The ledges** round the first floor go from window to window past the doors that are watched, with no hand for a gun and in full view of whoever is in the street.
+- **The scaffold** in the court has the best of ladders and sheets to hide it, and leads to the dressing room's window alone.
+- **The roofs** join all of it, behind chimneys. On a loud page the marksmen across the street see them.
+- **The window in the great roof** opens over the ways above the stage, and from those one leaps.
+- **The rope** from the front roof ends by the van on the square: once down, no way back up, and everyone hears it.
+
+Three pages:
+
+- **Curtain Call**, quiet, an hour before the curtain. Lucan Quade tries the stage, has a glass in the bar, stands on the balcony, shuts himself in the manager's office and tries the royal box. So he is once in each part of the house, and each of those has its own death: the weight over the stage, from its winch or by a shot, a leap from the ways above, a push or a pull at the balcony, a hand in the office by its window. His minder goes a stop behind him.
+- **Full House**, loud, after the season's last night. Kill Rupert Kessel, drill the safe behind the box office, and get the case to the van, by the doors or over the roofs and down the rope.
+- **Ghost Light**, quiet, and the whole house is shut to them. Behind each door is a guard, and no one is on the roofs. Irma Marchetti goes from the stage to the green room to her dressing room.
+
 ## Alone
 
 The game is for two, and most evenings one of them is not there. `src/mate.rs` puts one made of code into the second seat while it holds nothing (`World::with`, `World::mate`): the bots' hands of the tests, but one who follows. They live in the state, so a match of two machines stays the same on both, and they give the seat up to the first button a friend presses. What the player points out is their order (`Order`). They keep no one waiting at the way out, a wave has one fewer with them than with a friend, and of two names the second hears of the first after 100 seconds, not 20.
 
 Bots who play as one alone fill 11, 4 and 4 of 12 loud pages by themselves, and 23, 22 and 20 of 24 with them along.
 
+## Height
+
+The owner, on 2026-12-28: "we should add some scaling ect to move around the map in different ways", and bigger places "to accomodate more ways of moving around and potentially killing targets". So everyone stands at a height (`Player::z`, `Person::z`), and what a place is made of bears whoever is on it (`Stuff::bears`).
+
+- What is climbed is `src/climbs.rs`: vaults to 1.35 m, getting up on things to 2.65 m, letting oneself down over an edge, and four kinds of line. A ladder is quick and takes a bag, a pipe is slow and quiet and takes none, a ledge is gone along by the hands and leads past windows, and a rope goes down once, fast and loud. Each costs something another does not, which is the reason to have four.
+- Everything is `use`, as whatever else a hand does, and hands and brackets are yellow, so that one sees from the ground what can be climbed.
+- Walking stops at an edge and running leaps from it. A fall is free to 3.3 m; after that each meter costs 26, less for one who is crouched, and it is heard the farther the deeper it was.
+- **No one but the two climbs.** Guards and guests walk, on stairs too, and one who is after somebody up there goes as near under them as feet go. That is what makes height worth its risk: they cannot follow, but one who hangs from a ledge has no hand for a gun.
+- People hardly look up (`minds::heeds`), and a noise from another floor is as good as farther off (`minds::heard_from`).
+- Over any edge with three meters or more behind it, whoever stands there and looks out can be pushed, and pulled by one who hangs under them. From above one drops on them. All three are quiet; a fall over an edge is bad luck to whoever finds them.
+- Of one who hangs at an edge there are only the hands to see from over it (`minds::HANDS`); from below they are all there.
+- The three places there were have ways up as well, each where it is worth something: the gallery's back wing has a flat roof with a pipe on the lane and one in the garden, and windows over the office and the store; the pier's customs shed and the lodge's cable house have a ladder at the back and a window over the safe. Under the lodge's terrace wall one hangs over the valley, where no one lets go, and whoever is pulled down there is never found.
+- A page with floors has a sheet of the plan for each (`plan.rs`), turned by looking up or down.
+
 ## Training
 
-The owner, on 2026-12-24: "Can we create a tutorial for each game mechanic? Like mini training rooms or something". The book opens them beside its contracts. There are nineteen, in the order one needs them, and each is a `Course` in `src/rooms.rs`: a page and a place of its own that only it is played in, and scenes, each an engine's `Lesson`. The rules are those of the pages, so what works there works on a contract. The people are only set out to suit: one who knows them does not fire while they learn to shove him, a drill is found nearly through.
+The owner, on 2026-12-24: "Can we create a tutorial for each game mechanic? Like mini training rooms or something". The book opens them beside its contracts. There are twenty, in the order one needs them, and each is a `Course` in `src/rooms.rs`: a page and a place of its own that only it is played in, and scenes, each an engine's `Lesson`. The rules are those of the pages, so what works there works on a contract. The people are only set out to suit: one who knows them does not fire while they learn to shove him, a drill is found nearly through.
 
 What goes wrong is told in a line, and the scene is set out once more. No one is thrown out, nothing is paid, and the odds are the fair ones whatever the book has. A room is gone through alone or by two, and what either does counts for both. Three need a second hand, and Sable comes along to them: those who come, being down, and pointing.
 
+The owner played it on 2026-12-28 and wrote "i still can't figure out how to do the training", and that it was "finding it" that lost him: the one sign of it was a small line in the book. So now:
+
+- **The first screen** asks one who has not trained yet, and one press begins the first room. It comes once, and is kept in the save. An online match reads no save, so there it comes each time.
+- **The book** says TRAINING in letters twice the size of its own, between its two sheets, and a page that came to nothing has the button for it as well.
+- **The list** is in four parts, begins with what one needs first, and says START with the buttons that do it, a click among them. Who waits for a friend reads whom they wait for.
+- **The card** of a room says what to do in white with each button on a key, and under it in gray what is good to know. An arrow stands over where to go, or says which way to turn.
+
 What has no room: the odds, the kits, clothes and colors, the pay and its stamps, which the book itself explains; the ferry's clock and the helicopter, which are one page's each and said there; and Sable's own ways beyond an order.
+
+## Where one may be
+
+The owner, on 2026-12-28: "more visual queues if you are in a "private" location (i think kingdom come deliverance has a 3 color system or something)". The second of those games marks where one may not be with a shield, blue where it is less grave and orange where it is more so. From it is only the thought of grades; the signs are this game's own (`src/areas.rs`):
+
+- **Public**, a green circle: no one minds them there.
+- **Staff only**, a yellow square on its point with a `!`: a guard who sees them there grows sure of them sooner. The staff's clothes pass, and a guard's.
+- **Private**, a red circle with a bar across: the same, but only a guard's clothes pass.
+
+It is the rules' own `trespasses` and `is_private`, for the one who looks and in the clothes they wear, so a room turns green as they dress for it. The sign stands at the foot of the picture all the time. Where they may not be a line goes round the picture too, broken for the staff's and whole for a private one. At each way in there is a stripe on the floor and the same sign over the door, or on a post where there is no wall over it, and the way they are headed for is named before they are through. The plan has the three with lines and with squares on them. So each is told by its shape and its words as well, for who sees no red or no green. Once the bell has gone it is all no matter, and the signs are down.
+
+## Footsteps
+
+The owner, on 2026-12-28: "walking sound is very loud". All feet together came out some nine decibels over the music, the guards' boots most of all, and Sable's shoes beside one's own doubled those. Now they are four under it: soft for oneself, softer for the other, harder for a run, and a guard's boots over them, near by louder than further off, since they tell where he is.
+
+## The buttons on the screen
+
+The owner, on 2026-12-27, asked for the cleanup Clanker Wizards had got: each thing's button beside it, and no bar of keys in a mission. Over each square of the belt is the button that takes it out, before the gun in hand the one that fires and before the gear in hand the one that throws or uses it (the engine's `d.button`, its A215, which shows what the player has bound). A pad has no button for a place, so it shows the one that changes the gun and, over the place `{a}` would take out, that one. The bar at the foot is there for what holds a moment, dragging, a throw being wound up, being down, and `hold to leave` in a training room. Aiming, reloading, crouching, running, drawing and what helps have no place of their own: they are under the plan while it is held up, and the line that first tells of the plan says so. That last choice is this plan's.
 
 ## The view
 
@@ -223,4 +279,4 @@ Each page has four stamps (`Page::feats`), and no single evening earns all of a 
 
 ## What comes after
 
-Not begun, and the owner's to choose: more pages for both places, things bought with the pay, and pages that may be done either way for a different price.
+Not begun, and the owner's to choose: more pages for the four places, things bought with the pay, and pages that may be done either way for a different price.

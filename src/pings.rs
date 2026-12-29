@@ -41,7 +41,7 @@ impl World {
         let met = if to.z < 0.0 { met.min(eye.z / (eye.z - to.z)) } else { met };
         let mut at = eye + looks * (FAR * met - 0.05);
         let near = self.people.iter().enumerate().filter(|(_, person)| !person.hidden).filter_map(|(k, person)| {
-            let middle = person.pos.at_height(if person.is_up() { person.tall() * 0.6 } else { 0.3 });
+            let middle = person.over(if person.is_up() { person.tall() * 0.6 } else { 0.3 });
             let along = (middle - eye).dot(looks);
             let off = (eye + looks * along - middle).length();
             let sees = along > 0.5 && off < 0.5 + along * WIDE && ground.sees(eye, middle, &self.leaves);
@@ -50,7 +50,7 @@ impl World {
         let person = near.min_by(|a, b| a.1.total_cmp(&b.1)).map(|(k, _)| k);
         if let Some(k) = person {
             let person = &mut self.people[k];
-            at = person.pos.at_height(1.2);
+            at = person.over(1.2);
             person.marked = person.marked.max(STAYS * 2);
         }
         // A box of papers, which no line of sight is stopped by.
@@ -62,7 +62,7 @@ impl World {
             at = lies;
         }
         let friend = person.is_none() && self.player(1 - seat).is_some_and(|other| {
-            let middle = other.pos.at_height(other.tall() * 0.6);
+            let middle = other.over(other.tall() * 0.6);
             let along = (middle - eye).dot(looks);
             along > 0.5 && (eye + looks * along - middle).length() < 0.5 + along * WIDE && ground.sees(eye, middle, &self.leaves)
         });
@@ -77,7 +77,7 @@ impl World {
             };
             ping.left = ping.left.saturating_sub(1);
             if let Some(person) = ping.person.and_then(|k| self.people.get(k as usize)) {
-                ping.at = person.pos.at_height(if person.is_up() { 2.35 } else { 0.7 });
+                ping.at = person.over(if person.is_up() { 2.35 } else { 0.7 });
             }
             if ping.left == 0 {
                 self.pings[seat] = None;
