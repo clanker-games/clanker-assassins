@@ -141,16 +141,20 @@ def face(name, file):
             if abs(by) >= 0.012 * em:
                 pairs.append((a, b, by))
     cap = -min(y for _, y in letters[ord("H") - 32][2])
-    text = f"// Written by scripts/letters.py from {file} (OFL). Do not edit.\n\nuse super::{{Face, Letter}};\n\n"
-    text += f"pub static FACE: Face = Face {{\n    em: {em},\n    cap: {cap},\n    letters: &[\n"
+    text = f"// Written by scripts/letters.py from {file} (OFL). Do not edit.\n\nuse engine::Letter;\n\nuse super::Face;\n\n"
+    text += f"pub static FACE: Face = Face {{\n    ink: engine::Face {{ em: {em}, up: {cap}, down: 0, letters: INK }},\n    shades: SHADES,\n    pairs: PAIRS,\n}};\n"
     listed = lambda points: ", ".join(f"({x}, {y})" for x, y in points)
-    for code, wide_, ink, fat in letters:
-        shown = chr(code) if code != 32 else "space"
-        text += f"        // {shown}\n        Letter {{ wide: {wide_}, ink: &[{listed(ink)}], shade: &[{listed(fat)}] }},\n"
-    text += "    ],\n    pairs: &[\n"
+    shown = lambda code: chr(code) if code != 32 else "space"
+    text += "\nconst INK: &[Letter] = &[\n"
+    for code, wide_, ink, _ in letters:
+        text += f"    // {shown(code)}\n    Letter {{ wide: {wide_}, outline: &[{listed(ink)}] }},\n"
+    text += "];\n\nconst SHADES: &[&[(i16, i16)]] = &[\n"
+    for code, _, _, fat in letters:
+        text += f"    // {shown(code)}\n    &[{listed(fat)}],\n"
+    text += "];\n\nconst PAIRS: &[(u8, u8, i32)] = &[\n"
     for a, b, by in pairs:
-        text += f"        ({a}, {b}, {by}),\n"
-    text += "    ],\n};\n"
+        text += f"    ({a}, {b}, {by}),\n"
+    text += "];\n"
     (OUT / f"{name}.rs").write_text(text, encoding="utf-8", newline="\n")
     most = max(len(ink) for *_, ink, _ in letters)
     print(name, "em", em, "cap", cap, "points", sum(len(i) for *_, i, _ in letters), "+", sum(len(f) for *_, f in letters), "most", most, "pairs", len(pairs), len(text), "bytes")

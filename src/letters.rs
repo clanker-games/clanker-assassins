@@ -8,9 +8,9 @@
 //! and broken with [`Hand::wrap`], never by how many letters it has.
 //!
 //! A button in a line, `{use}`, is drawn on a key. Its name is the player's own, which
-//! only the engine knows as it draws, in the engine's letters.
+//! only the engine knows as it draws: it is given the letters to write it in, [`ON_KEYS`].
 
-use engine::buttons::{Align, LOOK, Look};
+use engine::buttons::{Align, LOOK, Letters, Look};
 use engine::prelude::*;
 
 use crate::World;
@@ -18,34 +18,24 @@ use crate::World;
 mod barlow;
 mod barlow_title;
 
-pub struct Letter {
-    /// From this letter to the next, in the font's units.
-    wide: i32,
-    /// Closed, y down from the foot of the line, and the same a little fatter.
-    ink: &'static [(i16, i16)],
-    shade: &'static [(i16, i16)],
-}
-
 pub struct Face {
-    /// The units of a size.
-    em: i32,
-    /// How high a capital is.
-    cap: i32,
-    /// From the space to `~`.
-    letters: &'static [Letter],
+    /// The letters as the engine has them, the height of the line a capital's.
+    ink: engine::Face,
+    /// Each a little fatter.
+    shades: &'static [&'static [(i16, i16)]],
     /// Two letters that stand nearer than they are wide, and by how much.
     pairs: &'static [(u8, u8, i32)],
 }
 
 impl Face {
-    fn letter(&self, letter: u8) -> &'static Letter {
-        &self.letters[usize::from(if (b' '..=b'~').contains(&letter) { letter } else { b'?' }) - 32]
+    fn place(letter: u8) -> usize {
+        usize::from(if (b' '..=b'~').contains(&letter) { letter } else { b'?' }) - 32
     }
 
     /// From one letter to the next, in units.
     fn step(&self, letter: u8, next: Option<u8>) -> i32 {
         let nearer = next.and_then(|next| self.pairs.binary_search_by_key(&(letter, next), |&(a, b, _)| (a, b)).ok());
-        self.letter(letter).wide + nearer.map_or(0, |at| self.pairs[at].2)
+        self.ink.letters[Face::place(letter)].wide + nearer.map_or(0, |at| self.pairs[at].2)
     }
 }
 
@@ -82,7 +72,9 @@ pub const KEYS: Keys = Keys { cap: Color::hex(0xf0_b0_40), letter: Color::hex(0x
 /// In what is only good to know.
 pub const DIM_KEYS: Keys = Keys { cap: Color::hex(0x4a_44_38), letter: Color::hex(0xf0_e8_d8) };
 
-const MOUSE: Look = Look { align: Align::Middle, ..LOOK };
+/// What the names of the buttons are written in.
+pub const ON_KEYS: Letters = Letters { face: &barlow::FACE.ink, size: 13.0 };
+const NAME: Look = Look { align: Align::Middle, letters: Some(ON_KEYS), ..LOOK };
 /// Dark round a letter over the scene, to be read on snow and under a lamp alike.
 const SHADE: Color = Color::rgba(8, 10, 16, 175);
 
@@ -111,7 +103,7 @@ impl Hand {
     fn words(&self, words: &str) -> f32 {
         let bytes = words.as_bytes();
         let units: i32 = (0..bytes.len()).map(|k| self.face.step(bytes[k], bytes.get(k + 1).copied())).sum();
-        units as f32 * self.size / self.face.em as f32
+        units as f32 * self.size / self.face.ink.em as f32
     }
 
     /// How wide `text` is on one line, its buttons on their keys.
@@ -146,9 +138,9 @@ impl Hand {
         let mut x = at.x;
         for (piece, button) in pieces(text) {
             if !button {
-                self.each(vec2(x, at.y), piece, |letter, points, _| {
-                    if let Some(letter) = letter {
-                        d.polygon(&points(letter.shade), SHADE).tag("shade", 0);
+                self.each(vec2(x, at.y), piece, |letter, _| {
+                    if let Some((_, shade)) = letter {
+                        d.polygon(&shade, SHADE).tag("shade", 0);
                     }
                 });
             }
@@ -166,9 +158,9 @@ impl Hand {
                 (x, number) = (x + key_wide(piece), 0);
                 continue;
             }
-            self.each(vec2(x, at.y), piece, |letter, points, byte| match letter {
-                Some(letter) => {
-                    d.polygon(&points(letter.ink), color).tag(tag, number | byte);
+            self.each(vec2(x, at.y), piece, |letter, byte| match letter {
+                Some((ink, _)) => {
+                    d.polygon(&ink, color).tag(tag, number | byte);
                     number = 0;
                 }
                 None => number |= SPACED,
@@ -185,25 +177,28 @@ impl Hand {
         if ["{fire}", "{aim}"].contains(&mark) {
             // A small mouse with that side lit says more than `LMB` does.
             d.round_rect(Rect::new(x, top - 3.0, wide, 13.0), 2.0, Color::hex(0x3c_38_34)).tag("cap", 0);
-            d.button(vec2(x + (wide / 2.0).floor(), top), mark, &MOUSE).tag(tag.0, tag.1);
+            d.button(vec2(x + (wide / 2.0).floor(), top), mark, &NAME).tag(tag.0, tag.1);
         } else {
             d.round_rect(Rect::new(x, top - 2.5, wide, 12.0), 2.0, keys.cap).tag("cap", 0);
-            let name = Look { color: keys.letter, edge: Color::rgba(0, 0, 0, 0), ..MOUSE };
-            d.button(vec2(x + (wide / 2.0).round(), top), mark, &name).tag(tag.0, tag.1);
+            let name = Look { color: keys.letter, edge: Color::rgba(0, 0, 0, 0), ..NAME };
+            d.button(vec2(x + wide / 2.0, top), mark, &name).tag(tag.0, tag.1);
         }
     }
 
-    /// Goes through the letters of `words`, which have no button: each, None for a space,
-    /// how to place its points, and what it is.
-    fn each(&self, at: Vec2, words: &str, mut then: impl FnMut(Option<&'static Letter>, &dyn Fn(&'static [(i16, i16)]) -> Vec<Vec2>, u32)) {
-        let k = self.size / self.face.em as f32;
-        let foot = at.y + self.middle + self.face.cap as f32 * k / 2.0;
+    /// Goes through the letters of `words`, which have no button: the outline of each and
+    /// of its shade, None for a space, and what it is.
+    fn each(&self, at: Vec2, words: &str, mut then: impl FnMut(Option<(Vec<Vec2>, Vec<Vec2>)>, u32)) {
+        let ink = &self.face.ink;
+        let k = self.size / ink.em as f32;
+        let foot = at.y + self.middle + ink.up as f32 * k / 2.0;
         let mut x = at.x;
         let bytes = words.as_bytes();
         for (place, &byte) in bytes.iter().enumerate() {
-            let letter = self.face.letter(byte);
-            let points = |of: &'static [(i16, i16)]| of.iter().map(|&(px, py)| vec2(x + f32::from(px) * k, foot + f32::from(py) * k)).collect();
-            then(Some(letter).filter(|letter| !letter.ink.is_empty()), &points, u32::from(byte));
+            let own = Face::place(byte);
+            let point = |px: f32, py: f32| vec2(x + px * k, foot + py * k);
+            let outline: Vec<Vec2> = ink.letters[own].outline.iter().map(|&(px, py)| point(px as f32, py as f32)).collect();
+            let shade = self.face.shades[own].iter().map(|&(px, py)| point(f32::from(px), f32::from(py))).collect();
+            then((!outline.is_empty()).then_some((outline, shade)), u32::from(byte));
             x += self.face.step(byte, bytes.get(place + 1).copied()) as f32 * k;
         }
     }
@@ -213,9 +208,10 @@ impl Hand {
 const PAD: f32 = 3.0;
 
 /// How wide the key of a button is: the same on a keyboard as on a gamepad, so what
-/// follows it stands well.
+/// follows it stands well. One letter's is no narrower than it is high.
 fn key_wide(mark: &str) -> f32 {
-    buttons::Names::begin(World::ACTIONS, Device::Keyboard).shown_len(mark) as f32 * 8.0 + PAD * 2.0 - 1.0
+    let name = |device| ON_KEYS.face.width(buttons::Names::begin(World::ACTIONS, device).named(mark).trim(), ON_KEYS.size);
+    Device::ALL.into_iter().map(name).fold(12.0 - PAD * 2.0, f32::max).ceil() + PAD * 2.0
 }
 
 /// A line that is written on a picture, and where its letters are.

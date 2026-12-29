@@ -71,7 +71,10 @@ fn boxes(world: &World, device: Device) -> (Vec<Rect>, Vec<Rect>) {
         one.name_marks(&names);
         let of = one.commands().iter().map(|command| match &command.op {
             Op::Rect { rect, .. } => *rect,
-            Op::Text { pos, text, .. } => Rect::new(pos.x, pos.y, text.len() as f32 * 8.0, 8.0),
+            Op::Polygon { points, .. } => points.iter().fold(Rect::new(points[0].x, points[0].y, 0.0, 0.0), |on, at| {
+                let (x, y) = (on.x.min(at.x), on.y.min(at.y));
+                Rect::new(x, y, on.right().max(at.x) - x, on.bottom().max(at.y) - y)
+            }),
             op => panic!("a button is no {}", op.name()),
         });
         keys.extend(of.reduce(|a, b| {

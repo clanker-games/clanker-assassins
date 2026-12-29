@@ -41,7 +41,7 @@ v0.3, dated today, and commits nothing. -->
 
 ## Interface
 
-- Everything is written in smooth letters now, larger and easier to read: narrow and bold like a film poster, in place of the pixel ones. The lit signs on the buildings match.
+- Everything is written in smooth letters now, larger and easier to read: narrow and bold like a film poster, in place of the pixel ones. The lit signs on the buildings match. The names on the keys, such as E and Shift, are written the same.
 - The pause menu is a sheet of the contract book.
 - Every button is named on a yellow key, and the pay for a contract lies in one column.
 - Lines, numbers and icons are sharp at your window's own size during a contract, and no longer only in the book.

@@ -7,7 +7,7 @@ use engine::prelude::*;
 use crate::gear::{Armor, GUNS, Gear, HIDES, Row, STARES, shown};
 use crate::kept::{EVERY, lands};
 use crate::hud::{AMBER, BACK, BLUE, DIM, FADED, GREEN, INK, PAPER, PRINT, RED, STAMP, bar, say, say_mid};
-use crate::letters::{PRINTED, SAID};
+use crate::letters::{ON_KEYS, PRINTED, SAID};
 use crate::pages::Way;
 use crate::player::Player;
 use crate::things::RINGS;
@@ -231,8 +231,8 @@ fn frame(d: &mut DrawList, on: Rect, color: Color) {
 }
 
 /// A button before a line that ends at the right, and one over a square.
-const BEFORE: Look = Look { align: Align::Right, ..LOOK };
-const OVER: Look = Look { align: Align::Middle, ..LOOK };
+const BEFORE: Look = Look { align: Align::Right, letters: Some(ON_KEYS), ..LOOK };
+const OVER: Look = Look { align: Align::Middle, ..BEFORE };
 
 /// The belt, at the foot of the picture on the right: the guns, then the gear, the
 /// ones in hand framed, and the one that would help lit. Over each is the button that
@@ -291,9 +291,9 @@ pub fn belt(world: &World, seat: usize, player: &Player, d: &mut DrawList) {
     let gun = format!("{} {}/{}", arm.gun().name, arm.clip, arm.spare);
     let busy = player.dragging.is_some();
     if !busy {
-        d.button(vec2(right(&gun) - 5.0, 293.0), "{fire}", &BEFORE).tag("key", 0);
+        d.button(vec2(right(&gun) - 5.0, 292.0), "{fire}", &BEFORE).tag("key", 0);
     }
-    say(d, vec2(right(&gun), 293.0), &gun, if arm.clip == 0 { RED } else if player.drawn { INK } else { DIM });
+    say(d, vec2(right(&gun), 292.0), &gun, if arm.clip == 0 { RED } else if player.drawn { INK } else { DIM });
     let pouch = player.belt[usize::from(player.pick) % 3];
     let mut gear = pouch.gear.name().to_string();
     let mut color = AMBER;
