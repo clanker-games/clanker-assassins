@@ -236,7 +236,7 @@ fn everyone_and_everything_in_a_room_stands_where_it_can() {
                 assert!(place.fits(stop.on(), 0.3) && (place.floor(stop.on()) - stop.z).abs() < 0.01, "{}: someone at {:?}", course.page.name, stop.on());
             }
         }
-        for (scene, heading) in course.scenes.iter().filter_map(|scene| scene.at) {
+        for (scene, heading) in course.scenes.iter().filter_map(|scene| scene.start()) {
             fits(scene, "the first");
             fits(scene + Vec2::from_angle(heading).perpendicular() * 1.1, "the second");
         }

@@ -5,6 +5,7 @@
 use engine::prelude::*;
 use serde::{Deserialize, Serialize};
 
+use crate::acts::Act;
 use crate::figure::{Body, Hold, Stance};
 use crate::minds::unit;
 use crate::pages::Way;
@@ -61,6 +62,9 @@ impl Marksman {
     pub fn stance(&self, nest: Vec3) -> Stance {
         let way = self.at - self.from(nest);
         let up = self.is_up();
+        // Since the last shot: the kick of it, and then the bolt.
+        let ago = RESTS.saturating_sub(self.rests);
+        let bolts = up && (14..74).contains(&ago);
         Stance {
             heading: way.ground().angle(),
             pitch: trig::atan2(way.z, way.ground().length()),
@@ -69,6 +73,9 @@ impl Marksman {
             hold: if up { Hold::Rifle } else { Hold::Nothing },
             down: !up,
             onto: -1.0,
+            kick: if up && (1..12).contains(&ago) { (1.0 - ago as f32 / 12.0).powi(2) * 1.3 } else { 0.0 },
+            act: if bolts { Act::Bolt } else { Act::None },
+            done: if bolts { (ago - 14) as f32 / 60.0 } else { 0.0 },
             ..Stance::STILL
         }
     }

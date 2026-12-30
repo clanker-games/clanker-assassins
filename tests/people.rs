@@ -299,3 +299,28 @@ fn no_rule_reads_a_body() {
         }
     }
 }
+
+#[test]
+fn one_who_goes_down_away_from_there_lies_where_the_rules_have_them() {
+    use assassins::acts::Act;
+    let at = vec3(4.0, 4.0, 0.0);
+    for onto in [1.0, -1.0] {
+        for number in 0..6 {
+            // Up at what they work on, over a meter from where they stand.
+            let mut body = Seen::new(at, 0.0, number);
+            let works = Stance { act: Act::Fix, done: 0.5, onto, place: vec3(200.0, 0.0, 100.0), ..Stance::STILL };
+            for _ in 0..60 {
+                body.step(&works, at, None, &floor);
+            }
+            let hips = |body: &Seen, s: &Stance| body.pose(s, at).joints[HIPS].at.ground().length() / M;
+            assert!(hips(&body, &works) > 1.0);
+            let down = Stance { down: true, onto, ..Stance::STILL };
+            for step in 0..400 {
+                body.step(&down, at, None, &floor);
+                holds_together(&body.pose(&down, at), &format!("onto {onto}, step {step}"));
+            }
+            let hips = hips(&body, &down);
+            assert!(body.is_at_rest() && hips < 0.5, "onto {onto}, {number}: they lie {hips} m from where the rules have them");
+        }
+    }
+}

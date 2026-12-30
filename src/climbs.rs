@@ -165,7 +165,8 @@ impl Climb {
         }
     }
 
-    fn share(&self) -> f32 {
+    /// How far through it they are, 0 to 1.
+    pub fn share(&self) -> f32 {
         (self.ago as f32 / self.takes as f32).min(1.0)
     }
 
@@ -247,6 +248,19 @@ impl Place {
             solid.stops(z, REACH + 0.4) && at.x > solid.low.x && at.x < solid.high.x && at.y > solid.low.y && at.y < solid.high.y
         });
         over.map(|solid| solid.high.z).reduce(f32::max)
+    }
+
+    /// Where the hands go on the way over something: the near edge of the top of it, or the
+    /// brink one lets oneself down from.
+    pub fn edge(&self, climb: &Climb) -> Vec3 {
+        let (from, way) = (climb.from.ground(), (climb.to - climb.from).ground());
+        let (far, ahead) = (way.length(), way.normalized());
+        let mut on = (0..20).map(|k| 0.05 + 0.1 * k as f32).take_while(|off| *off < far + 0.1).map(|off| from + ahead * off);
+        let met = match climb.way {
+            Move::Lower => on.find(|at| self.floor(at.at_height(climb.peak + 0.05)) < climb.from.z - 0.5),
+            _ => on.find(|&at| self.stops_at(at, climb.from.z).is_some()),
+        };
+        met.unwrap_or(from + way * 0.5).at_height(climb.peak)
     }
 
     /// How one at `at` who faces `ahead` gets past what is before them: over it, on to it,

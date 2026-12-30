@@ -679,7 +679,7 @@ fn a_heavy_at_the_drill_stops_it_and_a_hand_starts_it_again() {
     let mut scene = Scene::new(LOUD, vec2(3.0, 44.0), EAST, &[]);
     scene.world.drill.on = true;
     let k = comes(&mut scene, Kind::Heavy, vec2(48.0, 11.6));
-    scene.world.people[k].mind = Mind::Fight { seen: (SAFE + vec2(0.0, 0.7)).at_height(0.0), ago: 100 };
+    scene.world.people[k].mind = Mind::Fight { seen: scene.world.drill_foot(), ago: 100 };
     scene.hold(Input::NONE, 400);
     assert_eq!(scene.count(|event| matches!(event, Event::DrillStopped)), 1);
     assert!(scene.world.drill.jammed);

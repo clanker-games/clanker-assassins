@@ -4,9 +4,9 @@
 use engine::prelude::*;
 
 use crate::climbs::Grasp;
-use crate::figure::{Hold, Stance, pose};
+use crate::figure::{CHEST, Hold, Load, Stance, pose};
 use crate::gear::Gear;
-use crate::look::{draw as draw_person, draw_in_hand, draw_slung, held};
+use crate::look::{draw as draw_person, draw_in_hand, draw_props, draw_slung, held};
 use crate::minds::unit;
 use crate::pages::Sky;
 use crate::people::{Kind, Mind, Person, wrapped};
@@ -612,15 +612,15 @@ fn draw_winch(d: &mut DrawList, world: &World, hangs: bool) {
 }
 
 /// What was in the safe: the case, or a bag stuffed full.
-fn draw_case(d: &mut DrawList, world: &World, at: Vec3, turn: f32) {
+fn draw_case(d: &mut DrawList, world: &World, at: Vec3, turn: Turn3) {
     if world.page().loot.count == 1 {
-        d.block(at * M, vec3(0.46, 0.12, 0.32) * M, Color::hex(0x7a_7c_80)).turn(turn).tag("case", 0);
+        d.block(at * M, vec3(0.46, 0.12, 0.32) * M, Color::hex(0x7a_7c_80)).orient(turn).tag("case", 0);
         return;
     }
-    d.block(at * M, vec3(0.62, 0.3, 0.28) * M, Color::hex(0x3c_4a_34)).turn(turn).tag("case", 0);
+    d.block(at * M, vec3(0.62, 0.3, 0.28) * M, Color::hex(0x3c_4a_34)).orient(turn).tag("case", 0);
     for side in [-0.18f32, 0.18] {
-        let off = Vec2::from_angle(turn) * side;
-        d.block((at + off.at_height(0.0)) * M, vec3(0.06, 0.32, 0.3) * M, Color::hex(0xc8_b0_50)).turn(turn).no_shadow();
+        let off = turn.apply(vec3(side, 0.0, 0.0));
+        d.block((at + off) * M, vec3(0.06, 0.32, 0.3) * M, Color::hex(0xc8_b0_50)).orient(turn).no_shadow();
     }
 }
 
@@ -768,11 +768,12 @@ fn draw_all(world: &World, seat: usize, d: &mut DrawList, eye: Vec3) {
         if far > 60.0 || face < 0.95 || !seen(person.at(), if person.is_down() { 0.4 } else { 1.8 }) {
             continue;
         }
-        let stance = person.stance();
-        let pose = person.body.pose(&stance, person.over(0.0));
-        let at = person.over(0.0) * M;
+        let (stance, at) = world.person_seen(k);
+        let pose = person.body.pose(&stance, at);
+        let (at, (act, share)) = (at * M, person.body.act(&stance));
         let solid = if person.kind == Kind::Shield && stance.hold != Hold::Nothing { Some("revolver") } else { held(stance.hold, false) };
         draw_person(d, &person.dressed(), at, &pose, solid, 10 + k as u32);
+        draw_props(d, act, share, at, &pose, stance.load, 10 + k as u32);
         if person.shield > 0.0 {
             draw_shield(d, person, 10 + k as u32);
         }
@@ -805,7 +806,7 @@ fn draw_all(world: &World, seat: usize, d: &mut DrawList, eye: Vec3) {
     let safe = world.safe();
     if world.drill.on && !world.drill.open {
         let shake = if world.drill.jammed { 0.0 } else { (world.tick % 3) as f32 * 0.006 };
-        let at = vec3(safe.x, safe.y - 0.32 + shake, safe.z + 1.02);
+        let at = world.drill_at() + vec3(0.0, shake, 0.0);
         d.block(at * M, vec3(0.22, 0.42, 0.26) * M, Color::hex(0xb8_8a_20)).tag("drill", 0);
         let lamp = Color::hex(if world.drill.jammed { 0xff_40_30 } else { 0x60_ff_80 });
         d.block((at + vec3(0.0, 0.1, 0.17)) * M, vec3(0.07, 0.07, 0.07) * M, lamp).no_shadow().shine(1.0);
@@ -815,21 +816,21 @@ fn draw_all(world: &World, seat: usize, d: &mut DrawList, eye: Vec3) {
         d.block(vec3(safe.x + 0.95, safe.y + 0.05, safe.z + 0.78) * M, vec3(0.1, 1.1, 1.3) * M, Color::hex(0x3c_4a_48)).turn(0.35);
         let inside = world.cases.iter().filter(|case| **case == Case::InSafe).count();
         for k in 0..inside {
-            draw_case(d, world, vec3(safe.x + 0.3 * (k % 2) as f32 - 0.12, safe.y - 0.3, safe.z + 0.62 + 0.5 * (k / 2) as f32), 0.0);
+            draw_case(d, world, vec3(safe.x + 0.3 * (k % 2) as f32 - 0.12, safe.y - 0.3, safe.z + 0.62 + 0.5 * (k / 2) as f32), Turn3::NONE);
         }
     }
     draw_papers(d, world);
     crate::training::draw_boards(d, world);
     for (k, case) in world.cases.iter().enumerate() {
         if let Case::Floor { at } = case {
-            draw_case(d, world, *at + vec3(0.0, 0.0, 0.17), 0.7 + k as f32);
+            draw_case(d, world, *at + vec3(0.0, 0.0, 0.17), Turn3::about_z(0.7 + k as f32));
         }
     }
     // Those that are away lie in the boat.
     let boat = world.training.is_none();
     for k in 0..world.cases.iter().filter(|case| boat && **case == Case::Away).count() {
         let out = world.page().exit.center();
-        draw_case(d, world, vec3(out.x + 2.0 - 0.5 * k as f32, out.y + 3.6, 0.9), 0.3 * k as f32);
+        draw_case(d, world, vec3(out.x + 2.0 - 0.5 * k as f32, out.y + 3.6, 0.9), Turn3::about_z(0.3 * k as f32));
     }
 }
 
@@ -924,27 +925,34 @@ fn draw_shield(d: &mut DrawList, person: &Person, tag: u32) {
 }
 
 fn draw_player(d: &mut DrawList, world: &World, seat: usize, player: &Player) {
-    let stance = player.stance();
+    let Some(stance) = world.stance_of(seat) else {
+        return;
+    };
     let pose = player.body.pose(&stance, player.over(player.lift()));
     let at = player.over(player.lift()) * M;
-    if world.carries(seat).is_some() {
-        let ahead = Vec2::from_angle(player.facing);
-        if world.page().loot.count == 1 {
-            // The case hangs at the left hand's side.
-            let left = ahead.perpendicular() * -0.42;
-            draw_case(d, world, (player.pos + left).at_height(0.66 - 0.3 * player.crouch), player.facing);
-        } else {
-            // A bag goes across the back.
-            let (bob, _) = trig::sin_cos(player.stride * std::f32::consts::TAU * 2.0);
-            let up = 1.2 - 0.38 * player.crouch + bob * 0.02 * (player.speed() / 3.0).min(1.0);
-            draw_case(d, world, (player.pos - ahead * 0.31).at_height(up), player.facing + std::f32::consts::FRAC_PI_2);
+    let (act, share) = player.body.act(&stance);
+    let stance = player.body.seen(&stance);
+    match stance.load {
+        Load::Case => {
+            // It hangs from the left hand, and stands on the floor when they are low.
+            let palm = pose.palm(0).at;
+            let hand = vec3(palm.x, palm.y, (palm.z - 0.27 * M).max(0.17 * M));
+            draw_case(d, world, (at + hand) * (1.0 / M), Turn3::about_z(stance.heading));
         }
+        Load::Bag => {
+            // Across the back, and with it wherever that goes.
+            let back = pose.joints[CHEST];
+            let to = back.at + back.turn.apply(vec3(-0.27, 0.0, 0.06) * M);
+            draw_case(d, world, (at + to) * (1.0 / M), back.turn * Turn3::about_z(std::f32::consts::FRAC_PI_2));
+        }
+        Load::Nothing => {}
     }
     let gun = player.held().gun();
     let in_hand = stance.hold != Hold::Nothing;
     let own = world.looks[seat];
     let look = player.wears.map_or(own, |outfit| crate::look::Look { outfit, ..own });
     draw_person(d, &look, at, &pose, in_hand.then_some(gun.solid), seat as u32);
+    draw_props(d, act, share, at, &pose, stance.load, seat as u32);
     if let Some(long) = player.arms.iter().map(|arm| arm.gun()).find(|other| other.is_long())
         && !(in_hand && long.solid == gun.solid)
         && !(world.page().loot.count > 1 && world.carries(seat).is_some())

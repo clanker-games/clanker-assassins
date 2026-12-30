@@ -191,6 +191,11 @@ pub struct Person {
     pub drowsy: Option<u32>,
     /// Steps left of a hit that rocked them.
     pub jolt: u8,
+    /// Steps their gun still kicks, and their arm is still out after a throw.
+    #[serde(default)]
+    pub kicks: u8,
+    #[serde(default)]
+    pub flings: u8,
     /// What they say just now, and what sort of mind they were of the step before.
     pub says: Option<Said>,
     pub sort: u8,
@@ -225,6 +230,9 @@ pub const SHIELD: f32 = 300.0;
 
 /// For how many steps a hit shows on one who stays up.
 const JOLT: u8 = 11;
+/// For how many a shot shows on who fired it, and a throw on who threw.
+pub const KICKS: u8 = 9;
+pub const FLINGS: u8 = 24;
 
 impl Person {
     pub fn new(role: &Role, number: u8) -> Person {
@@ -264,6 +272,8 @@ impl Person {
             taped: false,
             drowsy: None,
             jolt: 0,
+            kicks: 0,
+            flings: 0,
             says: None,
             sort: 0,
             foot: false,
@@ -389,7 +399,7 @@ impl Person {
     }
 
     pub fn stance(&self) -> Stance {
-        let drawn = self.kind.is_heavy() || self.aim > 0.02 || matches!(self.mind, Mind::Fight { .. });
+        let drawn = (self.kind.is_heavy() || self.aim > 0.02 || matches!(self.mind, Mind::Fight { .. })) && self.flings == 0;
         Stance {
             heading: self.heading,
             stride: self.stride,
@@ -402,6 +412,9 @@ impl Person {
             onto: self.onto,
             jolt: f32::from(self.jolt) / f32::from(JOLT),
             hands_up: self.hands,
+            toss: f32::from(self.flings) / f32::from(FLINGS),
+            flung: (f32::from(FLINGS - self.flings) / 7.0).min(1.0),
+            kick: (f32::from(self.kicks) / f32::from(KICKS)).powi(2),
             ..Stance::STILL
         }
     }

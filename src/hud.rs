@@ -361,6 +361,7 @@ fn told(world: &World, seat: usize, player: &Player, camera: &Camera3, d: &mut D
     // buttons beside them, and the others are under the plan.
     let mut hints = Vec::new();
     if world.training.is_some() {
+        hints.push(Hint::key("{start}", "restart this step"));
         hints.push(Hint::key("hold {start}", "to leave"));
     }
     if player.dragging.is_some() {

@@ -18,6 +18,7 @@ use engine::people::{self, turn_of};
 use engine::prelude::*;
 use serde::{Deserialize, Serialize};
 
+use crate::acts::{Act, From, Legs, Moment, To, tip};
 use crate::climbs::Grasp;
 use crate::place::M;
 
@@ -142,6 +143,29 @@ pub struct Stance {
     pub hands_up: f32,
     /// How far the head turns from the heading, for one who looks round.
     pub look: f32,
+    /// What else it is at, how far through that it is, 0 to 1, and the place that is
+    /// about, in centimeters as the body sees it: ahead, to the right and over its feet.
+    pub act: Act,
+    pub done: f32,
+    pub place: Vec3,
+    /// How far its body may go up to that, in meters.
+    pub clear: f32,
+    /// How much of a shot of its own its arms still have in them, 0 to 1.
+    pub kick: f32,
+    /// What it carries.
+    pub load: Load,
+    /// Whether it may look at a watch or pull a cuff straight, left to itself.
+    pub fidgets: bool,
+}
+
+/// What hangs from someone beside a gun.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Load {
+    Nothing,
+    /// A heavy bag across the back, its strap over a shoulder.
+    Bag,
+    /// A case in the left hand.
+    Case,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -258,23 +282,47 @@ impl Stance {
         flung: 0.0,
         hands_up: 0.0,
         look: 0.0,
+        act: Act::None,
+        done: 0.0,
+        place: Vec3::ZERO,
+        clear: NEARS,
+        kick: 0.0,
+        load: Load::Nothing,
+        fidgets: false,
     };
+
+    /// A place as one sees it who stands at `at` and faces `heading`, all in meters: for
+    /// [`Stance::place`].
+    pub fn sees(at: Vec3, heading: f32, to: Vec3) -> Vec3 {
+        Turn3::about_z(-heading).apply(to - at) * 100.0
+    }
 
     /// What its arms are at, as a number: a change of it is one the body takes some
     /// steps over, however sudden the rules are.
-    fn arms(&self) -> u8 {
-        match () {
+    fn arms(&self) -> u16 {
+        let load = self.load as u16 * 100;
+        load + match () {
+            _ if self.act != Act::None => 8 + self.act as u16,
             _ if self.grips.is_some() => 7,
             _ if self.climbs => 6,
-            _ if self.toss > 0.0 => 4 + u8::from(self.flung > 0.0),
+            _ if self.toss > 0.0 => 4 + u16::from(self.flung > 0.0),
             _ if self.reach > 0.0 => 3,
-            _ => self.hold as u8,
+            _ => self.hold as u16,
         }
     }
 
     /// How many steps that is: a throw is a jerk.
     fn takes(&self) -> u8 {
-        if self.toss > 0.0 { 4 } else { 9 }
+        match () {
+            _ if self.act != Act::None => self.act.play().over,
+            _ if self.toss > 0.0 => 4,
+            _ => 9,
+        }
+    }
+
+    /// Where it is in what it is at, `clock` seconds into its breath.
+    fn moment(&self, clock: f32) -> Moment {
+        self.act.at(self.done, clock)
     }
 
     /// How they go and stand: a quiet, level walk with the weight a little ahead, a
@@ -349,8 +397,12 @@ impl Stance {
         pose.hips = vec3(back - 6.0, 0.0, hips) * CM;
         pose.neck = vec3(back + 1.0, 0.0, hips + 56.0) * CM;
         (pose.hip_right, pose.chest_right) = (RIGHT, RIGHT);
+        let moment = self.moment(person.time);
+        if self.act != Act::None {
+            moment.bend(&mut pose);
+        }
         // They look where they go, and one on a rope down it.
-        let look = Turn3::about_z(self.look) * Turn3::about(RIGHT, if on == Grasp::Rope { 0.3 } else { -0.35 });
+        let look = Turn3::about_z(self.look) * Turn3::about(RIGHT, if on == Grasp::Rope { 0.3 } else { -0.35 } + moment.key.nod);
         (pose.face, pose.crown) = (look.apply(AHEAD), look.apply(UP));
         let mut hands = Hands::LOOSE;
         for (side, sign) in SIDES.into_iter().enumerate() {
@@ -378,9 +430,49 @@ impl Stance {
             pose.reach(side, hand * CM, vec3(-0.5, sign * 0.8, -0.6));
             hands.turn(side, vec3(0.35, sign * -0.1, 1.0), vec3(0.2, -sign, 0.0), 1.0);
         }
+        if self.act != Act::None {
+            let ribs = turn_of(pose.neck - pose.hips, pose.chest_right) * made()[CHEST];
+            let head_at = pose.neck + neck_turn(ribs, look).apply(REST[HEAD].at - REST[NECK].at) * CM;
+            self.does(&moment, &mut pose, &mut hands, Joint::new(head_at, look));
+        }
         let mut hold = people::Hold::new(u32::from(self.arms()) * 2, pose);
         hold.over = hold.over.min(9);
         (hold, hands)
+    }
+
+    /// Puts the hands to what it is at, from wherever they are without it.
+    fn does(&self, moment: &Moment, pose: &mut people::Pose, hands: &mut Hands, head: Joint) {
+        let ribs = turn_of(pose.neck - pose.hips, pose.chest_right) * made()[CHEST];
+        for (side, sign) in SIDES.into_iter().enumerate() {
+            // The hand that has a case keeps it.
+            if side == 0 && self.load == Load::Case && self.grips.is_none() {
+                continue;
+            }
+            let shoulder = pose.shoulder(&BUILD, side);
+            let put = |to: &To| {
+                let [way, thumb, elbow] = to.ways(sign);
+                let (at, way) = match to.from {
+                    From::Own => return (pose.hands[side], pose.elbows[side], hands.way[side], hands.thumb[side], hands.sure[side]),
+                    From::Chest => (pose.neck + ribs.apply(REST[CHEST].at - NAPE + to.at) * CM, way),
+                    From::Head => (head.at + head.turn.apply(to.at) * CM, way),
+                    From::Floor => (to.at * CM, way),
+                    From::Place => ((self.place + to.at) * CM, way),
+                    From::Toward => {
+                        let toward = self.place * CM - shoulder;
+                        let toward = toward * (1.0 / toward.length().max(0.01));
+                        (shoulder + toward * (to.at.x * CM), toward)
+                    }
+                };
+                (at + moment.shakes * CM, elbow, way, thumb, 1.0)
+            };
+            let (a, b, share) = (put(&moment.key.hands[side]), put(&moment.then[side]), moment.share);
+            // A hand that only hangs has no way of its own to come from.
+            let turns = |a: Vec3, b: Vec3, sure: [f32; 2]| if sure[0] == 0.0 { b } else if sure[1] == 0.0 { a } else { mix(a, b, share) };
+            hands.way[side] = turns(a.2, b.2, [a.4, b.4]);
+            hands.thumb[side] = turns(a.3, b.3, [a.4, b.4]);
+            hands.sure[side] = a.4 + (b.4 - a.4) * share;
+            pose.reach(side, mix(a.0, b.0, share), mix(a.1, b.1, share));
+        }
     }
 
     /// How a body that stands so is held: the engine's walk under this game's trunk,
@@ -390,7 +482,12 @@ impl Stance {
         if let Some((on, gone)) = self.grips {
             return self.hang(person, long, on, gone);
         }
-        let mut hold = if self.climbs {
+        let moment = self.moment(person.time);
+        let mut hold = if moment.legs != Legs::Walk {
+            let stands = Stance { crouch: 0.0, aim: 0.0, ..*self }.walk(long).stand.pose(&BUILD, person.time);
+            let hold = people::Hold::new(0, stands);
+            if moment.legs == Legs::Stand { hold.on_feet() } else { hold }
+        } else if self.climbs {
             // Over the sill, the feet drawn up under it.
             let mut pose = walk.stand.pose(&BUILD, person.time);
             for foot in &mut pose.feet {
@@ -402,18 +499,35 @@ impl Stance {
         };
         let pose = &mut hold.pose;
         if self.jolt > 0.0 {
-            // Back on their heels, or ahead, for a moment.
-            let by = vec3(self.onto * 6.0, 0.0, -1.0) * (self.jolt * CM);
+            // Back on their heels, or ahead, for a moment, a shoulder first.
+            let by = vec3(self.onto * 10.0, 0.0, -1.0) * (self.jolt * CM);
             pose.neck = pose.neck + by;
+            pose.twist(0.0, -0.3 * self.onto * self.jolt);
             pose.shift(vec3(0.0, 0.0, -4.0 * self.jolt * CM));
+        }
+        if self.act != Act::None {
+            moment.bend(pose);
+            if self.act.hugs() {
+                let by = vec3((self.place.x - 32.0).clamp(0.0, 45.0), 0.0, 0.0) * CM;
+                pose.shift(by);
+                pose.ankles = pose.ankles.map(|ankle| ankle + by);
+            }
+        }
+        match self.load {
+            Load::Nothing => {}
+            Load::Bag => tip(pose, 0.13, 0.03),
+            Load::Case => tip(pose, 0.02, 0.07),
+        }
+        if self.kick > 0.0 {
+            tip(pose, -0.05 * self.kick, 0.0);
         }
 
         // The head stays level and looks where it aims, down to the sights of a rifle.
         let aim = ease(self.aim);
         let lean = (pose.neck - pose.hips).x / BUILD.spine;
         let cheek = if self.hold == Hold::Rifle { aim } else { 0.0 };
-        let nod = lean * 0.25 - self.pitch * (0.35 + 0.65 * self.aim);
-        let head = Turn3::about_z(self.look) * Turn3::about(RIGHT, nod) * Turn3::about(AHEAD, -0.24 * cheek);
+        let nod = lean * 0.25 - self.pitch * (0.35 + 0.65 * self.aim) + moment.key.nod - 0.3 * self.jolt * self.onto;
+        let head = Turn3::about_z(self.look + moment.key.turn) * Turn3::about(RIGHT, nod) * Turn3::about(AHEAD, -0.24 * cheek);
         (pose.face, pose.crown) = (head.apply(AHEAD), head.apply(UP));
         let ribs = turn_of(pose.neck - pose.hips, pose.chest_right) * made()[CHEST];
         let head_at = pose.neck + neck_turn(ribs, head).apply(REST[HEAD].at - REST[NECK].at) * CM;
@@ -424,14 +538,19 @@ impl Stance {
         let (up_sin, up_cos) = trig::sin_cos(self.pitch);
         let sight = vec3(up_cos, 0.0, up_sin);
         let over = vec3(-up_sin, 0.0, up_cos);
+        // A shot of its own throws it back and up.
+        let kick = self.kick * aim;
+        let (kick_sin, kick_cos) = trig::sin_cos(kick * if self.hold == Hold::Rifle { 0.12 } else { 0.34 });
+        let (barrel, top) = (sight * kick_cos + over * kick_sin, over * kick_cos - sight * kick_sin);
+        let thrown = over * (2.5 * kick) - sight * (if self.hold == Hold::Rifle { 4.5 } else { 6.0 } * kick);
         let eye = head_at + vec3(6.0, 0.0, 9.0) * CM;
         let gun = if self.hold == Hold::Rifle {
-            let raised = eye + (sight * 25.0 - over * 17.5 + RIGHT * 7.0) * CM;
+            let raised = eye + (sight * 25.0 - over * 17.5 + RIGHT * 7.0 + thrown) * CM;
             let low = on_chest(vec3(20.0, 12.0, -12.0));
-            let way = mix(ribs.apply(vec3(0.72, -0.5, -0.38)), sight, aim);
-            Joint::new(mix(low, raised, aim), gun_turn(way, mix(vec3(0.3, 0.0, 1.0), over, aim)))
+            let way = mix(ribs.apply(vec3(0.72, -0.5, -0.38)), barrel, aim);
+            Joint::new(mix(low, raised, aim), gun_turn(way, mix(vec3(0.3, 0.0, 1.0), top, aim)))
         } else {
-            Joint::new(eye + (sight * 46.0 - over * 9.0 + RIGHT * 3.0) * CM, gun_turn(sight, over))
+            Joint::new(eye + (sight * 46.0 - over * 9.0 + RIGHT * 3.0 + thrown) * CM, gun_turn(barrel, top))
         };
         let on_gun = |[at, way, thumb]: [Vec3; 3]| (gun.at + gun.turn.apply(at) * CM, gun.turn.apply(way), gun.turn.apply(thumb));
 
@@ -469,12 +588,23 @@ impl Stance {
                 let at = head_at + vec3(7.0, sign * 25.0, 14.0) * CM;
                 go(at, vec3(0.1, sign, -0.8), vec3(0.1, sign * 0.05, 1.0), vec3(0.1, -sign, 0.0), ease(self.hands_up));
             }
+            if side == 0 && self.load != Load::Nothing && self.hold != Hold::Rifle {
+                if self.load == Load::Bag {
+                    // On the strap, but for a gun that wants both hands.
+                    go(on_chest(vec3(15.0, -11.0, 9.0)), vec3(0.0, -0.5, -1.0), vec3(-0.2, 0.3, 1.0), vec3(-0.6, 0.8, 0.0), 1.0 - aim);
+                } else {
+                    go(shoulder + vec3(2.0, -9.0, -51.0) * CM, vec3(-1.0, -0.3, 0.0), vec3(0.1, 0.0, -1.0), AHEAD, 1.0);
+                }
+            }
             pose.reach(side, to, pole);
+        }
+        if self.act != Act::None {
+            self.does(&moment, pose, &mut hands, Joint::new(head_at, head));
         }
         // Each thing the arms do is a move of its own to the engine, standing and going.
         let walks = u32::from(hold.key == people::Hold::WALKS);
         hold.key = u32::from(self.arms()) * 2 + walks;
-        hold.over = hold.over.min(u16::from(self.takes()));
+        hold.over = if self.act == Act::None { hold.over.min(u16::from(self.takes())) } else { u16::from(self.takes()) };
         (hold, hands)
     }
 }
@@ -498,6 +628,14 @@ pub struct Pose {
 }
 
 impl Pose {
+    /// A hand, the left 0 or the right, as its thumb, its palm and its fingers have it: x
+    /// is the way of the thumb, y the way out of the palm, less than 0 for the right one,
+    /// and z back from the fingers.
+    pub fn palm(&self, side: usize) -> Joint {
+        let hand = self.joints[ARMS[side] + 2];
+        Joint::new(hand.at, hand.turn * made()[ARMS[side] + 2].inverse())
+    }
+
     /// Our bones on the engine's joints, seen from `at`. The hands are as `hands` has
     /// them in `frame`.
     fn of(body: &Joints, hands: &Hands, frame: &Frame, at: Vec3) -> Pose {
@@ -576,6 +714,38 @@ const RISES: u16 = 26;
 /// Steps a body lies still before it is left as it is.
 const RESTS: u8 = 20;
 
+/// What a body goes on to by itself after an act that got so far, and for how many steps.
+const AFTER: [(Act, Act, f32); 6] = [
+    (Act::Shove, Act::Shoved, 0.6),
+    (Act::Push, Act::Pushed, 0.8),
+    (Act::Pull, Act::Pulled, 0.8),
+    (Act::Leap, Act::Pinned, 0.7),
+    (Act::Fall, Act::Land, 0.12),
+    (Act::Flail, Act::Land, 0.0),
+];
+
+fn lasts(after: Act) -> u8 {
+    match after {
+        Act::Shoved => 18,
+        Act::Pushed => 70,
+        Act::Pulled => 44,
+        Act::Pinned => 34,
+        _ => 22,
+    }
+}
+
+/// How far a body goes up to what it works on, at the most, and in a step, in meters.
+pub const NEARS: f32 = 1.4;
+const GOES: f32 = 0.045;
+
+/// How much of the way back to where the rules have them one who goes down is thrown in a
+/// second, who is on the ground in half of one.
+const BACK: f32 = 2.0;
+
+/// Steps one stands about before a hand finds something to do, and how long that takes.
+const WAITS: u16 = 420;
+const FIDGETS: u16 = 170;
+
 /// A body as it is seen, step by step: where each foot is, what is left of how it was
 /// held before, and how it lies. It follows what the rules say and tells them nothing.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -590,8 +760,17 @@ pub struct Body {
     /// and steps since that began.
     crouch: f32,
     aim: f32,
-    arms: u8,
+    arms: u16,
     since: u8,
+    /// What the rules had it at in the last step and how far through, and what comes
+    /// after that by itself: the arms still out after a push, the knees that take a fall.
+    last: (Act, f32),
+    after: (Act, u8),
+    /// How far it has gone up to what it works on from where the rules have it, in meters.
+    near: Vec2,
+    /// Steps it has had nothing to do, and how often it has found something.
+    idle: u16,
+    fidgets: u8,
     /// Steps it has lain still, and those until it is up again.
     still: u8,
     rises: u16,
@@ -608,7 +787,7 @@ impl Body {
         let long = stride_length(0.0);
         let mut person = people::Person::new(&BUILD, &s.walk(long), at * M, heading);
         person.time = f32::from(number) * 1.7;
-        Body { person, stride: 0.0, long, crouch: 0.0, aim: 0.0, arms: 0, since: u8::MAX, still: 0, rises: 0 }
+        Body { person, stride: 0.0, long, crouch: 0.0, aim: 0.0, arms: 0, since: u8::MAX, last: (Act::None, 0.0), after: (Act::None, 0), near: Vec2::ZERO, idle: u16::from(number) * 37, fidgets: number, still: 0, rises: 0 }
     }
 
     /// Where its wrists are, in the scene's units.
@@ -629,11 +808,16 @@ impl Body {
     /// Goes on by a step: `s` is how the rules have it now and `at`, in meters, where
     /// between its feet. One who is down and dragged is held by the wrists at `held`.
     pub fn step(&mut self, s: &Stance, at: Vec3, held: Option<[Vec3; 2]>, meets: Meets) {
-        let feet = at * M;
         if s.down {
-            self.lie(s, feet, held, meets);
+            self.near = Vec2::ZERO;
+            self.lie(s, at * M, held, meets);
             return;
         }
+        // Up to what their hands are to be at, which the rules let them do from further off.
+        let short = s.act.reach().map_or(0.0, |reach| ((s.place.x - reach) / 100.0).clamp(0.0, s.clear));
+        let off = Vec2::from_angle(s.heading) * short - self.near;
+        self.near += off * (GOES / off.length().max(GOES));
+        let feet = (at + self.near.at_height(0.0)) * M;
         if self.person.key == people::Hold::LIES {
             self.person.gets_up(&BUILD);
             self.rises = RISES;
@@ -645,9 +829,10 @@ impl Body {
         }
         self.crouch += (s.crouch - self.crouch).clamp(-DUCKS, DUCKS);
         self.aim += (s.aim - self.aim).clamp(-RAISES, RAISES);
+        self.goes_on(s);
+        let s = &self.seen(s);
         self.since = if s.arms() == self.arms { self.since.saturating_add(1) } else { 0 };
         self.arms = s.arms();
-        let s = &self.eased(s);
         // As far as a stride of the rules takes them, whatever that is worked by.
         let plain = stride_length(s.speed);
         let gone = (s.stride - self.stride).rem_euclid(1.0);
@@ -684,19 +869,73 @@ impl Body {
         }
     }
 
-    /// The rules' numbers as the body has got to them.
-    fn eased(&self, s: &Stance) -> Stance {
-        Stance { crouch: self.crouch, aim: self.aim, ..*s }
+    /// What it does of itself, once the rules have nothing for it.
+    fn goes_on(&mut self, s: &Stance) {
+        let (was, done) = std::mem::replace(&mut self.last, (s.act, s.done));
+        // One who hangs there looks after whom they pulled over, until they go on.
+        let hung = s.grips.is_some() && s.speed < 0.05 && (was == Act::Pull && done >= 0.8 || self.after.0 == Act::Pulled);
+        let free = s.act == Act::None && (hung || s.grips.is_none() && !s.climbs) && s.toss == 0.0 && s.hands_up == 0.0;
+        if !free {
+            (self.after, self.idle) = ((Act::None, 0), 0);
+            return;
+        }
+        let next = AFTER.iter().find(|(before, _, from)| was == *before && done >= *from);
+        self.after = match next {
+            Some((_, then, _)) => (*then, 1),
+            None if self.after.0 != Act::None && self.after.1 < lasts(self.after.0) => (self.after.0, self.after.1 + 1),
+            None => (Act::None, 0),
+        };
+        // No one stays on a knee who wants to be off.
+        if s.speed > 0.6 && self.after.0 == Act::Pinned {
+            self.after = (Act::None, 0);
+        }
+        // Nor does anything keep the hands from a gun that is wanted.
+        if (s.aim > 0.0 || s.kick > 0.0) && !self.after.0.spares_guns() {
+            self.after = (Act::None, 0);
+        }
+        let waits = s.fidgets && s.speed < 0.05 && s.crouch < 0.05 && s.hold == Hold::Nothing && s.jolt == 0.0 && self.after.0 == Act::None;
+        self.idle = if waits { self.idle + 1 } else { 0 };
+        if self.idle >= WAITS + FIDGETS {
+            (self.idle, self.fidgets) = (0, self.fidgets.wrapping_add(1));
+        }
+    }
+
+    /// How it is seen that stands as `s` in the last step: the rules' numbers as the body
+    /// has got to them, and what it does beside them.
+    pub fn seen(&self, s: &Stance) -> Stance {
+        let (act, done) = match () {
+            _ if s.act != Act::None => (s.act, s.done),
+            _ if self.after.0 != Act::None => (self.after.0, f32::from(self.after.1) / f32::from(lasts(self.after.0))),
+            _ if self.idle >= WAITS => {
+                let act = [Act::Neck, Act::Checks, Act::Cuffs][usize::from(self.fidgets) % 3];
+                (act, f32::from(self.idle - WAITS) / f32::from(FIDGETS))
+            }
+            _ => (Act::None, 0.0),
+        };
+        // A gun is out of hands that have something else in them.
+        let hold = if s.act == act || act.spares_guns() { s.hold } else { Hold::Nothing };
+        let place = s.place - Turn3::about_z(-s.heading).apply(self.near.at_height(0.0)) * 100.0;
+        Stance { crouch: self.crouch, aim: self.aim, act, done, hold, place, ..*s }
+    }
+
+    /// What it is seen at, and how far through that it is.
+    pub fn act(&self, s: &Stance) -> (Act, f32) {
+        let s = self.seen(s);
+        if s.down {
+            return (Act::None, 0.0);
+        }
+        (s.act, s.act.at(s.done, self.person.time).key.at)
     }
 
     /// How one goes down: over, and a little aside and round, no two alike. They
     /// lie about where they stood, which is where the rules have them.
-    fn thrown(&self, s: &Stance) -> Fall {
+    /// One who had gone up to something falls back to there.
+    fn thrown(&self, s: &Stance, feet: Vec3) -> Fall {
         let own = trig::sin((self.person.time * 0.37).fract() * std::f32::consts::TAU);
         let way = Vec2::from_angle(s.heading + own * 0.35) * s.onto;
         let back = if s.onto > 0.0 { THROWN[0] } else { THROWN[1] };
         let over = vec3(-way.y, way.x, 0.0) * TIPS;
-        Fall { vel: (way * (back * M)).at_height(0.0), spin: over + vec3(0.0, 0.0, own * 1.5), stiff: 0.0 }
+        Fall { vel: (way * (back * M) + (feet - self.person.feet).ground() * BACK).at_height(0.0), spin: over + vec3(0.0, 0.0, own * 1.5), stiff: 0.0 }
     }
 
     /// A step of one who falls or lies there.
@@ -706,7 +945,7 @@ impl Body {
         }
         if self.person.limp.is_none() {
             let first = self.person.key != people::Hold::LIES;
-            let fall = if first { self.thrown(s) } else { Fall::over(Vec3::ZERO, 0.0) };
+            let fall = if first { self.thrown(s, feet) } else { Fall::over(Vec3::ZERO, 0.0) };
             self.person.falls(&BUILD, &fall);
             self.still = 0;
         }
@@ -743,7 +982,7 @@ impl Body {
         let (_, frame) = self.person.shown();
         let mut hands = Hands::LOOSE;
         if !s.down {
-            hands = self.eased(s).hold(&self.person, self.long).1;
+            hands = self.seen(s).hold(&self.person, self.long).1;
             // They turn as the arms get there.
             let there = ease(f32::from(self.since) / f32::from(s.takes()));
             hands.sure = hands.sure.map(|sure| sure * there);

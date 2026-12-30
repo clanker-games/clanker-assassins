@@ -11,7 +11,14 @@ v0.3, dated today, and commits nothing. -->
 
 ## Look
 
+- You see what everyone does. Picking a lock, choking a guard, setting a charge, going through a window, hauling yourself up a wall and dozens more things now each have their own movement, for you and your partner.
+- Guards and guests live a little: they smoke, drink, check a watch, talk with their hands, search a room, call on the radio, hold their ears and run with their arms up.
+- You can see a gun kick, a magazine go in, and a marksman work the bolt between two shots.
+- Stand still for a while and your killer gets restless.
+
 ## Training
+
+- Stuck? Press Enter, or Start on a gamepad, to begin the step you are on again, with everything back in its place. Hold it to leave the room.
 
 ## Gameplay
 
@@ -22,6 +29,11 @@ v0.3, dated today, and commits nothing. -->
 ## Sound
 
 ## Fixes
+
+- Several training rooms had ways to get stuck, such as jumping down too early in Up and Over. They are gone.
+- A bag or a case is now carried at the right height on upper floors and roofs.
+- Of two bags on the floor, you now pick up the one nearest to you.
+- With a friend, the step in Up and Over that has you drop off the edge no longer skips itself.
 
 # v0.4 · 2026-12-28
 

@@ -29,6 +29,7 @@ use things::{Blast, Cloud, Drop, Thing};
 use traps::{Trap, Traps};
 use windows::Pane;
 
+pub mod acts;
 pub mod areas;
 pub mod belt;
 pub mod bodies;
@@ -253,6 +254,8 @@ pub enum Event {
     /// A step of a training room is done, one has to be done again, and a whole room is.
     Passed,
     Again,
+    /// Someone had a step of one set out anew.
+    Restarted,
     Learnt { room: u8 },
     Joined { seat: u32 },
     Left { seat: u32 },
@@ -583,6 +586,17 @@ impl World {
         spots.safe.at_height(spots.high.safe)
     }
 
+    /// The middle of the drill on the front of the safe, which looks south everywhere.
+    pub fn drill_at(&self) -> Vec3 {
+        self.safe() + vec3(0.0, -0.32, 1.02)
+    }
+
+    /// Where those who would stop the drill go: they halt half a meter short of it, with the
+    /// drill at their hands.
+    pub fn drill_foot(&self) -> Vec3 {
+        self.safe() + vec3(0.0, 0.1, 0.0)
+    }
+
     /// Whether a player is where the page is left.
     pub fn is_out(&self, player: &Player) -> bool {
         let page = self.page();
@@ -652,11 +666,12 @@ impl World {
         for (seat, input) in inputs.iter().enumerate() {
             self.woken[seat] |= !input.away && *input != Input::NONE;
             let id = seat as u32;
-            if input.away && self.players[seat].is_some() {
-                self.players[seat] = None;
+            if let Some(player) = self.players[seat].take_if(|_| input.away) {
                 if let Some(k) = self.carries(seat) {
                     let spots = &self.ground().spots;
-                    self.cases[k] = Case::Floor { at: (spots.safe + vec2(0.0, 0.8)).at_height(spots.high.safe) };
+                    // Not every training room has a safe: there it lies where they stood.
+                    let safe = (spots.safe + vec2(0.0, 0.8)).at_height(spots.high.safe);
+                    self.cases[k] = Case::Floor { at: if self.training.is_some() { player.at() } else { safe } };
                 }
                 for person in self.people.iter_mut().filter(|person| person.dragged == Some(seat as u8)) {
                     person.dragged = None;
@@ -1096,13 +1111,12 @@ impl World {
                 events.push(Event::DrillStarted);
             }
             Task::Take | Task::Lift => {
-                let wanted = |case: &Case| match (doing.task, case) {
-                    (Task::Take, Case::InSafe) => true,
-                    (_, Case::Floor { at: lies }) => doing.task == Task::Lift && lies.far(at) < 1.7,
-                    _ => false,
+                let case = match doing.task {
+                    Task::Take => self.cases.iter().position(|case| *case == Case::InSafe),
+                    _ => self.case_by(at).map(|(k, _)| k),
                 };
-                if let Some(case) = self.cases.iter_mut().find(|case| wanted(case)) {
-                    *case = Case::With { seat: by };
+                if let Some(k) = case {
+                    self.cases[k] = Case::With { seat: by };
                 }
                 events.push(Event::CaseTaken { by });
             }
@@ -1509,6 +1523,7 @@ impl World {
         let ground = self.ground();
         let alone = self.left().count() == 1;
         let laden = self.page().loot.count > 1 && self.carries(seat).is_some();
+        let eyes = self.eyes_on(seat);
         let tended = self.left().any(|(_, them)| them.doing.is_some_and(|doing| doing.task == Task::Revive { seat: seat as u8 }));
         let Some(player) = self.players[seat].as_mut().filter(|player| !player.lost) else {
             return;
@@ -1575,7 +1590,7 @@ impl World {
             player.crouched = false;
         }
         let (stride, was, flies) = (player.stride, player.vel, !player.is_standing());
-        player.step_moves(input, run, input.held(AIM), turns, laden);
+        player.step_moves(input, run, input.held(AIM), turns, laden, eyes);
         if flies {
             // In the air one goes on as one went, and turns that but a little.
             let change = player.vel - was;
@@ -2038,7 +2053,7 @@ impl World {
         // What those who come would put a stop to: the drill, or the fires.
         let mut tend = self.fires_by();
         if self.drill.on && !self.drill.open && !self.drill.jammed {
-            tend.push(self.safe() + vec3(0.0, 0.7, 0.0));
+            tend.push(self.drill_foot());
         }
         let around = Around {
             place: self.ground(),
@@ -2106,9 +2121,11 @@ impl World {
             self.raise_alarm(events);
         }
         for (id, to) in came.tosses {
+            self.people[id].flings = people::FLINGS;
             self.toss(id, to, events);
         }
         for shot in came.shots {
+            self.people[shot.person].kicks = people::KICKS;
             let gun = match self.people[shot.person].kind {
                 Kind::Heavy | Kind::Plated => gear::RIFLE,
                 Kind::Shield => gear::REVOLVER,
@@ -2276,7 +2293,9 @@ impl Game for World {
                 _ => 0,
             };
         }
+        let again = self.phase == Phase::On && self.step_again(&inputs, &pressed, events);
         match &mut self.phase {
+            _ if again => {}
             Phase::Book { .. } => self.step_book(&pressed, events),
             Phase::On => {
                 self.step_on(&inputs, &pressed, events);
@@ -2444,6 +2463,7 @@ impl Game for World {
             Event::Board { by, .. } if own(by) => "hit",
             Event::Passed => "stamp",
             Event::Again => "wonders",
+            Event::Restarted => "page",
             Event::Learnt { .. } => "filled",
             Event::Wave { .. } => "wave",
             Event::Marksman { .. } => "marksman",

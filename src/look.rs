@@ -7,7 +7,8 @@ use std::sync::OnceLock;
 use engine::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use crate::figure::{ARMS, CHEST, CM, HEAD, Hold, LEGS, Pose, REST};
+use crate::acts::Act;
+use crate::figure::{ARMS, CHEST, CM, HEAD, Hold, LEGS, Load, Pose, REST};
 
 /// The heads and the hands, by who they are.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -279,6 +280,22 @@ pub fn draw_in_hand(d: &mut DrawList, solid: &'static str, pos: Vec3, pose: &Pos
     let hand = &pose.joints[ARMS[1] + 2];
     let palm = (REST[ARMS[1] + 2].end - REST[ARMS[1] + 2].at) * (0.75 * CM);
     d.solid(solid, pos + hand.at + hand.turn.apply(palm)).orient(hand.turn).tag("held", tag);
+}
+
+/// Draws what is in the hands of one who is so far through an act.
+pub fn draw_props(d: &mut DrawList, act: Act, share: f32, pos: Vec3, pose: &Pose, load: Load, tag: u32) {
+    // One who has a case in the left hand has nothing else in it.
+    for prop in act.props(share).iter().filter(|prop| prop.hand == 1 || load != Load::Case) {
+        let palm = pose.palm(prop.hand);
+        let out = if prop.hand == 1 { -1.0 } else { 1.0 };
+        let at = palm.at + palm.turn.apply(vec3(prop.at.x, prop.at.y * out, -prop.at.z) * CM);
+        let block = d.block(pos + at, prop.size * CM, Color::hex(prop.color)).orient(palm.turn);
+        if prop.lit {
+            block.no_shadow().shine(1.0).tag("held", tag);
+        } else {
+            block.tag("held", tag);
+        }
+    }
 }
 
 /// Draws a person who stands at `pos` in a scene.

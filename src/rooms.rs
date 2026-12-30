@@ -127,13 +127,19 @@ fn no(_: &World) -> Option<&'static str> {
 
 /// A scene that goes on where the last one ended.
 const fn on(name: &'static str, steps: &'static [Step]) -> Scene {
-    Scene { at: None, kit: None, set: nothing, each: nothing, lesson: Lesson::new(name, always, steps), points: &[], fails: no }
+    Scene { at: None, back: None, kit: None, set: nothing, each: nothing, lesson: Lesson::new(name, always, steps), points: &[], fails: no }
 }
 
 impl Scene {
     /// Everything new, and the two at `x`, `y`.
     const fn at(mut self, x: f32, y: f32, heading: f32) -> Scene {
         self.at = Some((vec2(x, y), heading));
+        self
+    }
+
+    /// Goes on from where the last one ended, and begins at `x`, `y` once more.
+    const fn back(mut self, x: f32, y: f32, heading: f32) -> Scene {
+        self.back = Some((vec2(x, y), heading));
         self
     }
 
@@ -177,9 +183,46 @@ fn in_hand(world: &mut World) {
     }
 }
 
+/// The safe as it is `turned` steps into being drilled, for a scene that begins there.
+fn drilled(world: &mut World, turned: u32, jams: u8) {
+    if world.cases.is_empty() {
+        world.cases = vec![Case::InSafe];
+    }
+    if !world.drill.on {
+        (world.drill.on, world.drill.turned, world.drill.jams) = (true, turned, jams);
+    }
+}
+
 /// Whether anyone the page put there is asleep or dead.
 fn out(world: &World) -> bool {
     world.people.iter().any(|person| person.is_down())
+}
+
+/// What is wrong once someone is down who has to stay on their feet.
+fn too_soon(world: &World) -> Option<&'static str> {
+    if out(world) { Some("He has to stay on his feet for this.") } else { seen(world) }
+}
+
+/// Or dead, who only has to sleep.
+fn killed(world: &World) -> Option<&'static str> {
+    world.people.iter().any(Person::is_dead).then_some("He is dead. Just knock him out.")
+}
+
+/// Another of what the scene is about, for one who has wasted all there was.
+fn refills(world: &mut World) {
+    let things: Vec<Gear> = world.things.iter().map(|thing| thing.gear).collect();
+    for player in world.players.iter_mut().flatten() {
+        if player.belt[1].left == 0 && !things.contains(&player.belt[1].gear) {
+            (player.belt[1].left, player.pick) = (1, 1);
+        }
+    }
+}
+
+/// Rounds enough to go on with, however many were shot.
+fn supplies(world: &mut World) {
+    for arm in world.both().flat_map(|player| &mut player.arms) {
+        arm.spare = arm.spare.max(arm.gun().clip);
+    }
 }
 
 fn asleep(world: &World) -> bool {
@@ -235,15 +278,19 @@ const FIRST: Course = Course {
         on("first_steps_run", &[Step::new("first_steps_ran", "Hold {run} and run to the next yellow square. // Guards hear you run from 6 meters away, and walk from 1.", |w| {
             w.left().any(|(_, player)| player.pos.distance(vec2(3.0, 11.4)) < 1.6 && player.speed() > RUN * 0.7)
         })])
+            .back(7.0, 16.6, NORTH)
             .points(&[|_| Some(vec3(3.0, 11.4, 0.3))]),
         on("first_steps_crouch", &[Step::new("first_steps_crouched", "Press {crouch} to crouch. // You make no sound, and low things hide you. Press it again to stand up.", |w| {
             one(w, |player| player.crouch >= 1.0)
-        })]),
+        })])
+            .back(3.0, 11.4, NORTH),
         on("first_steps_door", &[Step::new("first_steps_through", "Walk through the door. // It opens by itself as you come close.", |w| w.left().any(|(_, player)| player.pos.y < 7.6))])
+            .back(3.0, 11.4, NORTH)
             .points(&[|_| Some(vec3(7.0, 9.0, 1.4))]),
         on("first_steps_plan", &[Step::new("first_steps_read", "Hold {plan|reload} to see the map. // It shows rooms, locked doors, and everyone you or your partner can see. The game goes on while you look.", |w| {
             w.plans.iter().any(|held| *held >= plan::HELD)
-        })]),
+        })])
+            .back(7.0, 6.6, NORTH),
     ],
 };
 
@@ -269,13 +316,18 @@ const RANGE: Course = Course {
     scenes: &[
         on("range_fire", &[Step::new("range_fired", "Hold {aim} to aim, then press {fire} to shoot. Knock down 3 boards.", |w| felled(w) >= 3)])
             .at(9.0, 26.3, NORTH)
+            .each(supplies)
             .points(&[|_| Some(vec3(9.0, 11.0, 2.1))]),
         on("range_heads", &[Step::new("range_heads_hit", "Shoot 2 boards in the head. // One shot to the head stops anyone without armor. Aim first: shots from the hip go wide.", |w| {
             w.training.as_ref().is_some_and(|run| run.heads >= 2)
-        })]),
+        })])
+            .back(9.0, 26.3, NORTH)
+            .each(supplies),
         on("range_reload", &[Step::new("range_reloaded", "Press {reload} to reload. // You have 2 rounds left. An empty gun also reloads when you pull the trigger.", |w| {
             one(w, |player| player.held().clip == player.held().gun().clip)
         })])
+            .back(9.0, 26.3, NORTH)
+            .each(supplies)
             .set(|w| {
                 for player in w.both() {
                     let k = usize::from(player.arm);
@@ -286,21 +338,19 @@ const RANGE: Course = Course {
         on("range_swap", &[Step::new("range_swapped", "Press {swap} to switch to your rifle, then knock down 2 boards with it. // {slot_1} takes out the long gun, {slot_2} the short one.", |w| {
             felled(w) >= 2 && one(w, |player| player.held().gun().is_long())
         })])
-            .set(|w| {
-                for player in w.both() {
-                    if player.arms.len() == 1 {
-                        player.arms.insert(0, Arm::new(RIFLE));
-                        player.arm = 1;
-                    }
-                }
-            }),
+            .back(9.0, 26.3, NORTH)
+            .each(supplies)
+            .set(rifles),
         on("range_take", &[
             Step::new("range_took", "Go to a gun by the wall and hold {use} to take it. // It replaces one of yours. Guards who go down drop theirs too.", |w| one(w, took)),
             Step::new("range_tried", "Knock down a board with your new gun. // Walk over rounds to pick them up. Try the other guns too, if you like.", |w| {
                 felled(w) >= 1 && one(w, took)
             }),
         ])
+            .back(9.0, 26.3, NORTH)
+            .each(supplies)
             .set(|w| {
+                rifles(w);
                 for (k, gun) in [3, 4, LONG_RIFLE, REVOLVER, 7, 0].into_iter().enumerate() {
                     w.lay_gun(Arm { spare: 0, ..Arm::new(gun) }, vec3(16.7, 17.4 + k as f32 * 1.5, 0.0), 0.4);
                 }
@@ -314,6 +364,14 @@ fn felled(world: &World) -> u16 {
 }
 
 /// Whether one has a gun that they did not come with.
+/// A rifle for whoever has none, the short gun still in hand.
+fn rifles(world: &mut World) {
+    for player in world.both().filter(|player| player.arms.len() == 1) {
+        player.arms.insert(0, Arm::new(RIFLE));
+        player.arm = 1;
+    }
+}
+
 fn took(player: &Player) -> bool {
     player.arms.iter().any(|arm| !matches!(arm.gun, RIFLE | PISTOL))
 }
@@ -338,6 +396,7 @@ const LOCKS: Course = Course {
             .at(6.0, 30.3, NORTH)
             .points(&[|_| Some(vec3(6.0, 25.0, 1.4))]),
         on("locks_gun", &[Step::new("locks_quick", "Hold {use} at the next locked door. // You carry a lock gun now. It works by itself, and opens a lock in half a second.", |w| !w.leaves[1].locked)])
+            .back(6.0, 23.4, NORTH)
             .set(|w| {
                 for player in w.both() {
                     player.belt[1] = Pouch::full(Gear::LockGun);
@@ -348,12 +407,15 @@ const LOCKS: Course = Course {
             Step::new("locks_forced", "Stand at the window and hold {use} to unlatch it. // No one hears that.", |w| w.panes[0] != Pane::Shut),
             Step::new("locks_climbed", "Hold {use} again to climb through. // Guards only use doors, so a window is a quiet way in.", |w| w.left().any(|(_, player)| player.pos.y < 12.6)),
         ])
+            .back(6.0, 17.4, NORTH)
             .points(&[|_| Some(vec3(6.0, 13.0, 1.6)), |_| Some(vec3(6.0, 13.0, 1.6))]),
         on("locks_break", &[Step::new("locks_broken", "Break this window: hold {gear}, look at the glass, and let go to throw a rock. // Shooting it works too. Guards hear glass break from 18 meters away.", |w| w.panes[1] == Pane::Broken)])
             .at(6.0, 11.4, NORTH)
             .points(&[|_| Some(vec3(6.0, 6.0, 1.6))])
             .fails(|w| (w.panes[1] == Pane::Up).then_some("You opened it quietly. Break this one.")),
         on("locks_through", &[Step::new("locks_out", "Hold {use} to climb through the broken window.", |w| w.left().any(|(_, player)| player.pos.y < 5.6))])
+            .back(6.0, 11.4, NORTH)
+            .set(|w| w.panes[1] = Pane::Broken)
             .points(&[|_| Some(vec3(6.0, 6.0, 1.6))]),
     ],
 };
@@ -386,7 +448,7 @@ const SIGHT: Course = Course {
                 w.puts(0);
             })
             .points(&[|_| Some(vec3(7.0, 25.0, 0.3))])
-            .fails(seen),
+            .fails(too_soon),
         on("sight_lost", &[Step::new("sight_hid", "Get out of his sight: back over the line, or behind the crates. // When the arrow is full he knows you, and calls for help.", |w| surest(w) < 0.12)])
             .fails(seen),
         on("sight_pass", &[Step::new("sight_past", "Get to the green square without being caught. Press {crouch} to hide behind the crates. // Move while he looks away, and wait while he looks your way.", |w| w.left().any(|(_, player)| player.pos.y < 5.6))])
@@ -405,7 +467,7 @@ const SIGHT: Course = Course {
                 w.puts(2);
             })
             .points(&[first])
-            .fails(seen),
+            .fails(too_soon),
     ],
 };
 
@@ -427,11 +489,17 @@ const HANDS: Course = Course {
                 w.puts(0);
             })
             .points(&[first])
-            .fails(seen),
+            .fails(|w| killed(w).or_else(|| seen(w))),
         on("hands_hide", &[
             Step::new("hands_dragged", "Hold {use} beside him to grab him. // Whoever finds a body raises the alarm, so hide it.", |w| w.people.iter().any(|person| person.dragged.is_some())),
             Step::new("hands_hidden", "Drag him to the crate by the wall and hold {use} to hide him in it.", |w| w.people.iter().any(|person| person.hidden)),
         ])
+            .back(7.0, 15.6, NORTH)
+            .set(|w| {
+                if w.people.is_empty() {
+                    w.puts(0).put_down(false, vec2(7.0, 15.6));
+                }
+            })
             .points(&[first, |_| Some(vec3(12.4, 14.0, 1.4))]),
         on("hands_shove", &[Step::new("hands_shoved", "Run up to this guard and press {use} to shove him. Then hold {use} to knock him out. // He knows who you are. A shove stuns him for 2 seconds.", asleep)])
             .at(7.0, 16.6, NORTH)
@@ -445,7 +513,8 @@ const HANDS: Course = Course {
                     person.until = person.until.max(steps(1.0));
                 }
             })
-            .points(&[first]),
+            .points(&[first])
+            .fails(killed),
     ],
 };
 
@@ -502,7 +571,7 @@ const ROCKS: Course = Course {
                 }
             })
             .points(&[first])
-            .fails(|w| if w.people.iter().any(|person| person.sleeps() && person.stoned == 0) { Some("That works too. Now do it with a rock.") } else { seen(w) }),
+            .fails(|w| if w.people.iter().any(|person| person.is_dead() || person.sleeps() && person.stoned == 0) { Some("That works too. Now do it with a rock.") } else { seen(w) }),
     ],
 };
 
@@ -546,8 +615,20 @@ const GEAR_ROOM: Course = Course {
             };
             w.people.iter().any(comes)
         })])
+            .back(8.0, 23.0, NORTH)
+            .set(|w| {
+                in_hand(w);
+                if w.people.is_empty() {
+                    w.puts(0);
+                }
+            })
+            .each(|w| {
+                refills(w);
+                // He never has enough of phones.
+                w.people.iter_mut().for_each(|person| person.lured = 0);
+            })
             .points(&[|_| Some(vec3(14.0, 20.0, 0.3))])
-            .fails(seen),
+            .fails(too_soon),
         on("gear_smoke", &[Step::new("gear_smoked", "Throw smoke into the gap with {gear}. Then walk to the green square behind it. // A guard watches the gap. Give the smoke a moment to spread.", |w| {
             w.left().any(|(_, player)| player.pos.y < 6.6 && player.pos.x < 5.0) && one(w, |player| player.belt[1].left < 2)
         })])
@@ -557,6 +638,7 @@ const GEAR_ROOM: Course = Course {
                 in_hand(w);
                 w.puts(1);
             })
+            .each(refills)
             .points(&[|w| Some(if w.clouds.is_empty() { vec3(5.0, 14.0, 0.6) } else { vec3(2.7, 5.0, 0.3) })])
             .fails(|w| {
                 let by = w.left().any(|(_, player)| player.pos.y < 6.6) && !one(w, |player| player.belt[1].left < 2);
@@ -572,7 +654,9 @@ const GEAR_ROOM: Course = Course {
                 w.puts(2);
                 w.puts(3);
             })
-            .points(&[|_| Some(vec3(8.0, 16.4, 0.3))]),
+            .each(refills)
+            .points(&[|_| Some(vec3(8.0, 16.4, 0.3))])
+            .fails(|w| if out(w) { too_soon(w) } else { None }),
         on("gear_jammer", &[Step::new("gear_jammed", "Press {gear} to turn on the jammer. // A guard is calling for help. The jammer blocks every call for 20 seconds.", |w| w.jam > 0)])
             .at(2.7, 23.4, NORTH)
             .with(carrying(Gear::Jammer))
@@ -772,6 +856,7 @@ const GUNS_ROOM: Course = Course {
                 w.puts(0);
                 w.puts(1);
             })
+            .each(supplies)
             .points(&[|_| Some(vec3(7.0, 8.4, 2.1))])
             .fails(|w| {
                 let heard = w.people.iter().any(|person| matches!(person.mind, Mind::Check { .. } | Mind::Fight { .. }));
@@ -872,12 +957,16 @@ const LOUD_GEAR: Course = Course {
     boards: &[],
     scenes: &[
         on("loud_charge", &[
-            Step::new("loud_set", "Stand at the door and press {gear} to put a charge on it.", |w| w.leaves[0].gone || w.things.iter().any(|thing| thing.gear == Gear::Charge)),
+            Step::new("loud_set", "Stand at the door and press {gear} to put a charge on it.", |w| {
+                // Where it can do the door something.
+                w.leaves[0].gone || w.things.iter().any(|thing| thing.gear == Gear::Charge && thing.at.ground().distance(vec2(8.0, 18.0)) < 1.9)
+            }),
             Step::new("loud_blown", "Step back 5 meters, then press {gear} again to blow it up.", |w| w.leaves[0].gone),
         ])
             .at(8.0, 28.3, NORTH)
             .with(Kit { gear: [Gear::Charge, Gear::Medkit], ..FIGHTS })
             .set(in_hand)
+            .each(refills)
             .points(&[|_| Some(vec3(8.0, 18.0, 1.4)), |_| Some(vec3(8.0, 25.0, 0.3))]),
         on("loud_medkit", &[Step::new("loud_mended", "Press {gear} to use the medkit. // It heals whichever of you is hurt worse. You also heal by yourself after 5 seconds without a hit.", |w| {
             one(w, |player| player.belt.iter().any(|pouch| pouch.gear == Gear::Medkit && pouch.left < Gear::Medkit.facts().count))
@@ -949,22 +1038,40 @@ const DRILL_ROOM: Course = Course {
             Step::new("drill_jams", "Wait for the drill to jam. // It jams twice on the way, and stands still until you fix it.", |w| w.drill.jams > 0),
             Step::new("drill_freed", "Hold {use} at the drill to fix it.", |w| w.drill.jams > 0 && !w.drill.jammed),
         ])
-            .set(|w| w.drill.turned = JAMS[0] - steps(4.0))
+            .back(9.0, 18.0, NORTH)
+            .set(|w| {
+                drilled(w, 0, 0);
+                w.drill.turned = JAMS[0] - steps(4.0);
+            })
             .points(&[|_| Some(SAFE.at_height(1.7)), |_| Some(SAFE.at_height(1.7))]),
         on("drill_charge", &[Step::new("drill_blown", "Press {gear} to put a charge on the safe, step back, and press {gear} again. // That saves 15 seconds of drilling.", |w| w.drill.blown)])
-            .set(in_hand)
+            .back(9.0, 18.0, NORTH)
+            .set(|w| {
+                drilled(w, JAMS[0], 1);
+                in_hand(w);
+            })
+            // The drill leaves something for the charge to do.
+            .each(|w| {
+                refills(w);
+                if !w.drill.blown {
+                    w.drill.turned = w.drill.turned.min(JAMS[1] - 2);
+                }
+            })
             .points(&[|_| Some(SAFE.at_height(1.7))]),
         on("drill_guard", &[
             Step::new("drill_kept", "Shoot the guard before he reaches the drill. // They always go for it, to stop it.", |w| up(w) == 0),
             Step::new("drill_through", "Keep the drill going until the safe opens. // If it jams, hold {use} to fix it.", |w| w.drill.open),
         ])
+            .back(9.0, 18.0, NORTH)
             .set(|w| {
+                drilled(w, 0, 0);
                 w.drill.turned = DRILL - steps(16.0);
                 w.drill.jams = JAMS.len() as u8;
                 w.drill.jammed = false;
                 w.alarm = Some(steps(20.0));
+                let foot = w.drill_foot();
                 let heavy = w.puts(0);
-                heavy.mind = Mind::Fight { seen: (SAFE + vec2(0.0, 0.7)).at_height(0.0), ago: 46 };
+                heavy.mind = Mind::Fight { seen: foot, ago: 46 };
             })
             .points(&[first, |_| Some(SAFE.at_height(1.7))]),
         on("drill_case", &[
@@ -973,6 +1080,11 @@ const DRILL_ROOM: Course = Course {
                 w.left().any(|(seat, player)| w.carries(seat).is_some() && within(w.page().exit, player.pos))
             }),
         ])
+            .back(9.0, 18.0, NORTH)
+            .set(|w| {
+                drilled(w, DRILL, JAMS.len() as u8);
+                w.drill.open = true;
+            })
             .points(&[|_| Some(SAFE.at_height(1.7)), |_| Some(vec3(9.0, 24.5, 0.4))]),
     ],
 };
@@ -1004,7 +1116,9 @@ const FIRES: Course = Course {
         on("fire_light", &[Step::new("fire_lit", "Hold {use} at the box to set it on fire. // A charge beside it works too, and burns half of it at once.", |w| w.fires[0].lit)])
             .at(9.0, 18.0, NORTH),
         on("fire_keep", &[Step::new("fire_ash", "Keep the guard away from the fire until it has burnt down. // If he puts it out, light it again. What has burnt stays burnt.", |w| w.fires[0].is_ash())])
+            .back(9.0, 18.0, NORTH)
             .set(|w| {
+                w.fires[0].lit = true;
                 w.fires[0].burnt = crate::fires::BURNS - steps(14.0);
                 w.alarm = Some(steps(20.0));
                 w.puts(0).mind = Mind::Fight { seen: PAPERS[0].foot(), ago: 46 };
@@ -1189,7 +1303,11 @@ const POINTING: Course = Course {
         })])
             .at(9.0, 26.0, NORTH)
             .points(&[|_| Some(vec3(4.0, 20.0, 0.3))]),
-        on("point_friend", &[Step::new("point_called", "Look at your partner and press {point|use} to call them over.", |w| w.pings.iter().flatten().any(|ping| ping.friend))])
+        on("point_friend", &[Step::new("point_called", "Look at your partner and press {point|use} to call them over.", |w| {
+            // One who is all alone has no one to call.
+            w.player(1).is_none() || w.pings.iter().flatten().any(|ping| ping.friend)
+        })])
+            .back(9.0, 26.0, NORTH)
             .points(&[|w| w.player(1).map(|friend| friend.pos.at_height(2.2))]),
     ],
 };
@@ -1227,14 +1345,19 @@ const CLIMBING: Course = Course {
             .at(10.0, 42.3, NORTH)
             .points(&[|_| Some(vec3(10.0, 36.0, 1.2))]),
         on("climb_box", &[Step::new("climb_mounted", "Hold {use} at the big blue box to climb on top of it.", |w| one(w, |player| player.z > 2.3 && !player.is_climbing()))])
+            .back(10.0, 34.0, NORTH)
             .points(&[|_| Some(vec3(10.0, 31.0, 2.6))]),
         on("climb_up", &[Step::new("climb_laddered", "Hold {use} at the ladder or the pipe, then walk forward to climb. // Yellow parts are for climbing. Walk back to go down. A pipe is quieter than a ladder.", |w| one(w, |player| player.z > 3.9 && player.is_standing() && !player.is_climbing()))])
+            .back(5.0, 27.4, NORTH)
             .points(&[|_| Some(vec3(3.0, 24.0, 4.4))]),
         on("climb_along", &[Step::new("climb_past", "Hold {use} at the far edge to hang from it. Move sideways past the wire, then hold {use} to get up.", |w| {
             one(w, |player| player.z > 3.9 && player.pos.x > 10.3 && player.is_standing() && !player.is_climbing())
         })])
+            .back(6.0, 21.0, NORTH)
+            .fails(dropped)
             .points(&[|w| Some(vec3(if w.left().any(|(_, player)| player.pos.x > 10.3) { 12.0 } else { 8.6 }, 14.0, 4.2))]),
-        on("climb_down", &[Step::new("climb_dropped", "Hang from the edge again and press {crouch} to let go. // A fall of 3 meters does not hurt you. A longer one does, and guards hear it.", |w| one(w, |player| player.z < 0.2))])
+        on("climb_down", &[Step::new("climb_dropped", "Hang from the edge again and press {crouch} to let go. // A fall of 3 meters does not hurt you. A longer one does, and guards hear it.", |w| one(w, |player| player.z < 0.2 && player.pos.y < 14.0))])
+            .back(13.0, 21.0, NORTH)
             .points(&[|_| Some(vec3(13.0, 14.0, 4.2))]),
         on("climb_rope", &[Step::new("climb_slid", "Hold {use} at the rope to slide down it. // It is fast, but everyone near hears it.", |w| one(w, |player| player.z < 0.3 && player.pos.y < 6.0))])
             .at(14.6, 20.0, NORTH)
@@ -1252,9 +1375,14 @@ const CLIMBING: Course = Course {
                 w.puts(1);
             })
             .points(&[first])
-            .fails(seen),
+            .fails(|w| if out(w) { None } else { dropped(w).or_else(|| seen(w)) }),
     ],
 };
+
+/// Down in the yard behind the block, where no way leads up again.
+fn dropped(world: &World) -> Option<&'static str> {
+    one(world, |player| player.z < 0.2 && player.pos.y < 14.0 && player.is_standing()).then_some("You dropped down too soon.")
+}
 
 const YELLOW: u32 = 0xe0_b0_30;
 const GREEN: u32 = 0x50_a0_60;

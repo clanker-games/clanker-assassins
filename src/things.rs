@@ -23,6 +23,9 @@ const SMOKES: u32 = steps(0.9);
 const FLASHES: u32 = steps(1.1);
 /// The same for one thrown at the two, who are given the time to turn away.
 const WARNS: u32 = steps(1.8);
+/// How long one is blind whom a flash met, and how long a guard has a phone at his ear.
+pub const BLINDS: u32 = steps(1.4);
+pub const ANSWERS: u32 = steps(7.0);
 pub const RINGS: u32 = steps(2.0);
 /// How long a phone rings, and a cloud hangs.
 const RINGS_FOR: u32 = steps(24.0);
@@ -339,7 +342,7 @@ impl World {
                     && let Some(person) = answers
                 {
                     person.way.clear();
-                    person.mind = Mind::Answer { left: steps(7.0) };
+                    person.mind = Mind::Answer { left: ANSWERS };
                     events.push(Event::Answered { x: at.x, y: at.y });
                     return false;
                 }
@@ -393,7 +396,7 @@ impl World {
             let far = player.at().far(at);
             let aside = wrapped((here - player.pos).angle() - player.heading).abs();
             if far < FLASH && aside < 0.9 && ground.sees(player.eye(), at, &self.leaves) {
-                player.blind = steps(1.4);
+                player.blind = BLINDS;
             }
         }
         noises.push(Noise { at, reach: 26.0, alarming: true, lure: false });

@@ -13,7 +13,7 @@ use crate::letters::{DIM_KEYS, HUGE, Hand, PRINTED, SAID, TITLE, foot};
 use crate::pages::DRILL;
 use crate::people::steps;
 use crate::player::Player;
-use crate::training::{COUNT, COURSES, Course, FADES};
+use crate::training::{COUNT, COURSES, Course, FADES, Run, STUCK};
 use crate::view::{bearing, on_canvas};
 use crate::{NAMES, SEATS, World};
 
@@ -175,11 +175,20 @@ fn said(text: &str) -> (Vec<String>, Vec<String>) {
     (SAID.wrap(does, WIDE), if tip.is_empty() { Vec::new() } else { SAID.wrap(tip, WIDE) })
 }
 
+/// What the card says last to one who is long at a step: there is always a way on.
+const WAY_ON: &str = "Stuck? Press {start} to restart this step.";
+
+fn is_stuck(run: &Run) -> bool {
+    run.since > STUCK && run.passed.is_none() && run.again.is_none()
+}
+
 /// Where the card lies, in a training room.
 pub fn card_on(world: &World) -> Option<Rect> {
-    let (does, tip) = said(world.training.as_ref()?.told().0.text);
+    let run = world.training.as_ref()?;
+    let (does, tip) = said(run.told().0.text);
     let gap = if tip.is_empty() { 0.0 } else { GAP };
-    Some(Rect::new(6.0, 6.0, WIDE + 18.0, 27.0 + (does.len() + tip.len()) as f32 * SAID.pitch + gap))
+    let way_on = if is_stuck(run) { SAID.pitch + 3.0 } else { 0.0 };
+    Some(Rect::new(6.0, 6.0, WIDE + 18.0, 27.0 + (does.len() + tip.len()) as f32 * SAID.pitch + gap + way_on))
 }
 
 /// What to do now, at the top left, and what went well or did not.
@@ -205,6 +214,9 @@ pub fn card(world: &World, d: &mut DrawList) {
         SAID.draw(d, vec2(16.0, y), line, Color::hex(0xb4_b0_a4), DIM_KEYS, "hud");
         y += SAID.pitch;
     }
+    if is_stuck(run) {
+        SAID.print(d, vec2(16.0, y + 3.0), WAY_ON, AMBER, "hud");
+    }
     // What counts down in this room.
     if let Some((text, color)) = counts(world) {
         say_mid(d, 320.0, 104.0, &text, color);
@@ -216,7 +228,7 @@ pub fn card(world: &World, d: &mut DrawList) {
         say_big(d, 320.0, 124.0, "DONE", &TITLE, GREEN);
     }
     // Dark for a moment as things are put back in their places.
-    let begins = run.laid && run.scene().at.is_some() && run.since < FADES;
+    let begins = run.laid && run.anew && run.since < FADES;
     let dark = if !run.laid { 1.0 } else if begins { 1.0 - run.since as f32 / FADES as f32 } else { 0.0 };
     if dark > 0.0 {
         d.rect(Rect::new(0.0, 0.0, 640.0, 360.0), Color::rgba(6, 8, 12, (dark * 255.0) as u8)).tag("hud", 0);
@@ -240,7 +252,9 @@ fn counts(world: &World) -> Option<(String, Color)> {
     if world.drill.jammed {
         return Some(("The drill has jammed".to_string(), RED));
     }
-    if world.drill.on && !world.drill.open {
+    // It waits for the charge where one is to be used, so there is nothing to count.
+    let waits = world.training.as_ref().is_some_and(|run| run.passed.is_none() && run.told().0.name == "drill_blown");
+    if world.drill.on && !world.drill.open && !waits {
         return Some((format!("The safe opens in {}", (DRILL - world.drill.turned.min(DRILL)) / 60 + 1), AMBER));
     }
     if world.people.iter().any(|person| person.calling.is_some() && person.is_up()) && world.page().way == crate::pages::Way::Quiet {

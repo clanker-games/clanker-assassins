@@ -326,7 +326,7 @@ impl Player {
         }
         self.fall = (self.fall - 0.04).max(0.0);
         self.crouched = true;
-        self.step_moves(input, false, input.held(crate::AIM), turns, false);
+        self.step_moves(input, false, input.held(crate::AIM), turns, false, None);
         let most = if still || self.fall > 0.0 { 0.0 } else { CRAWL };
         self.vel = self.vel.normalized() * self.speed().min(most);
     }
@@ -462,7 +462,7 @@ impl Player {
     }
 
     /// Moves them as `input` says; the walls are the caller's.
-    pub fn step_moves(&mut self, input: &Input, run: bool, aim: bool, turns: Vec2, laden: bool) {
+    pub fn step_moves(&mut self, input: &Input, run: bool, aim: bool, turns: Vec2, laden: bool, eyes: Option<Vec3>) {
         let slow = 1.0 - 0.45 * self.aim;
         self.look(input, turns * slow);
         let ahead = Vec2::from_angle(self.heading);
@@ -494,7 +494,12 @@ impl Player {
         }
         // The body turns to where they aim, or to where they go.
         let ready = self.aim > 0.0 || self.fired < 40 || self.wind > 0 || self.threw < 20;
-        let toward = if ready || self.dragging.is_some() {
+        let works = self.doing.is_some() || self.mend > 0;
+        // What they work on or point out, if it is not as good as under them.
+        let eyes = eyes.map(|at| at.ground() - self.pos).filter(|way| (works || !ready) && way.length() > 0.25);
+        let toward = if let Some(way) = eyes {
+            Some(way.angle())
+        } else if ready || works || self.dragging.is_some() {
             Some(self.heading)
         } else if self.speed() > 0.3 {
             Some(self.vel.angle())
@@ -502,7 +507,7 @@ impl Player {
             None
         };
         if let Some(toward) = toward {
-            let most = if ready { 0.4 } else { 0.16 };
+            let most = if ready { 0.4 } else if eyes.is_some() { 0.26 } else { 0.16 };
             self.facing = wrapped(self.facing + wrapped(toward - self.facing).clamp(-most, most));
         }
     }
@@ -523,17 +528,21 @@ impl Player {
             heading: self.facing,
             stride: self.stride,
             speed: self.speed(),
-            crouch: if self.dragging.is_some() { 0.55 } else { self.crouch.max(self.lift() * 1.5) },
+            crouch: if self.dragging.is_some() { 0.3 } else { self.crouch.max(self.lift() * 1.5) },
             aim: if ready { raised } else { 0.0 },
             pitch: self.tilt,
             hold: if ready { gun.hold } else { Hold::Nothing },
             down,
-            reach: if self.doing.is_some() || self.climb.is_some_and(|climb| climb.way != Move::Mount) || self.winded > WINDED - 14 || self.dragging.is_some() || self.mend > 0 { 1.0 } else { 0.0 },
+            reach: if self.doing.is_some() || self.climb.is_some_and(|climb| climb.way != Move::Mount) { 1.0 } else { 0.0 },
             toss: if self.wind > 0 { (self.wind as f32 / 10.0).min(1.0) } else { 1.0 - (self.threw as f32 / 22.0).min(1.0) },
             flung: if self.wind > 0 { 0.0 } else { (self.threw as f32 / 6.0).min(1.0) },
             look: wrapped(self.heading - self.facing).clamp(-1.0, 1.0) * (1.0 - self.aim),
-            climbs: self.is_climbing() || self.rise != 0.0,
+            climbs: self.is_climbing(),
             grips: self.grip.map(|grip| (grip.kind, grip.gone)).or_else(|| self.climb.filter(|climb| climb.by_hands(self.z)).map(|_| (Grasp::Ledge, 0.0))),
+            jolt: if self.is_up() { 1.0 - (self.hurt as f32 / 11.0).min(1.0) } else { 0.0 },
+            onto: if Vec2::from_angle(self.facing).dot(self.pos - self.hurt_from) < 0.0 { -1.0 } else { 1.0 },
+            kick: (1.0 - (self.fired as f32 / 11.0).min(1.0)).powi(2) * (gun.kick * 40.0).clamp(0.4, 1.3),
+            fidgets: !self.drawn,
             ..Stance::STILL
         }
     }

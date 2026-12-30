@@ -40,6 +40,9 @@ pub struct Scene {
     /// Where the two are put as it is laid, everything else new too. None goes on from
     /// where the last one ended.
     pub at: Option<(Vec2, f32)>,
+    /// Where they are put as it is set out anew, for one that goes on from where the last
+    /// ended and needs nothing that was done before it.
+    pub back: Option<(Vec2, f32)>,
     /// What they carry from here on, in place of the room's own kit.
     pub kit: Option<Kit>,
     /// Puts in place what it is about.
@@ -60,10 +63,14 @@ pub struct Run {
     pub scene: u8,
     /// Whether the scene has been set out, and steps since.
     pub laid: bool,
+    /// Whether that put the two at its start, so the picture is dark for a moment.
+    pub anew: bool,
     pub since: u32,
     pub lessons: Lessons,
     /// What went wrong, until it is set out once more.
     pub again: Option<Again>,
+    /// Steps each of the two has held `start`, since they pressed it in here.
+    pub taps: [u8; SEATS],
     /// Steps since the scene was done.
     pub passed: Option<u32>,
     /// Steps each board lies yet, and how many fell since the scene began, and by the head.
@@ -89,6 +96,11 @@ pub const FADES: u32 = 18;
 const WAITS: u32 = 40;
 /// How long the sheet at the end stands before a button turns it.
 const READ: u32 = steps(0.7);
+/// How long a press of `start` is that sets the scene out anew: a longer one is on its
+/// way out of the room.
+const TAP: u8 = 24;
+/// How long someone is at a scene before the card says that they can.
+pub const STUCK: u32 = steps(40.0);
 
 impl Course {
     /// The room with its walls round it.
@@ -118,6 +130,13 @@ impl Course {
     }
 }
 
+impl Scene {
+    /// Where the two are put as it is set out anew.
+    pub fn start(&self) -> Option<(Vec2, f32)> {
+        self.at.or(self.back)
+    }
+}
+
 impl Run {
     /// The board a line meets first: which, how far along, and whether by its head.
     pub(crate) fn meets(&self, from: Vec3, to: Vec3) -> Option<(usize, f32, bool)> {
@@ -140,21 +159,26 @@ impl Run {
         &scenes[usize::from(self.scene).min(scenes.len() - 1)]
     }
 
-    /// The scene that the one they are at goes on from: itself, where it is set out anew.
-    fn from(&self) -> usize {
+    /// The last scene up to the one they are at that is as `test` has it, or the first.
+    fn last(&self, test: fn(&Scene) -> bool) -> usize {
         let scenes = self.course().scenes;
-        (0..=usize::from(self.scene).min(scenes.len() - 1)).rev().find(|&k| scenes[k].at.is_some()).unwrap_or(0)
+        (0..=usize::from(self.scene).min(scenes.len() - 1)).rev().find(|&k| test(&scenes[k])).unwrap_or(0)
+    }
+
+    /// The scene to begin at once more: the one they are at, if it can be set out anew.
+    fn from(&self) -> usize {
+        self.last(|scene| scene.start().is_some())
     }
 
     pub fn kit(&self) -> &'static Kit {
         let course = self.course();
-        let own = (self.from()..=usize::from(self.scene)).rev().find_map(|k| course.scenes.get(k)?.kit.as_ref());
+        let own = (self.last(|scene| scene.at.is_some())..=usize::from(self.scene)).rev().find_map(|k| course.scenes.get(k)?.kit.as_ref());
         own.unwrap_or(&course.kit)
     }
 
     /// Where a seat stands as the scene begins: the second beside the first.
     pub fn start(&self, seat: usize) -> (Vec2, f32) {
-        let (at, heading) = self.course().scenes[self.from()].at.unwrap_or((self.course().page.starts[0].0, self.course().page.starts[0].1));
+        let (at, heading) = self.course().scenes[self.from()].start().unwrap_or((self.course().page.starts[0].0, self.course().page.starts[0].1));
         (at + Vec2::from_angle(heading).perpendicular() * (seat as f32 * 1.1), heading)
     }
 
@@ -367,11 +391,40 @@ impl World {
         let scene = run.scene();
         (run.laid, run.since, run.again, run.passed) = (true, 0, None, None);
         (run.felled, run.heads) = (0, 0);
-        if scene.at.is_some() {
+        run.anew = wrong || scene.at.is_some();
+        if run.anew {
             run.boards.fill(0);
             self.set_out();
         }
         (scene.set)(self);
+    }
+
+    /// A press of `start` in a room, let go of soon: the scene is set out anew, whichever
+    /// of the two it was. True if it was.
+    pub(crate) fn step_again(&mut self, inputs: &[Input; SEATS], pressed: &[Input; SEATS], events: &mut Vec<Event>) -> bool {
+        // Who comes along has no say in it.
+        let hands = if self.mate.is_some() { 1 } else { SEATS };
+        let Some(run) = &mut self.training else {
+            return false;
+        };
+        let mut again = false;
+        for seat in 0..hands {
+            let held = run.taps[seat];
+            run.taps[seat] = if !inputs[seat].start {
+                again |= (1..TAP).contains(&held);
+                0
+            } else if held > 0 || pressed[seat].start {
+                held.saturating_add(1)
+            } else {
+                0
+            };
+        }
+        if !again || !run.laid || run.passed.is_some() {
+            return false;
+        }
+        self.lay(true);
+        events.push(Event::Restarted);
+        true
     }
 
     /// A step of a room, once everything in it has moved.
