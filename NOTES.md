@@ -19,6 +19,8 @@ v0.3, dated today, and commits nothing. -->
 
 ## Interface
 
+- The launcher shows how long you have played: your time on the pages and in the training rooms, without the menu, the contract book and pauses. It counts from this version on.
+
 ## Sound
 
 ## Fixes

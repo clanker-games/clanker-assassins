@@ -277,6 +277,10 @@ Each sets how fast their own view turns, from 1 to 10 with 5 as the game is made
 
 Each page has four stamps (`Page::feats`), and no single evening earns all of a loud page's easily: sidearms only, hard odds and haste pull different ways. They open nothing. Whether they should, and what, is the owner's to say.
 
+## The time played
+
+The owner, on 2026-12-30, of every game in the launcher: "can we show time played for each game? i don't want just how long it was opened, because if i pause a game or i am in the menu, it should not count that as play time", and "Do the rest". The engine counts it (its A226) and leaves out what it draws, the menu and the front. `Game::in_play` leaves out this game's own: the first screen, the book with its pages, kits and list of rooms, which is where the game opens and one waits for a friend, and the sheet at the end of a page or a room. A friend who comes into a page that is on counts from the first thing they do. One who is out of it and watches the other still plays.
+
 ## What comes after
 
 Not begun, and the owner's to choose: more pages for the four places, things bought with the pay, and pages that may be done either way for a different price.

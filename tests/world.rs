@@ -56,6 +56,24 @@ fn one_who_plays_alone_begins_a_page_and_the_other_may_come_later() {
     world.check_invariants().expect("both are well");
 }
 
+/// The launcher's time played begins for a friend who comes to a page that is on with the first
+/// thing they do, whether Sable had their seat until then or no one.
+#[test]
+fn the_time_played_of_a_friend_begins_as_they_come_in() {
+    for with in [true, false] {
+        let mut world = World::new(1, Tuning { begin: true, ..Tuning::at_the_book() });
+        world.with = with;
+        for _ in 0..30 {
+            world.step_players(&[Input::NONE; 2], &mut Vec::new());
+        }
+        assert_eq!((world.players[1].is_some(), world.mate.is_some()), (with, with));
+        assert_eq!((world.in_play(0), world.in_play(1)), (true, false));
+        world.step_players(&[Input::NONE, Input { look: (3, 0), ..Input::NONE }], &mut Vec::new());
+        world.step_players(&[Input::NONE; 2], &mut Vec::new());
+        assert_eq!((world.in_play(0), world.in_play(1)), (true, true));
+    }
+}
+
 /// A game in 3D is drawn by the GPU in its window. Once the game has scenes,
 /// give the script what brings each kind of screen up.
 #[test]

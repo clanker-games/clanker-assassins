@@ -2355,6 +2355,15 @@ impl Game for World {
         menu::draw(self, menu, d);
     }
 
+    /// The launcher's time played is that of the pages and the training rooms: not the first
+    /// screen, the book or the sheet at the end of either, nor one who came into a match and has
+    /// touched nothing yet, whose seat is empty or Sable's still.
+    fn in_play(&self, seat: u32) -> bool {
+        let seat = seat as usize;
+        let made = seat == 1 && self.mate.is_some();
+        self.phase == Phase::On && self.player(seat).is_some() && !made
+    }
+
     /// As a page is begun, with the kits it was begun with, and as it is over.
     fn saves(event: &Event) -> bool {
         matches!(event, Event::Opened { .. } | Event::Filled { .. } | Event::Void | Event::Turned { .. } | Event::Learnt { .. })

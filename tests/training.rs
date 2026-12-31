@@ -271,6 +271,41 @@ fn a_new_player_is_asked_into_training_and_one_press_begins_it() {
     assert!(world.phase == Phase::On && world.training.is_none());
 }
 
+/// The launcher's time played goes on in the rooms and on the pages, and on no sheet between.
+#[test]
+fn the_time_played_is_that_of_the_rooms_and_the_pages() {
+    let let_go = |world: &mut World| {
+        for _ in 0..80 {
+            world.step_players(&[Input { start: true, ..Input::NONE }, Input::AWAY], &mut Vec::new());
+        }
+        for _ in 0..120 {
+            press(world, Input::NONE);
+        }
+    };
+    let mut world = opened();
+    assert!(world.greets.is_some() && !world.in_play(0), "the first screen");
+    press(&mut world, A);
+    assert!(room(&world) == Some(0) && world.in_play(0));
+
+    let (mut world, _) = goes(0, &[0], Input::AWAY);
+    for _ in 0..60 {
+        press(&mut world, Input::NONE);
+    }
+    assert!(matches!(world.phase, Phase::Over { .. }) && !world.in_play(0), "a room is done");
+    press(&mut world, A);
+    assert!(room(&world) == Some(1) && world.in_play(0));
+    let_go(&mut world);
+    assert!(room(&world) == Some(1) && !world.in_play(0), "the list of rooms");
+    press(&mut world, Input::NONE.holding(USE));
+    assert!(room(&world).is_none() && !world.in_play(0), "the book");
+    press(&mut world, A);
+    assert!(world.phase == Phase::On && world.in_play(0));
+    let_go(&mut world);
+    assert!(matches!(world.phase, Phase::Over { why: Some(_), .. }) && !world.in_play(0), "a page is over");
+    press(&mut world, Input::NONE.holding(RELOAD));
+    assert!(world.phase == Phase::On && world.in_play(0));
+}
+
 #[test]
 fn a_friend_is_waited_for_and_told_so() {
     let mut world = World::new(3, Tuning::default());
