@@ -11,14 +11,7 @@ v0.3, dated today, and commits nothing. -->
 
 ## Look
 
-- You see what everyone does. Picking a lock, choking a guard, setting a charge, going through a window, hauling yourself up a wall and dozens more things now each have their own movement, for you and your partner.
-- Guards and guests live a little: they smoke, drink, check a watch, talk with their hands, search a room, call on the radio, hold their ears and run with their arms up.
-- You can see a gun kick, a magazine go in, and a marksman work the bolt between two shots.
-- Stand still for a while and your killer gets restless.
-
 ## Training
-
-- Stuck? Press Enter, or Start on a gamepad, to begin the step you are on again, with everything back in its place. Hold it to leave the room.
 
 ## Gameplay
 
@@ -27,6 +20,21 @@ v0.3, dated today, and commits nothing. -->
 ## Interface
 
 ## Sound
+
+## Fixes
+
+# v0.5 · 2026-12-31
+
+## Look
+
+- You see what everyone does. Picking a lock, choking a guard, setting a charge, going through a window, hauling yourself up a wall and dozens more things now each have their own movement, for you and your partner.
+- Guards and guests live a little: they smoke, drink, check a watch, talk with their hands, search a room, call on the radio, hold their ears and run with their arms up.
+- You can see a gun kick, a magazine go in, and a marksman work the bolt between two shots.
+- Stand still for a while and your killer gets restless.
+
+## Training
+
+- Stuck? Press Enter, or Start on a gamepad, to begin the step you are on again, with everything back in its place. Hold it to leave the room.
 
 ## Fixes
 
